@@ -4,7 +4,7 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiokafka.errors import MessageSizeTooLargeError
+from aiokafka.errors import CommitFailedError, MessageSizeTooLargeError
 from aiokafka.structs import ConsumerRecord, TopicPartition
 from pydantic import ValidationError
 
@@ -141,7 +141,9 @@ def test_writer_publishes_original_record_before_committing(
     pool = MagicMock()
     monkeypatch.setenv("DATABASE_URL", "postgresql://test")
     monkeypatch.setattr("app.kafka_writer.AIOKafkaProducer", lambda **kwargs: producer)
-    monkeypatch.setattr("app.kafka_writer.AIOKafkaConsumer", lambda *args, **kwargs: consumer)
+    monkeypatch.setattr(
+        "app.kafka_writer.AIOKafkaConsumer", lambda *args, **kwargs: consumer
+    )
     monkeypatch.setattr("app.kafka_writer.ConnectionPool", lambda **kwargs: pool)
     monkeypatch.setattr("app.kafka_writer.initialize_database", lambda pool: None)
 
@@ -159,6 +161,58 @@ def test_writer_publishes_original_record_before_committing(
     assert (base64.b64decode(encoded) if encoded is not None else None) == value
     assert payload["source"] == {"topic": "pings", "partition": 2, "offset": 17}
     consumer.commit.assert_awaited_once_with({TopicPartition("pings", 2): 18})
+
+
+def test_writer_survives_commit_failure_during_group_rebalance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    record = make_record(
+        json.dumps(
+            {
+                "vehicle_id": "vehicle-00001",
+                "sequence_number": 1,
+                "latitude": 40.7128,
+                "longitude": -74.006,
+                "speed_kmh": 32.5,
+            }
+        ).encode()
+    )
+    producer = MagicMock()
+    producer.start = AsyncMock()
+    producer.stop = AsyncMock()
+    consumer = MagicMock()
+    consumer.start = AsyncMock()
+    consumer.stop = AsyncMock()
+    consumer.commit = AsyncMock(
+        side_effect=[CommitFailedError("group rebalanced"), None]
+    )
+
+    async def records():
+        yield record
+        yield record
+
+    consumer.__aiter__.side_effect = records
+    pool = MagicMock()
+    database_insert = AsyncMock(return_value=True)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test")
+    monkeypatch.setattr(
+        "app.kafka_writer.AIOKafkaProducer", MagicMock(return_value=producer)
+    )
+    monkeypatch.setattr(
+        "app.kafka_writer.AIOKafkaConsumer", MagicMock(return_value=consumer)
+    )
+    monkeypatch.setattr(
+        "app.kafka_writer.ConnectionPool", MagicMock(return_value=pool)
+    )
+    monkeypatch.setattr("app.kafka_writer.initialize_database", MagicMock())
+    monkeypatch.setattr("app.kafka_writer.retry_database_insert", database_insert)
+
+    asyncio.run(run_writer())
+
+    assert consumer.commit.await_count == 2
+    assert database_insert.await_count == 2
+    consumer.stop.assert_awaited_once()
+    producer.stop.assert_awaited_once()
 
 
 @pytest.mark.parametrize("topic", ["pings", "pings-isolated-test"])

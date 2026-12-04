@@ -913,6 +913,88 @@ API handling, and request failures. We still have not isolated the exact API
 or local-machine resource involved, nor explained the earlier intermittent
 connection resets. These local results are not a production capacity claim.
 
+## Phase 5: backlog autoscaling
+
+### Scope and prerequisites
+
+Terraform manages two Phase 5 additions: the KEDA Helm release and a local
+Helm chart containing the Kafka `ScaledObject`. The existing kind cluster,
+Kafka, API, and writer remain managed by their Phase 0-4 scripts and
+manifests; Terraform does not yet rebuild the full system from scratch.
+
+The guarded entry point is `infra/kubernetes/phase5/deploy.ps1`. It requires:
+
+- The local `kind-geopulse` context and a Kubernetes server from 1.34 through
+  1.36, the tested range for the pinned KEDA 2.21.1 release. Kubernetes 1.37
+  requires the explicit `-AllowUntestedKubernetesVersion` opt-in and is an
+  experimental compatibility test.
+- Kafka and the six-partition `pings` topic to be ready.
+- The Citus API to be in Kafka ingestion mode, with one or more ready
+  `geopulse-kafka-writer` replicas targeting the Citus secret and the default
+  `geopulse-ping-writer` consumer group.
+- Terraform 1.10 or later, Helm 3 or later, and at least 3 GiB of free Windows
+  host memory. The entry point refreshes Helm repository indexes before
+  applying.
+
+The default 3 GiB memory guard can be lowered only for a resource-constrained
+local experiment after optional workloads are paused. This 1.37 trial uses a
+2.0 GiB Phase 4 check and a 1.25 GiB Phase 5 check; these are not general
+recommendations.
+
+From the repository root, first use
+`infra/kubernetes/phase4/kafka-mode.ps1 -Mode kafka`, then run
+`infra/kubernetes/phase5/deploy.ps1`. The entry point runs Terraform init and
+an interactive apply; it does not auto-approve infrastructure changes.
+Terraform's first init creates `.terraform.lock.hcl`; retain that lock file
+with future changes so provider checksums are recorded.
+
+### Scaling behavior
+
+KEDA reads lag for topic `pings` and consumer group
+`geopulse-ping-writer`. The trigger's initial target is 1,000 pending messages
+per writer, with an activation threshold of 100. It uses `earliest` to match
+the writer's `auto_offset_reset` behavior, keeps a minimum of one replica, and
+caps at six because `pings` has six partitions. There is no scale-to-zero:
+the writer remains available, and offsets without a committed position do
+not cause the autoscaler to treat retained messages as irrelevant.
+
+The HPA scale-down stabilization window is ten minutes to reduce replica
+churn while Kafka consumers rebalance. These thresholds and delays are
+starting configuration only; they need to be tuned from sustained-backlog
+measurements. More replicas do not guarantee more throughput if the database,
+Kafka partitions, or laptop resources are the bottleneck.
+
+Observe the `ScaledObject`, HPA, and Deployment while sending load, and
+compare the writer group's committed offsets with the topic end offsets. Verify
+that replica count rises under sustained lag, settles after the backlog drains,
+and that each test ping is stored once.
+
+On December 4, 2026, a bounded local test temporarily capped the ScaledObject
+at two replicas and sent a 500-pings/s target for 20 seconds. KEDA scaled the
+writer from one to two when lag exceeded the 1,000-message target, then the
+backlog drained. The completed run contained 8,313 distinct test rows, which
+were removed afterward. The k6 result was not a capacity pass: it achieved
+285.4 requests/s, with 8,341 requests, 7,971 accepted responses, 4.44% failed
+responses, 1,659 dropped iterations, and 9,385 ms p95 latency. API health probes
+timed out under load, and one writer exited on `CommitFailedError` during the
+consumer-group rebalance before Kubernetes restarted it.
+
+The writer now catches that specific rebalance commit error; its focused
+regression test passes. Image `geopulse-api:0.4.2` has been built and deployed;
+the writer Deployment is Ready at one replica with no restart. The rollout
+logged group-rebalance heartbeat warnings, but the new pod did not exit. No
+messages were in flight during that rollout, so a controlled live-message
+rebalance check remains useful. The HPA reported zero lag, retained two replicas
+through the configured 600-second scale-down stabilization window, then
+returned to one. These results are local and do not establish production
+capacity.
+
+Before switching to direct Citus mode, run
+`terraform -chdir=infra/terraform/phase5 destroy` so KEDA stops managing the
+writer. The existing Phase 4 mode switch then pauses the API, drains the
+writer, and stops its Deployment. The mode switch refuses to proceed while
+this Phase 5 `ScaledObject` still exists.
+
 ## The eight phases
 
 0. **Setup:** create the Kubernetes playground and basic monitoring.
@@ -920,7 +1002,8 @@ connection resets. These local results are not a production capacity claim.
 2. **Kafka:** buffer pings durably and save them using separate workers.
 3. **Live statistics:** use Spark Streaming for area-level numbers.
 4. **Sharding:** distribute historical pings by vehicle across database servers.
-5. **Autoscaling:** scale workers based on Kafka backlog with KEDA.
+5. **Autoscaling:** scale workers based on Kafka backlog with KEDA and manage
+   the Phase 5 resources with Terraform.
 6. **Reliability:** add alerts, tracing, and controlled failure tests.
 7. **Batch analytics:** archive pings and analyze their full history with Spark.
 

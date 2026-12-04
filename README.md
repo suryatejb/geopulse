@@ -59,7 +59,7 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 2 | Kafka ingestion and database writer | Done |
 | 3 | Streaming area statistics and dashboard | Done |
 | 4 | Citus sharding and migration | Done |
-| 5 | Backlog-based autoscaling and infrastructure as code | Planned |
+| 5 | Backlog-based autoscaling and infrastructure as code | In progress |
 | 6 | Alerts, tracing, and failure testing | Planned |
 | 7 | Data lake and batch analytics | Planned |
 
@@ -96,6 +96,48 @@ kubectl apply -f .\infra\kafka\topics.yaml
 .\infra\kubernetes\phase1\deploy.ps1 -IngestionMode kafka
 .\infra\loadtest\run.ps1 -Rates 500,600,700 -DurationSeconds 30
 ```
+
+### Phase 5: Kafka backlog autoscaling
+
+Phase 5 uses Terraform and Helm 3 to install KEDA and create a `ScaledObject` for the
+existing Citus Kafka writer. It requires the three-node GeoPulse kind cluster,
+Kafka with the six-partition `pings` topic, and the API already switched to
+Citus Kafka mode. The script checks these prerequisites and the Kubernetes
+version before Terraform can make changes.
+
+From the repository root, switch to Kafka mode and deploy the autoscaler:
+
+```powershell
+.\infra\kubernetes\phase4\kafka-mode.ps1 -Mode kafka
+.\infra\kubernetes\phase5\deploy.ps1
+```
+
+Terraform will ask for approval before applying. KEDA keeps at least one writer
+running, scales up to six consumers (the topic's partition count) when the
+consumer-group backlog grows, and waits ten minutes before scaling down. These
+are initial tuning values, not measured capacity results. Terraform manages
+KEDA and its scaler only; the kind cluster and Phase 0-4 resources still use
+their existing setup scripts and manifests.
+
+The current local cluster is Kubernetes 1.37; KEDA 2.21.1 is officially tested
+only through 1.36. This local trial explicitly opts in to that untested version.
+Optional workloads are paused to free memory; the trial uses a 2.0 GiB Phase 4
+check and a 1.25 GiB Phase 5 check. These values are specific to this
+resource-constrained test, not general recommendations:
+
+```powershell
+.\infra\kubernetes\phase4\kafka-mode.ps1 -Mode kafka -MinimumFreeGiB 2.0
+.\infra\kubernetes\phase5\deploy.ps1 -AllowUntestedKubernetesVersion -MinimumFreeGiB 1.25
+```
+
+This is an experimental compatibility test, not a supported configuration.
+
+Check the `ScaledObject`, HPA, writer replicas, and Kafka consumer lag while
+testing. Before switching back to direct Citus writes, remove the Phase 5
+resources with `terraform -chdir=infra/terraform/phase5 destroy`; then use
+`.\infra\kubernetes\phase4\kafka-mode.ps1 -Mode postgres` to pause producers,
+drain Kafka, and stop the writer safely. See the
+[Phase 5 engineering notes](docs/engineering-notes.md#phase-5-backlog-autoscaling).
 
 ## Phase 0: Kubernetes and monitoring
 

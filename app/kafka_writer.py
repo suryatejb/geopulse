@@ -7,7 +7,7 @@ import signal
 from typing import Any
 
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
-from aiokafka.errors import KafkaError
+from aiokafka.errors import CommitFailedError, KafkaError
 from aiokafka.structs import ConsumerRecord, TopicPartition
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
@@ -232,12 +232,21 @@ async def run_writer() -> None:
                 if stopping.is_set():
                     break
 
-            await consumer.commit(
-                {
-                    TopicPartition(record.topic, record.partition):
-                        record.offset + 1
-                }
-            )
+            try:
+                await consumer.commit(
+                    {
+                        TopicPartition(record.topic, record.partition):
+                            record.offset + 1
+                    }
+                )
+            except CommitFailedError:
+                logger.warning(
+                    "Offset commit failed during consumer-group rebalance; "
+                    "record may be replayed topic=%s partition=%s offset=%s",
+                    record.topic,
+                    record.partition,
+                    record.offset,
+                )
     finally:
         await consumer.stop()
         await producer.stop()
