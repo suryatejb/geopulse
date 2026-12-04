@@ -855,6 +855,29 @@ export to a live Jaeger service.
 Evidence: [OpenTelemetry context setup](../app/observability.py),
 [API and writer tests](../tests/test_kafka_writer.py).
 
+## 31. Broker quorum inspection triggered an out-of-memory restart
+
+**Phase and date:** Phase 6, December 4, 2026.
+
+**Problem:** A `kubectl exec` launched Kafka's JVM-based
+`kafka-metadata-quorum.sh` inside broker 0. The command exited 137, and
+Kubernetes reported the broker's last termination reason as `OOMKilled`.
+
+**How we investigated it:** Broker 0 temporarily became unready and restarted.
+After recovery, all three broker pods were Ready; the Kafka custom resource
+and `pings` topic also reported Ready. Host free memory was 2.07 GiB. No
+observability workloads or test pings had been applied.
+
+**Response and limitation:** We stopped Phase 6 deployment and chaos work and
+waited for broker 0 to become Ready. This confirms service readiness, not
+replica ISR state or absence of data loss. Avoid running JVM diagnostics inside
+brokers under memory pressure; use Kafka exporter metrics or a separately
+budgeted client after increasing headroom.
+
+Evidence: the December 4 `kubectl` pod status for
+`geopulse-brokers-0` (`lastState.reason=OOMKilled`), Kafka custom-resource and
+topic readiness, and [Phase 6 limitations](engineering-notes.md#phase-6-observability-and-controlled-failure-testing).
+
 ## Template for the next problem
 
 ```text

@@ -1097,6 +1097,15 @@ Chaos Mesh; do not delete the cluster or PVCs.
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
 
+A subsequent read-only quorum check attempted to run Kafka's JVM-based
+`kafka-metadata-quorum.sh` inside broker 0. The command exited 137 and
+Kubernetes confirmed the broker container was `OOMKilled`; broker 0 restarted
+and returned to Ready. The Kafka custom resource and `pings` topic both
+reported Ready afterward. This command was not a chaos test, and no Phase 6
+workloads or test pings were applied. Do not run Kafka JVM diagnostics inside
+the broker under the current memory pressure; use exporter metrics or a
+separately budgeted client when headroom is available.
+
 ## The eight phases
 
 0. **Setup:** create the Kubernetes playground and basic monitoring.
