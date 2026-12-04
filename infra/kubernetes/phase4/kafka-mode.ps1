@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $kubeconfig)) {
 }
 $env:KUBECONFIG = $kubeconfig
 $namespace = 'geopulse'
-$apiImage = 'geopulse-api:0.4.5'
+$apiImage = 'geopulse-api:0.4.6'
 
 $deploymentJson = & kubectl -n $namespace get deployment geopulse-api -o json
 if ($LASTEXITCODE -ne 0) {
