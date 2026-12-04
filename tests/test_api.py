@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -86,8 +87,17 @@ class FakeProducer:
     def __init__(self) -> None:
         self.messages: list[dict[str, Any]] = []
 
-    async def send_and_wait(self, topic: str, *, key: bytes, value: bytes) -> None:
-        self.messages.append({"topic": topic, "key": key, "value": value})
+    async def send_and_wait(
+        self,
+        topic: str,
+        *,
+        key: bytes,
+        value: bytes,
+        headers: list[tuple[str, bytes]],
+    ) -> None:
+        self.messages.append(
+            {"topic": topic, "key": key, "value": value, "headers": headers}
+        )
 
 
 class FakeStatsRedis:
@@ -147,7 +157,14 @@ def test_ping_api_saves_valid_request_and_reports_count() -> None:
                     "speed_kmh": 32.5,
                 },
             )
+            metrics_response = await client.get("/metrics")
             assert invalid_response.status_code == 422
+            assert metrics_response.status_code == 200
+            assert "text/plain" in metrics_response.headers["content-type"]
+            assert (
+                'geopulse_http_requests_total{method="POST",'
+                'route="/api/v1/pings",status_code="201"}'
+            ) in metrics_response.text
 
     asyncio.run(exercise_api())
 
@@ -278,6 +295,67 @@ def test_dashboard_page_is_served() -> None:
     asyncio.run(exercise_api())
 
 
+def test_alertmanager_webhook_logs_only_alert_name_and_status(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    app = create_app()
+
+    async def exercise_api() -> None:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(
+            transport=transport,
+            base_url="http://test",
+        ) as client:
+            firing = await client.post(
+                "/internal/alerts",
+                json={
+                    "status": "firing",
+                    "alerts": [
+                        {
+                            "status": "firing",
+                            "labels": {
+                                "alertname": "GeoPulseKafkaBacklog",
+                                "instance": "not-logged",
+                            },
+                            "annotations": {"summary": "not logged"},
+                        }
+                    ],
+                },
+            )
+            resolved = await client.post(
+                "/internal/alerts",
+                json={
+                    "status": "resolved",
+                    "alerts": [
+                        {
+                            "status": "resolved",
+                            "labels": {"alertname": "GeoPulseKafkaBacklog"},
+                        }
+                    ],
+                },
+            )
+            invalid = await client.post(
+                "/internal/alerts",
+                json={
+                    "status": "firing",
+                    "alerts": [{"labels": {"alertname": "bad alert name"}}],
+                },
+            )
+
+        assert firing.status_code == 200
+        assert firing.json() == {"received": 1}
+        assert resolved.status_code == 200
+        assert resolved.json() == {"received": 1}
+        assert invalid.status_code == 422
+
+    asyncio.run(exercise_api())
+    assert "Prometheus alert firing: GeoPulseKafkaBacklog" in caplog.text
+    assert "Prometheus alert resolved: GeoPulseKafkaBacklog" in caplog.text
+    assert "not-logged" not in caplog.text
+    assert "not logged" not in caplog.text
+
+
 def test_postgres_duplicate_sequence_returns_original_ping(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -357,6 +435,8 @@ def test_kafka_mode_returns_success_only_after_publishing_ping(
         assert payload["sequence_number"] == 7
         assert payload["h3_cell"] == "882a107289fffff"
         assert app.state.pool.pings == []
+        headers = dict(message["headers"])
+        assert len(headers["traceparent"].decode("ascii").split("-")) == 4
 
     asyncio.run(exercise_api())
 
@@ -367,7 +447,14 @@ def test_kafka_mode_reports_unacknowledged_ping_as_unavailable(monkeypatch) -> N
     app.state.pool = FakePool()
 
     class FailedProducer:
-        async def send_and_wait(self, topic: str, *, key: bytes, value: bytes) -> None:
+        async def send_and_wait(
+            self,
+            topic: str,
+            *,
+            key: bytes,
+            value: bytes,
+            headers: list[tuple[str, bytes]],
+        ) -> None:
             raise TimeoutError("broker did not acknowledge")
 
     app.state.kafka_producer = FailedProducer()
@@ -399,7 +486,14 @@ def test_kafka_timeout_reports_unknown_outcome(monkeypatch: pytest.MonkeyPatch) 
     app = create_app()
 
     class SlowProducer:
-        async def send_and_wait(self, topic: str, *, key: bytes, value: bytes) -> None:
+        async def send_and_wait(
+            self,
+            topic: str,
+            *,
+            key: bytes,
+            value: bytes,
+            headers: list[tuple[str, bytes]],
+        ) -> None:
             await asyncio.sleep(10)
 
     app.state.kafka_producer = SlowProducer()
@@ -434,7 +528,14 @@ def test_kafka_response_waits_for_acknowledgment(monkeypatch: pytest.MonkeyPatch
         acknowledged = asyncio.Event()
 
         class DelayedProducer:
-            async def send_and_wait(self, topic: str, *, key: bytes, value: bytes) -> None:
+            async def send_and_wait(
+                self,
+                topic: str,
+                *,
+                key: bytes,
+                value: bytes,
+                headers: list[tuple[str, bytes]],
+            ) -> None:
                 started.set()
                 await acknowledged.wait()
 

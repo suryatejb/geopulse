@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -48,3 +50,26 @@ class AreaStats(BaseModel):
     minute_start: int
     vehicle_count: int
     average_speed_kmh: float
+
+
+class AlertmanagerLabels(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    alertname: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9_.-]+$",
+    )
+
+
+class AlertmanagerAlert(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    labels: AlertmanagerLabels
+
+
+class AlertmanagerWebhook(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    status: Literal["firing", "resolved"]
+    alerts: list[AlertmanagerAlert]
