@@ -768,6 +768,74 @@ Evidence: [load-test and Phase 5 measurements](engineering-notes.md#phase-5-back
 [writer fix](../app/kafka_writer.py), and
 [writer regression test](../tests/test_kafka_writer.py).
 
+## 28. Concurrent writer startup deadlocked on schema DDL
+
+**Phase and date:** Phase 5, December 4, 2026.
+
+**Problem:** A 12,000-record Kafka burst exercised the configured six-writer
+maximum and drained successfully, but one writer restarted once with a
+PostgreSQL deadlock while adding `sequence_number` to `pings`.
+
+**How we investigated it:** API and writer startup paths independently ran the
+same table and index DDL. When several writer replicas started together, their
+concurrent `ALTER TABLE` statements contended for `AccessExclusiveLock`. The
+failure was an application exit, not an OOM kill. The six-pod run ultimately
+stored all 12,000 distinct `(vehicle_id, sequence_number)` keys; its test rows
+were removed.
+
+**Solution and verification:** Moved schema DDL into
+[`app/database.py`](../app/database.py) and acquired a PostgreSQL
+transaction-scoped advisory lock before running it. Both API and writer now
+use this initializer. Added a focused test verifying the lock is the first
+statement in the database initialization transaction. Image
+`geopulse-api:0.4.3` passed a repeated six-writer startup test: lag drained,
+all 12,000 records were stored exactly once, and no database deadlock occurred.
+That run exposed a separate unhandled commit error, tracked in problem 29.
+
+**Interview answer:** "Scaling Kafka writers to six exposed concurrent schema
+initialization deadlocking on PostgreSQL DDL. I centralized the initializer
+and serialized it with a transaction advisory lock; the six-writer validation
+confirmed that the DDL deadlock no longer recurs."
+
+Evidence: [shared initializer](../app/database.py), [API startup](../app/main.py),
+[writer startup](../app/kafka_writer.py), and
+[database regression test](../tests/test_database.py).
+
+## 29. Writer exited when a partition was reassigned before commit
+
+**Phase and date:** Phase 5, December 4, 2026.
+
+**Problem:** During the six-writer validation, one writer exited with
+`aiokafka.errors.IllegalStateError: Partition ... is not assigned` from
+`consumer.commit()`. The record had already been stored, but a rebalance had
+reassigned its partition before the offset commit.
+
+**How we investigated it:** The terminated-container traceback identified the
+commit call, and the new container logs showed rebalances. The database
+contained all 12,000 test keys exactly once; their unique run prefix was
+removed after verification. This was distinct from the DDL deadlock, which did
+not recur with the advisory lock.
+
+**Solution and verification:** The writer now logs and continues for
+`IllegalStateError` messages indicating no current partition assignment or a
+reassigned partition; unrelated `IllegalStateError` cases are re-raised. The
+rebalance regression test covers both `CommitFailedError` and the observed
+assignment error. The focused database, API, and writer suite passes (38
+tests). Image `geopulse-api:0.4.5` passed a live 12,000-record test: HPA scaled
+from one to six Ready writers, lag drained to zero, all keys were unique, and
+no writer restarted. The test rows were removed and verified absent; KEDA was
+restored to min one/max six and the 600-second stabilization window.
+
+**Interview answer:** "The schema-lock fix eliminated the six-pod DDL
+deadlock, but scale-up then exposed a second rebalance case where a commit
+target was no longer assigned. I handle only that known assignment error and
+keep unexpected illegal states visible; the final six-writer run completed
+without a restart or unhandled commit error."
+
+Evidence: [commit handling](../app/kafka_writer.py),
+[rebalance regression test](../tests/test_kafka_writer.py), and
+[Phase 5 measurements](engineering-notes.md#phase-5-backlog-autoscaling).
+
 ## Template for the next problem
 
 ```text

@@ -4,7 +4,11 @@ import json
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiokafka.errors import CommitFailedError, MessageSizeTooLargeError
+from aiokafka.errors import (
+    CommitFailedError,
+    IllegalStateError,
+    MessageSizeTooLargeError,
+)
 from aiokafka.structs import ConsumerRecord, TopicPartition
 from pydantic import ValidationError
 
@@ -163,8 +167,37 @@ def test_writer_publishes_original_record_before_committing(
     consumer.commit.assert_awaited_once_with({TopicPartition("pings", 2): 18})
 
 
-def test_writer_survives_commit_failure_during_group_rebalance(
+@pytest.mark.parametrize(
+    ("commit_error", "should_survive"),
+    [
+        pytest.param(
+            CommitFailedError("group rebalanced"),
+            True,
+            id="commit-failed",
+        ),
+        pytest.param(
+            IllegalStateError("No partitions assigned"),
+            True,
+            id="no-partitions-assigned",
+        ),
+        pytest.param(
+            IllegalStateError(
+                "Partition TopicPartition(topic='pings', partition=2) is not assigned"
+            ),
+            True,
+            id="partition-reassigned",
+        ),
+        pytest.param(
+            IllegalStateError("Not subscribed to any topics"),
+            False,
+            id="unexpected-illegal-state",
+        ),
+    ],
+)
+def test_writer_handles_expected_commit_errors_during_rebalance(
     monkeypatch: pytest.MonkeyPatch,
+    commit_error: Exception,
+    should_survive: bool,
 ) -> None:
     record = make_record(
         json.dumps(
@@ -183,9 +216,7 @@ def test_writer_survives_commit_failure_during_group_rebalance(
     consumer = MagicMock()
     consumer.start = AsyncMock()
     consumer.stop = AsyncMock()
-    consumer.commit = AsyncMock(
-        side_effect=[CommitFailedError("group rebalanced"), None]
-    )
+    consumer.commit = AsyncMock(side_effect=[commit_error, None])
 
     async def records():
         yield record
@@ -207,10 +238,16 @@ def test_writer_survives_commit_failure_during_group_rebalance(
     monkeypatch.setattr("app.kafka_writer.initialize_database", MagicMock())
     monkeypatch.setattr("app.kafka_writer.retry_database_insert", database_insert)
 
-    asyncio.run(run_writer())
+    if should_survive:
+        asyncio.run(run_writer())
+        assert consumer.commit.await_count == 2
+        assert database_insert.await_count == 2
+    else:
+        with pytest.raises(IllegalStateError, match="Not subscribed"):
+            asyncio.run(run_writer())
+        assert consumer.commit.await_count == 1
+        assert database_insert.await_count == 1
 
-    assert consumer.commit.await_count == 2
-    assert database_insert.await_count == 2
     consumer.stop.assert_awaited_once()
     producer.stop.assert_awaited_once()
 

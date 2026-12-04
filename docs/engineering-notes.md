@@ -989,6 +989,37 @@ through the configured 600-second scale-down stabilization window, then
 returned to one. These results are local and do not establish production
 capacity.
 
+Follow-up validation used lower API rates and direct Kafka bursts to separate
+API capacity from writer scaling. Runs at 25, 50, and 100 requests/s for 15
+seconds, and 100 requests/s for 60 seconds, had no failed responses or dropped
+iterations; the 60-second run stored 6,001 pings with 30.5 ms p95 and 131.3 ms
+p99 latency. A 50 requests/s, 45-second live stream during a forced
+two-writer rebalance stored 2,251 unique pings with no failures or drops, and
+neither writer restarted. Direct Kafka bursts of 9,000 and 12,000 records
+scaled to three and six writers respectively; lag drained to zero, all rows
+were unique, and the test rows were removed. The six-writer run nevertheless
+exposed one restart from a PostgreSQL deadlock while replicas concurrently ran
+schema DDL.
+
+Schema initialization is now shared by the API and writer and takes a
+transaction-scoped PostgreSQL advisory lock before running DDL. The focused
+database, API, and writer tests passed (38 total). Image
+`geopulse-api:0.4.3` was deployed and the 12,000-record run scaled to six
+Ready writers and drained to zero lag. All 12,000 rows were unique and then
+removed, and no database deadlock occurred. One writer did restart because
+`consumer.commit()` raised `IllegalStateError` after its partition had been
+reassigned. The writer now handles that specific assignment-state error while
+letting unrelated illegal-state errors surface; the expanded focused suite
+passes (38 tests). A final refinement accounts for aiokafka's class-prefixed
+`IllegalStateError` text; it was built and deployed as
+`geopulse-api:0.4.5`. The final 12,000-record burst scaled from one to six
+Ready writers and drained lag to zero; all 12,000 keys were unique, no writer
+restarted, and no database or commit errors appeared in the writer logs. Test
+rows were removed and verified absent. The writer returned to one replica; the
+ScaledObject is Ready at min one/max six with its 600-second scale-down policy
+restored. The local cluster remains Kubernetes 1.37, outside KEDA 2.21.1's
+tested range, and the metrics API is unavailable.
+
 Before switching to direct Citus mode, run
 `terraform -chdir=infra/terraform/phase5 destroy` so KEDA stops managing the
 writer. The existing Phase 4 mode switch then pauses the API, drains the

@@ -99,6 +99,10 @@ kubectl apply -f .\infra\kafka\topics.yaml
 
 ### Phase 5: Kafka backlog autoscaling
 
+**Status:** Local live validation is complete as an experiment. The cluster is
+Kubernetes 1.37, outside KEDA 2.21.1's tested range, so this is not a
+production compatibility claim.
+
 Phase 5 uses Terraform and Helm 3 to install KEDA and create a `ScaledObject` for the
 existing Citus Kafka writer. It requires the three-node GeoPulse kind cluster,
 Kafka with the six-partition `pings` topic, and the API already switched to
