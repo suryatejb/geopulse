@@ -836,6 +836,25 @@ Evidence: [commit handling](../app/kafka_writer.py),
 [rebalance regression test](../tests/test_kafka_writer.py), and
 [Phase 5 measurements](engineering-notes.md#phase-5-backlog-autoscaling).
 
+## 30. OpenTelemetry context import blocked test collection
+
+**Phase and date:** Phase 6, December 4, 2026.
+
+**Problem:** The first observability test run could not collect the API or
+writer tests because the W3C trace-context propagator was imported from a
+module path that is not provided by the installed OpenTelemetry packages.
+
+**Solution and verification:** Import
+`TraceContextTextMapPropagator` from
+`opentelemetry.trace.propagation.tracecontext`. The API and writer test files
+then collected and passed (39 tests).
+
+**Limitation:** This verified context injection/extraction in unit tests, not
+export to a live Jaeger service.
+
+Evidence: [OpenTelemetry context setup](../app/observability.py),
+[API and writer tests](../tests/test_kafka_writer.py).
+
 ## Template for the next problem
 
 ```text
