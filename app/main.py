@@ -12,6 +12,8 @@ from aiokafka.errors import KafkaError
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
+from opentelemetry import propagate
+from opentelemetry.trace import SpanKind, Status, StatusCode
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from redis import Redis
@@ -21,7 +23,23 @@ from starlette.concurrency import run_in_threadpool
 from app.area_stats import read_area_stats
 from app.database import initialize_database
 from app.geo import location_cell
-from app.models import AreaStats, PingAccepted, PingCount, PingCreate, PingResponse
+from app.models import (
+    AlertmanagerWebhook,
+    AreaStats,
+    PingAccepted,
+    PingCount,
+    PingCreate,
+    PingResponse,
+)
+from app.observability import (
+    HTTP_REQUEST_DURATION,
+    HTTP_REQUESTS,
+    configure_tracing,
+    flush_tracing,
+    get_tracer,
+    kafka_trace_headers,
+    prometheus_metrics,
+)
 
 load_dotenv()
 
@@ -30,6 +48,8 @@ KAFKA_PUBLISH_TIMEOUT_SECONDS = 5.0
 
 
 def create_app() -> FastAPI:
+    configure_tracing()
+    tracer = get_tracer("geopulse.api")
     ingestion_mode = os.getenv("PING_INGESTION_MODE", "postgres").strip().lower()
     if ingestion_mode not in {"postgres", "kafka"}:
         raise RuntimeError("PING_INGESTION_MODE must be 'postgres' or 'kafka'.")
@@ -79,6 +99,7 @@ def create_app() -> FastAPI:
             if redis_client is not None:
                 redis_client.close()
             pool.close()
+            flush_tracing()
 
     app = FastAPI(
         title="GeoPulse",
@@ -91,14 +112,57 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def add_api_timing(request: Request, call_next):
         started_at = time.perf_counter()
-        response = await call_next(request)
-        api_ms = (time.perf_counter() - started_at) * 1000
-        server_timing = response.headers.get("Server-Timing")
-        api_timing = f"api;dur={api_ms:.3f}"
-        response.headers["Server-Timing"] = (
-            f"{server_timing}, {api_timing}" if server_timing else api_timing
-        )
-        return response
+        method = request.method
+        parent_context = propagate.extract(dict(request.headers))
+        with tracer.start_as_current_span(
+            "http.server", context=parent_context, kind=SpanKind.SERVER
+        ) as span:
+            span.set_attribute("http.request.method", method)
+            try:
+                response = await call_next(request)
+            except Exception:
+                elapsed = time.perf_counter() - started_at
+                route = _request_route(request)
+                if route != "/metrics":
+                    HTTP_REQUESTS.labels(method, route, "500").inc()
+                    HTTP_REQUEST_DURATION.labels(method, route).observe(elapsed)
+                span.set_attribute("http.route", route)
+                span.set_attribute("http.response.status_code", 500)
+                span.set_status(Status(StatusCode.ERROR))
+                raise
+
+            elapsed = time.perf_counter() - started_at
+            api_ms = elapsed * 1000
+            route = _request_route(request)
+            response.headers["Server-Timing"] = _append_server_timing(
+                response.headers.get("Server-Timing"), f"api;dur={api_ms:.3f}"
+            )
+            if route != "/metrics":
+                HTTP_REQUESTS.labels(method, route, str(response.status_code)).inc()
+                HTTP_REQUEST_DURATION.labels(method, route).observe(elapsed)
+            span.set_attribute("http.route", route)
+            span.set_attribute("http.response.status_code", response.status_code)
+            if response.status_code >= 500:
+                span.set_status(Status(StatusCode.ERROR))
+            return response
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics() -> Response:
+        content, content_type = prometheus_metrics()
+        return Response(content, media_type=content_type)
+
+    @app.post("/internal/alerts", include_in_schema=False)
+    def receive_alert(notification: AlertmanagerWebhook) -> dict[str, int]:
+        for alert in notification.alerts:
+            if notification.status == "firing":
+                logger.warning(
+                    "Prometheus alert firing: %s", alert.labels.alertname
+                )
+            else:
+                logger.info(
+                    "Prometheus alert resolved: %s", alert.labels.alertname
+                )
+        return {"received": len(notification.alerts)}
 
     @app.get("/livez")
     async def livez() -> dict[str, str]:
@@ -176,17 +240,23 @@ def create_app() -> FastAPI:
             kafka_ping["h3_cell"] = location_cell(ping.latitude, ping.longitude)
             kafka_send_started_at = time.perf_counter()
             try:
-                await asyncio.wait_for(
-                    request.app.state.kafka_producer.send_and_wait(
-                        kafka_topic,
-                        key=ping.vehicle_id.encode("utf-8"),
-                        value=json.dumps(
-                            kafka_ping,
-                            separators=(",", ":"),
-                        ).encode("utf-8"),
-                    ),
-                    timeout=KAFKA_PUBLISH_TIMEOUT_SECONDS,
-                )
+                with tracer.start_as_current_span(
+                    "kafka.produce", kind=SpanKind.PRODUCER
+                ) as span:
+                    span.set_attribute("messaging.system", "kafka")
+                    span.set_attribute("messaging.destination.name", kafka_topic)
+                    await asyncio.wait_for(
+                        request.app.state.kafka_producer.send_and_wait(
+                            kafka_topic,
+                            key=ping.vehicle_id.encode("utf-8"),
+                            value=json.dumps(
+                                kafka_ping,
+                                separators=(",", ":"),
+                            ).encode("utf-8"),
+                            headers=kafka_trace_headers(),
+                        ),
+                        timeout=KAFKA_PUBLISH_TIMEOUT_SECONDS,
+                    )
             except (KafkaError, asyncio.TimeoutError):
                 logger.exception(
                     "Kafka did not acknowledge ping for vehicle %s sequence %d",
@@ -299,6 +369,15 @@ def create_app() -> FastAPI:
         return row
 
     return app
+
+
+def _request_route(request: Request) -> str:
+    route = request.scope.get("route")
+    return getattr(route, "path", "unmatched")
+
+
+def _append_server_timing(existing: str | None, timing: str) -> str:
+    return f"{existing}, {timing}" if existing else timing
 
 
 app = create_app()

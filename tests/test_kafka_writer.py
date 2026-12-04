@@ -10,8 +10,10 @@ from aiokafka.errors import (
     MessageSizeTooLargeError,
 )
 from aiokafka.structs import ConsumerRecord, TopicPartition
+from opentelemetry import trace
 from pydantic import ValidationError
 
+from app.observability import extract_kafka_trace_context
 from app.kafka_writer import (
     dlq_payload,
     parse_ping,
@@ -107,6 +109,21 @@ def make_record(value: bytes | None) -> ConsumerRecord[bytes, bytes]:
         serialized_value_size=len(value) if value is not None else -1,
         headers=[],
     )
+
+
+def test_kafka_trace_context_is_extracted_from_message_headers() -> None:
+    record = make_record(b"{}")
+    record.headers = [
+        ("traceparent", b"00-0123456789abcdef0123456789abcdef-0123456789abcdef-01")
+    ]
+
+    parent = trace.get_current_span(
+        extract_kafka_trace_context(record.headers)
+    ).get_span_context()
+
+    assert parent.is_remote
+    assert parent.trace_id == 0x0123456789ABCDEF0123456789ABCDEF
+    assert parent.span_id == 0x0123456789ABCDEF
 
 
 def test_dlq_payload_keeps_original_and_reason() -> None:

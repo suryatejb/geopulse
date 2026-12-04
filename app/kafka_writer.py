@@ -10,17 +10,21 @@ from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
 from aiokafka.errors import CommitFailedError, IllegalStateError, KafkaError
 from aiokafka.structs import ConsumerRecord, TopicPartition
 from dotenv import load_dotenv
+from opentelemetry.trace import SpanKind, Status, StatusCode
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 from pydantic import ValidationError
 
 from app.database import initialize_database
 from app.models import PingCreate
+from app.observability import extract_kafka_trace_context, flush_tracing, get_tracer
 from app.ping_parser import parse_ping
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+tracer = get_tracer("geopulse.kafka_writer")
+
 
 def save_ping(pool: ConnectionPool, ping: PingCreate) -> bool:
     if ping.sequence_number is None:
@@ -169,65 +173,81 @@ async def run_writer() -> None:
         async for record in consumer:
             if stopping.is_set():
                 break
-            try:
-                ping = await asyncio.to_thread(parse_ping, record.value)
-            except (json.JSONDecodeError, UnicodeDecodeError, ValidationError, ValueError) as error:
-                payload = dlq_payload(record, str(error))
-                published = await retry_dlq_publish(
-                    producer,
-                    record,
-                    payload,
-                    stopping,
-                )
-                if published:
-                    logger.warning("Sent invalid ping to pings-dlq: %s", error)
-                if stopping.is_set():
-                    break
-            else:
-                stored = await retry_database_insert(
-                    pool,
-                    ping,
-                    record,
-                    stopping,
-                )
-                if not stored:
-                    break
-                if stopping.is_set():
-                    break
+            with tracer.start_as_current_span(
+                "kafka.process_ping",
+                context=extract_kafka_trace_context(record.headers),
+                kind=SpanKind.CONSUMER,
+            ) as span:
+                span.set_attribute("messaging.system", "kafka")
+                span.set_attribute("messaging.destination.name", record.topic)
+                span.set_attribute("messaging.kafka.partition", record.partition)
+                span.set_attribute("messaging.kafka.offset", record.offset)
+                try:
+                    ping = await asyncio.to_thread(parse_ping, record.value)
+                except (
+                    json.JSONDecodeError,
+                    UnicodeDecodeError,
+                    ValidationError,
+                    ValueError,
+                ) as error:
+                    payload = dlq_payload(record, str(error))
+                    published = await retry_dlq_publish(
+                        producer,
+                        record,
+                        payload,
+                        stopping,
+                    )
+                    if published:
+                        logger.warning("Sent invalid ping to pings-dlq: %s", error)
+                    if stopping.is_set():
+                        break
+                else:
+                    stored = await retry_database_insert(
+                        pool,
+                        ping,
+                        record,
+                        stopping,
+                    )
+                    if not stored:
+                        break
+                    if stopping.is_set():
+                        break
 
-            try:
-                await consumer.commit(
-                    {
-                        TopicPartition(record.topic, record.partition):
-                            record.offset + 1
-                    }
-                )
-            except CommitFailedError:
-                logger.warning(
-                    "Offset commit failed during consumer-group rebalance; "
-                    "record may be replayed topic=%s partition=%s offset=%s",
-                    record.topic,
-                    record.partition,
-                    record.offset,
-                )
-            except IllegalStateError as error:
-                error_message = str(error).lower()
-                if (
-                    "no partitions assigned" not in error_message
-                    and "not assigned" not in error_message
-                ):
-                    raise
-                logger.warning(
-                    "Offset commit skipped after partition reassignment; "
-                    "record may be replayed topic=%s partition=%s offset=%s",
-                    record.topic,
-                    record.partition,
-                    record.offset,
-                )
+                try:
+                    await consumer.commit(
+                        {
+                            TopicPartition(record.topic, record.partition):
+                                record.offset + 1
+                        }
+                    )
+                except CommitFailedError:
+                    logger.warning(
+                        "Offset commit failed during consumer-group rebalance; "
+                        "record may be replayed topic=%s partition=%s offset=%s",
+                        record.topic,
+                        record.partition,
+                        record.offset,
+                    )
+                except IllegalStateError as error:
+                    error_message = str(error).lower()
+                    if (
+                        "no partitions assigned" not in error_message
+                        and "not assigned" not in error_message
+                    ):
+                        span.set_status(Status(StatusCode.ERROR))
+                        raise
+                    logger.warning(
+                        "Offset commit skipped after partition reassignment; "
+                        "record may be replayed topic=%s partition=%s offset=%s",
+                        record.topic,
+                        record.partition,
+                        record.offset,
+                    )
     finally:
         await consumer.stop()
         await producer.stop()
         pool.close()
+        await asyncio.to_thread(flush_tracing)
 
 
 if __name__ == "__main__":
