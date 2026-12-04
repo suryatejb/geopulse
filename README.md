@@ -59,8 +59,8 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 2 | Kafka ingestion and database writer | Done |
 | 3 | Streaming area statistics and dashboard | Done |
 | 4 | Citus sharding and migration | Done |
-| 5 | Backlog-based autoscaling and infrastructure as code | In progress |
-| 6 | Alerts, tracing, and failure testing | Planned |
+| 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
+| 6 | Alerts, tracing, and failure testing | In progress |
 | 7 | Data lake and batch analytics | Planned |
 
 ## Quickstart
@@ -142,6 +142,33 @@ resources with `terraform -chdir=infra/terraform/phase5 destroy`; then use
 `.\infra\kubernetes\phase4\kafka-mode.ps1 -Mode postgres` to pause producers,
 drain Kafka, and stop the writer safely. See the
 [Phase 5 engineering notes](docs/engineering-notes.md#phase-5-backlog-autoscaling).
+
+### Phase 6: observability and controlled failure testing
+
+**Status:** Instrumentation and local monitoring configuration are implemented;
+live export, alert delivery, and failure recovery are not yet validated.
+
+The API exposes bounded-cardinality request counters and latency histograms at
+`/metrics`. OpenTelemetry trace context is propagated from an API request
+through Kafka to the database writer when the optional OTLP endpoint is enabled.
+The local Jaeger backend stores traces in memory only. Prometheus rules cover
+API server errors, Kafka backlog, and writer availability; Alertmanager sends
+firing and resolved notifications to the cluster-internal API log. The Grafana
+dashboard shows request rate, 5xx rate, p95 latency, and writer lag.
+
+The Kafka backlog alert starts at 1,000 messages for two minutes; it is an
+initial local threshold, not a measured SLO. Configuration is in
+[`infra/monitoring/`](infra/monitoring/) and
+[`infra/kafka/cluster.yaml`](infra/kafka/cluster.yaml). Alerting uses the
+existing monitoring stack and the Kafka exporter; it does not send data to an
+external SaaS service.
+
+Do not install or restart the observability workloads while host memory is
+constrained. On December 4, 2026, 2.16 GiB was free, so the Phase 6 resources
+were not applied and no live alerts or traces are claimed. See the
+[Phase 6 runbook and limitations](docs/engineering-notes.md#phase-6-observability-and-controlled-failure-testing)
+before deployment. Chaos testing remains deferred until the scrape, alert,
+and trace paths are verified under normal traffic.
 
 ## Phase 0: Kubernetes and monitoring
 
