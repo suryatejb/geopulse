@@ -1,0 +1,90 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: geopulse-api
+  namespace: monitoring
+  labels:
+    release: geopulse-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - geopulse
+  selector:
+    matchLabels:
+      app: geopulse-api
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: geopulse-kafka-exporter
+  namespace: monitoring
+  labels:
+    release: geopulse-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kafka
+  selector:
+    matchLabels:
+      strimzi.io/cluster: geopulse
+      strimzi.io/kind: Kafka
+      strimzi.io/name: geopulse-kafka-exporter
+  endpoints:
+    - port: tcp-prometheus
+      path: /metrics
+      interval: 15s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: geopulse-phase6
+  namespace: monitoring
+  labels:
+    release: geopulse-monitoring
+spec:
+  groups:
+    - name: geopulse.phase6
+      rules:
+        - alert: GeoPulseAPIHighErrorRate
+          expr: |
+            (
+              sum(rate(geopulse_http_requests_total{status_code=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(geopulse_http_requests_total[5m])), 0.000001)
+            ) > 0.05
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: GeoPulse API error rate is above 5 percent
+            description: More than 5 percent of API requests returned a server error for two minutes.
+        - alert: GeoPulseKafkaBacklog
+          expr: |
+            sum(
+              kafka_consumergroup_lag{
+                consumergroup="geopulse-ping-writer",
+                topic="pings"
+              }
+            ) > 1000
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: GeoPulse Kafka writer backlog is above 1,000 pings
+            description: The initial local alert threshold is exceeded for two minutes; tune it from measured recovery data.
+        - alert: GeoPulseKafkaWriterUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="geopulse",
+              deployment="geopulse-kafka-writer"
+            } < 1
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: GeoPulse Kafka writer has no available replicas
+            description: No Kafka writer replicas have been available for two minutes.
