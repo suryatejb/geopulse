@@ -1,0 +1,6 @@
+apiVersion: v2
+name: writer-scaling
+description: KEDA Kafka backlog scaling for the GeoPulse database writer
+type: application
+version: 0.1.0
+appVersion: "1.0"

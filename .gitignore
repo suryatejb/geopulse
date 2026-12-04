@@ -3,5 +3,9 @@
 .geopulse/
 __pycache__/
 .pytest_cache/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
 GeoPulse_Project_Plan.*
 *.py[cod]

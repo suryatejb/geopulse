@@ -1,0 +1,29 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: geopulse-kafka-writer
+  namespace: {{ .Release.Namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: geopulse-kafka-writer
+  pollingInterval: 15
+  minReplicaCount: 1
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 600
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: geopulse-kafka-bootstrap.kafka.svc:9092
+        consumerGroup: geopulse-ping-writer
+        topic: pings
+        lagThreshold: "1000"
+        activationLagThreshold: "100"
+        offsetResetPolicy: earliest
+        allowIdleConsumers: "false"
+        scaleToZeroOnInvalidOffset: "false"

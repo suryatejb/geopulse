@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $kubeconfig)) {
 }
 $env:KUBECONFIG = $kubeconfig
 $namespace = 'geopulse'
-$apiImage = 'geopulse-api:0.4.1'
+$apiImage = 'geopulse-api:0.4.2'
 
 $deploymentJson = & kubectl -n $namespace get deployment geopulse-api -o json
 if ($LASTEXITCODE -ne 0) {
@@ -106,17 +106,33 @@ if ($Mode -eq 'kafka') {
 if (-not $writerJson) {
     throw 'The Citus Kafka writer deployment is missing; refusing to assume Kafka is drained.'
 }
+$kedaResources = & kubectl api-resources --api-group=keda.sh -o name
+if ($LASTEXITCODE -ne 0) {
+    throw 'Could not inspect whether KEDA autoscaling is installed.'
+}
+if (@($kedaResources) -contains 'scaledobjects.keda.sh') {
+    $scaledObject = & kubectl -n $namespace get scaledobject.keda.sh/geopulse-kafka-writer `
+        --ignore-not-found -o name
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not inspect the Phase 5 Kafka writer ScaledObject.'
+    }
+    if ($scaledObject) {
+        throw ('Phase 5 autoscaling is active. Run ' +
+            '`terraform -chdir=infra/terraform/phase5 destroy` before switching to direct Citus mode.')
+    }
+}
 $writer = $writerJson | ConvertFrom-Json
 $container = $writer.spec.template.spec.containers | Where-Object { $_.name -eq 'kafka-writer' }
 $writerSecret = ($container.env | Where-Object { $_.name -eq 'DATABASE_URL' }).valueFrom.secretKeyRef.name
 $writerTopic = $container.env | Where-Object { $_.name -eq 'KAFKA_TOPIC' }
 $writerGroup = $container.env | Where-Object { $_.name -eq 'KAFKA_GROUP_ID' }
 $writerServers = ($container.env | Where-Object { $_.name -eq 'KAFKA_BOOTSTRAP_SERVERS' }).value
-if ($writerSecret -ne 'geopulse-citus-database' -or [int]$writer.spec.replicas -ne 1 -or
+if ($writerSecret -ne 'geopulse-citus-database' -or
+    [int]$writer.spec.replicas -lt 1 -or [int]$writer.spec.replicas -gt 6 -or
     ($writerTopic -and $writerTopic.value -ne 'pings') -or
     ($writerGroup -and $writerGroup.value -ne 'geopulse-ping-writer') -or
     $writerServers -ne 'geopulse-kafka-bootstrap.kafka.svc:9092') {
-    throw 'Expected one Citus writer using the default topic and consumer group.'
+    throw 'Expected one to six Citus writers using the default topic and consumer group.'
 }
 
 $apiPaused = $false
