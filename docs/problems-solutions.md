@@ -268,6 +268,14 @@ An earlier cluster-operator restart issue had been observed separately; its
 root cause was not established. Stopping pods is not a backup, and the local
 volumes do not protect against losing the kind cluster.
 
+On December 4, 2026, the cluster operator again restarted shortly before a
+Phase 6 writer outage was confirmed. Its previous logs reported lost leader
+election and an orderly shutdown with exit code 1; Kubernetes reported `Error`, not
+`OOMKilled`. The operator and Kafka custom resource recovered to Ready, and
+the broker restart counts did not change during the test. The reason for the
+lost election is unknown; memory-pressure alerts were also observed, but
+causation was not established. Recheck stability before further fault tests.
+
 **Interview answer:** "An operator continually manages the desired state, so
 stopping an operator-managed service requires understanding what the operator
 supports. Scaling this Kafka node pool to zero was invalid; we retained its
