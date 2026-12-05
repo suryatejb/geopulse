@@ -146,8 +146,8 @@ drain Kafka, and stop the writer safely. See the
 ### Phase 6: observability and controlled failure testing
 
 **Status:** Local tracing, metrics scraping, dashboard provisioning, and small
-writer-outage and Kafka broker-replacement tests are verified. Chaos Mesh and
-network-impairment testing remain unverified.
+writer-outage, broker-replacement, and client-side delay tests are verified.
+Chaos Mesh and internal network impairment remain unverified.
 
 The API exposes bounded-cardinality request counters and latency histograms at
 `/metrics`. OpenTelemetry trace context is propagated from an API request
