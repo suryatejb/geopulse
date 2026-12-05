@@ -1251,15 +1251,22 @@ busiest-cell counts and hourly counts/average speeds to
 `geopulse.analytics.batch_reports`. The output is partitioned by report end
 date; rerunning the same end date replaces that report partition. These are
 implemented job steps, not yet scheduled runs or measured lake-query results.
+The busiest-cell report is not a literal road-segment ranking. The project
+plan's example comparing a live Phase 3 count with the complete batch count to
+identify late pings is also not implemented.
 
 The backfill defaults to 10,000 deterministic records over seven days and
 refuses more than 100,000 records or 30 days in one run. It produces two
 synthetic traffic peaks (08:00 and 18:00 UTC), allowing the heatmap to be
 checked with a small sample. Each run uses a stable source-topic/run ID and
-Kafka-style offsets; the Iceberg `MERGE` inserts only offsets not already
-present, so retrying the same run with the same arguments is designed to avoid
-duplicates. Local generation is tested; the Iceberg merge itself still needs
-live validation.
+Kafka-style offsets. The Iceberg `MERGE` keys on topic, partition, and offset;
+it inserts new offsets and updates mutable fields for existing offsets. Reusing
+a run ID therefore updates matching synthetic rows rather than duplicating
+them; because the default date window advances, a later rerun can move those
+rows to different event dates. If the record count is reduced, offsets beyond
+the new count are not deleted. Use a different run ID for an independent
+synthetic dataset. Local generation and merge-SQL construction are tested; the
+Iceberg merge itself still needs live validation.
 
 The checked-in MinIO setup is a single-node StatefulSet on a 2-GiB PVC, not a
 high-availability store. `infra/kubernetes/phase7/deploy.ps1` creates random
@@ -1298,6 +1305,12 @@ cluster workloads. At that check, host free memory was 1.77 GiB and Kafka
 brokers had recent restarts, so MinIO, Iceberg, Spark, and Airflow deployment
 and data-loss/restart behavior remain unverified. Keep the next validation
 bounded and check host and cluster health again before starting any services.
+
+At the December 4, 2026 Phase 7 preflight, host free memory was 2.08 GiB,
+below the 4-GiB Spark/MinIO and 6-GiB Airflow guards. Kafka and its topics
+reported Ready, but two brokers had restarted within the prior 4.5 and 7
+hours, the Strimzi operator had restarted within 90 minutes, and the Kubernetes
+Metrics API was unavailable. No Phase 7 workloads were started.
 
 ## The eight phases
 
