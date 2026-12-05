@@ -20,6 +20,7 @@ alertmanager:
       group_interval: 2m
       repeat_interval: 4h
     receivers:
+      - name: "null"
       - name: geopulse-api
         webhook_configs:
           - url: http://geopulse-api.geopulse.svc:8000/internal/alerts
@@ -30,6 +31,13 @@ grafana:
     existingSecret: geopulse-grafana-admin
     userKey: admin-user
     passwordKey: admin-password
+  sidecar:
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
   resources:
     requests:
       cpu: 50m
@@ -48,6 +56,14 @@ kubeProxy:
 
 kubeScheduler:
   enabled: false
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
 
 prometheus:
   prometheusSpec:
