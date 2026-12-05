@@ -60,8 +60,8 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 3 | Streaming area statistics and dashboard | Done |
 | 4 | Citus sharding and migration | Done |
 | 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
-| 6 | Alerts, tracing, and failure testing | In progress |
-| 7 | Data lake and batch analytics | Planned |
+| 6 | Alerts, tracing, and failure testing | Complete for the bounded local scope |
+| 7 | Data lake and batch analytics | In progress (archiver foundation; not deployed) |
 
 ## Quickstart
 
@@ -179,6 +179,21 @@ test also passed. These checks do not prove reliability under high load or
 loss of the cluster. See the
 [Phase 6 runbook and limitations](docs/engineering-notes.md#phase-6-observability-and-controlled-failure-testing)
 for the remaining validation.
+
+### Phase 7: data lake and batch analytics
+
+**Status:** In progress. The first Spark archiver code and local parser tests
+are in place; the MinIO/Iceberg service and cluster run have not been set up
+or verified.
+
+The archiver is designed to preserve each Kafka record's original bytes and
+topic/partition/offset, including records that cannot be parsed as pings. It
+also extracts ping fields for later analytics and writes by event day to an
+Iceberg table in MinIO. The Spark checkpoint is required for restart-safe
+streaming; losing or replacing it is not covered by an exactly-once claim.
+The 30-day and billion-ping figures in the project plan are examples, not the
+initial local test size. See the
+[Phase 7 implementation notes](docs/engineering-notes.md#phase-7-data-lake-and-batch-analytics).
 
 ## Phase 0: Kubernetes and monitoring
 

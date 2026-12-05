@@ -1216,6 +1216,35 @@ verified. Do not run Kafka JVM diagnostics inside the broker under memory
 pressure; use exporter metrics or a separately budgeted client when headroom
 is available.
 
+## Phase 7: data lake and batch analytics
+
+The project plan calls for archiving raw Kafka pings to Iceberg in MinIO,
+generating bounded historical data, and running Spark batch analytics under
+Airflow. The first implementation slice adds the Spark archiver's event
+projection and Iceberg sink; it does not yet include MinIO deployment,
+backfill, batch queries, Airflow, or an end-to-end cluster run.
+
+The archiver retains the Kafka topic, partition, offset, timestamp, key, and
+original binary message value. Parsed ping fields are additional columns, not
+a replacement for the original payload, so malformed and null-valued records
+are still represented in the output. `event_day` uses the ping's
+`recorded_at` date when parseable, falling back to Kafka's record timestamp.
+The table is `geopulse.analytics.raw_pings`, partitioned by `event_day`.
+
+The streaming sink uses Iceberg's Spark sink and a persistent Spark checkpoint.
+Restart safety depends on keeping that checkpoint with the same query; deleting
+it can replay Kafka records and is not covered by an exactly-once claim. The
+archiver is configured for Iceberg's Hadoop catalog and S3FileIO, with MinIO
+endpoint-style addressing. The AWS SDK credential chain reads credentials from
+the process environment; credentials must be provided through a Kubernetes
+Secret, never committed to the repository.
+
+The code and its local Spark parser tests were checked without starting new
+cluster workloads. At that check, host free memory was 1.77 GiB and Kafka
+brokers had recent restarts, so MinIO, Iceberg, Spark, and Airflow deployment
+and data-loss/restart behavior remain unverified. Keep the next validation
+bounded and check host and cluster health again before starting any services.
+
 ## The eight phases
 
 0. **Setup:** create the Kubernetes playground and basic monitoring.
