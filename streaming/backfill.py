@@ -140,6 +140,14 @@ def merge_backfill_events(spark: SparkSession, events: DataFrame) -> None:
     try:
         columns = ", ".join(BACKFILL_COLUMNS)
         source_values = ", ".join(f"source.{column}" for column in BACKFILL_COLUMNS)
+        update_columns = (
+            column
+            for column in BACKFILL_COLUMNS
+            if column not in {"source_topic", "source_partition", "source_offset"}
+        )
+        updates = ", ".join(
+            f"target.{column} = source.{column}" for column in update_columns
+        )
         spark.sql(
             f"""
             MERGE INTO {RAW_PINGS_TABLE} AS target
@@ -147,7 +155,7 @@ def merge_backfill_events(spark: SparkSession, events: DataFrame) -> None:
             ON target.source_topic = source.source_topic
                 AND target.source_partition = source.source_partition
                 AND target.source_offset = source.source_offset
-                AND target.event_day = source.event_day
+            WHEN MATCHED THEN UPDATE SET {updates}
             WHEN NOT MATCHED THEN INSERT ({columns})
             VALUES ({source_values})
             """
@@ -169,7 +177,7 @@ def _arguments() -> argparse.Namespace:
 def main() -> None:
     args = _arguments()
     end_date = args.end_date or (datetime.now(timezone.utc).date() - timedelta(days=1))
-    run_id = args.run_id or f"local-{end_date:%Y%m%d}"
+    run_id = args.run_id or "local-v1"
     _validate_backfill(
         record_count=args.records,
         day_count=args.days,

@@ -3,7 +3,7 @@ param(
     [double]$MinimumFreeGiB = 4.0,
     [ValidateRange(1, 3600)]
     [int]$StartupTimeoutSeconds = 600,
-    [switch]$InfrastructureOnly
+    [switch]$StartArchiver
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,30 +38,30 @@ kubectl cluster-info | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw 'The GeoPulse Kubernetes cluster is not reachable.'
 }
-kubectl -n kafka wait kafka/geopulse --for=condition=Ready --timeout=120s | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw 'The GeoPulse Kafka cluster is not Ready.'
-}
-kubectl -n kafka wait kafkatopic/pings --for=condition=Ready --timeout=120s | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw 'The Kafka pings topic is not Ready.'
-}
-
-if (-not $InfrastructureOnly) {
-    Push-Location $repoRoot
-    try {
-        docker build --file Dockerfile.streaming --tag $image .
-        if ($LASTEXITCODE -ne 0) {
-            throw 'The Phase 7 Spark image build failed.'
-        }
-    } finally {
-        Pop-Location
-    }
-
-    kind load docker-image $image --name geopulse
+if ($StartArchiver) {
+    kubectl -n kafka wait kafka/geopulse --for=condition=Ready --timeout=120s | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        throw 'Failed to load the Phase 7 image into the kind cluster.'
+        throw 'The GeoPulse Kafka cluster is not Ready.'
     }
+    kubectl -n kafka wait kafkatopic/pings --for=condition=Ready --timeout=120s | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'The Kafka pings topic is not Ready.'
+    }
+}
+
+Push-Location $repoRoot
+try {
+    docker build --file Dockerfile.streaming --tag $image .
+    if ($LASTEXITCODE -ne 0) {
+        throw 'The Phase 7 Spark image build failed.'
+    }
+} finally {
+    Pop-Location
+}
+
+kind load docker-image $image --name geopulse
+if ($LASTEXITCODE -ne 0) {
+    throw 'Failed to load the Phase 7 image into the kind cluster.'
 }
 
 $existingSecret = & kubectl -n $namespace get secret geopulse-minio-credentials `
@@ -123,12 +123,6 @@ if ($LASTEXITCODE -ne 0) {
     throw 'The MinIO bucket initialization Job did not complete.'
 }
 
-if ($InfrastructureOnly) {
-    Write-Output 'Phase 7 MinIO and checkpoint infrastructure is ready; the archiver was not started.'
-    kubectl -n $namespace get statefulset,pods,pvc
-    exit 0
-}
-
 $helmRoot = Join-Path (Resolve-Path (Join-Path $repoRoot '.geopulse')).Path 'helm'
 $env:HELM_REPOSITORY_CONFIG = Join-Path $helmRoot 'repositories.yaml'
 $env:HELM_REPOSITORY_CACHE = Join-Path $helmRoot 'repository-cache'
@@ -151,6 +145,22 @@ helm upgrade --install geopulse-spark-operator spark-operator/spark-operator `
     --timeout 5m
 if ($LASTEXITCODE -ne 0) {
     throw 'The Spark Operator did not become ready.'
+}
+
+if (-not $StartArchiver) {
+    Write-Output 'Phase 7 infrastructure is ready. Run a bounded backfill before starting the archiver.'
+    kubectl -n $namespace get statefulset,pods,pvc
+    exit 0
+}
+
+$backfillState = & kubectl -n $namespace get sparkapplication geopulse-bounded-backfill `
+    --ignore-not-found -o 'jsonpath={.status.applicationState.state}'
+if ($LASTEXITCODE -ne 0) {
+    throw 'Could not check the Phase 7 backfill state.'
+}
+if ($backfillState -eq 'RUNNING' -or $backfillState -eq 'SUBMITTED' -or
+    $backfillState -eq 'FAILING' -or $backfillState -eq 'SUBMISSION_PENDING') {
+    throw 'The backfill must finish before starting the archiver on the same Iceberg table.'
 }
 
 kubectl apply -f (Join-Path $PSScriptRoot 'spark-archiver.yaml')

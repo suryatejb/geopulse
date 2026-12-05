@@ -1224,9 +1224,10 @@ Airflow. The first implementation slices add the Spark archiver's event
 projection and Iceberg sink, a bounded deterministic backfill generator, and
 tested batch transformations for busiest H3 cells and hourly traffic counts.
 The MinIO and archiver manifests plus a guarded deployment script are also in
-place, but have not been run. Airflow scheduling and an end-to-end cluster run
-remain. The analytics and generated backfill are tested against local Spark
-data, not against an Iceberg table.
+place, as are a bounded-backfill SparkApplication and a standalone Airflow
+deployment with a nightly DAG. They have not been run. The analytics and
+generated backfill are tested against local Spark data, not against an Iceberg
+table.
 
 The archiver retains the Kafka topic, partition, offset, timestamp, key, and
 original binary message value. Parsed ping fields are additional columns, not
@@ -1263,10 +1264,34 @@ live validation.
 The checked-in MinIO setup is a single-node StatefulSet on a 2-GiB PVC, not a
 high-availability store. `infra/kubernetes/phase7/deploy.ps1` creates random
 credentials in a Kubernetes Secret, initializes the private bucket, installs
-the Spark Operator, and starts the archiver. It requires at least 4 GiB of
-free host memory by default and rejects a lower threshold; that guard is
-conservative and has not been capacity-tested. The script was not run because
-the observed host had only 1.77 GiB free and brokers had recent restarts.
+the Spark Operator, and can start the archiver with `-StartArchiver`. By
+default it prepares the lake without starting a writer, allowing the bounded
+backfill to run first. `run-backfill.ps1` refuses to write while the archiver
+is active. The MinIO/archiver scripts require at least 4 GiB of free host
+memory and reject a lower threshold; that guard is conservative and has not
+been capacity-tested.
+
+The Airflow deployment is a single-pod learning setup using `airflow
+standalone`, SQLite, and `SequentialExecutor`; it is not highly available or
+production-ready. Its DAG runs the Spark batch job daily at 02:00 UTC over the
+previous 30 complete days and writes the report table. The separate
+`deploy-airflow.ps1` guard requires 6 GiB free on the host. None of the Phase 7
+deployment scripts were run because the observed host had only 1.77 GiB free
+and Kafka brokers had recent restarts.
+
+After host memory and cluster health checks pass, the order is:
+
+```powershell
+.\infra\kubernetes\phase7\deploy.ps1
+.\infra\kubernetes\phase7\run-backfill.ps1
+.\infra\kubernetes\phase7\deploy.ps1 -StartArchiver
+.\infra\kubernetes\phase7\deploy-airflow.ps1
+```
+
+The backfill runs before the streaming archiver because both write the same
+raw Iceberg table; each script refuses to run while the other writer is
+active. Use the Airflow web UI through
+`kubectl -n airflow port-forward service/geopulse-airflow 8080:8080`.
 
 The code and its local Spark parser tests were checked without starting new
 cluster workloads. At that check, host free memory was 1.77 GiB and Kafka

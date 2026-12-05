@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone
 import json
 import os
 import sys
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,7 +13,7 @@ from pyspark.sql import functions as F
 
 from streaming.batch_analytics import busiest_cells, hourly_traffic_heatmap
 from streaming.batch_main import build_batch_reports
-from streaming.backfill import generate_backfill_events
+from streaming.backfill import generate_backfill_events, merge_backfill_events
 from streaming.lake_archive import parse_kafka_events
 
 
@@ -234,6 +235,24 @@ def test_backfill_generates_bounded_repeatable_utc_events(spark: SparkSession) -
     payload = json.loads(bytes(first[0].raw_payload))
     assert payload["vehicle_id"] == first[0].vehicle_id
     assert payload["sequence_number"] == first[0].sequence_number
+
+
+def test_backfill_merge_updates_existing_source_offsets() -> None:
+    spark = Mock()
+    events = Mock()
+
+    merge_backfill_events(spark, events)
+
+    statement = " ".join(spark.sql.call_args.args[0].split())
+    assert (
+        "ON target.source_topic = source.source_topic "
+        "AND target.source_partition = source.source_partition "
+        "AND target.source_offset = source.source_offset"
+    ) in statement
+    assert "AND target.event_day" not in statement
+    assert "WHEN MATCHED THEN UPDATE SET" in statement
+    assert "target.event_day = source.event_day" in statement
+    spark.catalog.dropTempView.assert_called_once_with("phase7_backfill_source")
 
 
 @pytest.mark.parametrize("record_count", [0, 100_001])
