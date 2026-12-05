@@ -145,9 +145,9 @@ drain Kafka, and stop the writer safely. See the
 
 ### Phase 6: observability and controlled failure testing
 
-**Status:** Local tracing, metrics scraping, dashboard provisioning, and small
-writer-outage, broker-replacement, and client-side delay tests are verified.
-Chaos Mesh and internal network impairment remain unverified.
+**Status:** Complete for the agreed bounded local scope, using lightweight
+fault tests instead of Chaos Mesh. Chaos Mesh, internal network impairment,
+high-load failures, and cluster loss remain unverified.
 
 The API exposes bounded-cardinality request counters and latency histograms at
 `/metrics`. OpenTelemetry trace context is propagated from an API request
@@ -157,7 +157,7 @@ API server errors, Kafka backlog, and writer availability; Alertmanager sends
 firing and resolved notifications to the cluster-internal API log. The Grafana
 dashboard shows request rate, 5xx rate, p95 latency, and writer lag.
 
-The Kafka backlog alert starts at 1,000 messages for two minutes; it is an
+The Kafka backlog alert starts above 1,000 messages for two minutes; it is an
 initial local threshold, not a measured SLO. Configuration is in
 [`infra/monitoring/`](infra/monitoring/) and
 [`infra/kafka/cluster.yaml`](infra/kafka/cluster.yaml). Alerting uses the
@@ -167,14 +167,15 @@ external SaaS service.
 On December 4, 2026, a staged low-footprint rollout verified API → Kafka →
 writer tracing using one synthetic ping, then removed the test row. Prometheus
 scrapes the API and Kafka exporter; a temporary alert fired and resolved through
-Alertmanager; Grafana provisioned the four-panel dashboard. Host memory
+Alertmanager; Grafana's four-panel dashboard was visually inspected. Host memory
 readings ranged from 1.48 to 2.36 GiB free during this stage. This is a
 light-load observation, not a guaranteed memory requirement.
 
 A controlled writer outage accepted 12 pings while the writer was stopped;
 all 12 were stored once after recovery, and the writer-unavailable alert fired
 and resolved. A separate small broker-replacement drill stored all 15 accepted
-test sequences once. These checks do not prove reliability under high load or
+test sequences once. A client-side delay test and synthetic backlog-threshold
+test also passed. These checks do not prove reliability under high load or
 loss of the cluster. See the
 [Phase 6 runbook and limitations](docs/engineering-notes.md#phase-6-observability-and-controlled-failure-testing)
 for the remaining validation.

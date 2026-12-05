@@ -1094,7 +1094,11 @@ were zero, and the writer availability metric reported one replica. A
 temporary Prometheus rule fired and resolved through Alertmanager to the API;
 both messages appeared in API logs, and the rule was removed. Grafana's API
 returned the provisioned four-panel dashboard and its Prometheus datasource.
-This confirms provisioning, not visual inspection of the panels.
+During a later visual inspection all four panels rendered; the error-rate
+query was corrected so it displays zero rather than "No data" when there are
+requests but no 5xx series. Synthetic Prometheus query tests confirmed zero,
+10 percent, and missing-traffic behavior. Grafana was stopped again after the
+inspection at the user's request.
 
 The deployed `GeoPulseKafkaBacklog` rule was also tested with synthetic
 samples using `promtool` in a short-lived pod. At a 15-second evaluation
