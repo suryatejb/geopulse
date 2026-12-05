@@ -878,6 +878,45 @@ Evidence: the December 4 `kubectl` pod status for
 `geopulse-brokers-0` (`lastState.reason=OOMKilled`), Kafka custom-resource and
 topic readiness, and [Phase 6 limitations](engineering-notes.md#phase-6-observability-and-controlled-failure-testing).
 
+## 32. Prometheus could not discover GeoPulse scrape targets
+
+**Phase and date:** Phase 6, December 4, 2026.
+
+**Problem:** The API ServiceMonitor selected a label missing from the API
+Service. The Kafka exporter also had no Service for its ServiceMonitor to
+select.
+
+**Solution and verification:** Both API Service manifests now carry the
+matching label. The Kafka exporter uses a PodMonitor targeting its existing
+labelled pod and metrics port. Prometheus reported both targets up and
+returned API request samples and all six writer lag samples.
+
+**Limitation:** A healthy scrape does not by itself prove alerts or dashboards.
+
+Evidence: [API service](../infra/kubernetes/phase4/api-citus.yaml) and
+[monitoring rules](../infra/monitoring/phase6-rules.yaml).
+
+## 33. Alertmanager could not start and resolved alerts were not logged
+
+**Phase and date:** Phase 6, December 4, 2026.
+
+**Problem:** Helm merged the chart's default Watchdog route, which referenced a
+`null` receiver missing from the overridden receiver list. After adding that
+receiver, firing notifications appeared in the API log, but resolved
+notifications did not: Uvicorn's default logging filters INFO from the
+application logger.
+
+**Solution and verification:** Preserve the chart's `null` receiver and send
+alert messages through Uvicorn's configured logger. A regression test
+reproduces the default logging configuration. A temporary Prometheus rule
+then fired and resolved through Alertmanager, and both events appeared in
+the API logs; the rule was removed.
+
+**Limitation:** This tests a synthetic alert, not a real workload failure.
+
+Evidence: [monitoring values](../infra/monitoring/values.yaml),
+[alert endpoint](../app/main.py), and [API tests](../tests/test_api.py).
+
 ## Template for the next problem
 
 ```text
