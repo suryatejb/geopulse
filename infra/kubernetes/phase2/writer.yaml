@@ -29,6 +29,14 @@ spec:
                   key: database-url
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: geopulse-kafka-bootstrap.kafka.svc:9092
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: geopulse-otel
+                  key: otlp-endpoint
+                  optional: true
+            - name: OTEL_SERVICE_NAME
+              value: geopulse-kafka-writer
           resources:
             requests:
               cpu: 100m
