@@ -1043,8 +1043,9 @@ a processing span covering message parsing, database insertion, and offset
 commit. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, OpenTelemetry exports
 OTLP/gRPC to a local Jaeger all-in-one service. Jaeger uses in-memory storage,
 so a pod restart loses traces; no persistence or external telemetry service is
-configured. The standard phase manifests leave this endpoint unset so earlier
-phases do not emit retrying exports when Jaeger is not installed.
+configured. The standard phase manifests reference this endpoint through an
+optional ConfigMap, so earlier phases do not emit retrying exports when Jaeger
+is not installed.
 
 Strimzi's Kafka exporter is configured to expose consumer lag for `pings` and
 `geopulse-ping-writer`. A `ServiceMonitor` scrapes exporter lag metrics, while
@@ -1067,32 +1068,38 @@ Configuration is in `infra/monitoring/phase6-jaeger.yaml`,
 `infra/monitoring/phase6-rules.yaml`, and
 `infra/monitoring/phase6-dashboard.yaml`; Alertmanager settings are in
 `infra/monitoring/values.yaml`, and Kafka exporter settings are in
-`infra/kafka/cluster.yaml`. Deploying the monitoring values requires upgrading
-the existing `kube-prometheus-stack` release using the Phase 0 instructions.
-Build and load `geopulse-api:0.4.6` before updating the API and writer
-deployments. After Jaeger is Ready, set `OTEL_SERVICE_NAME` to
-`geopulse-api` and `OTEL_EXPORTER_OTLP_ENDPOINT` to
-`http://geopulse-jaeger.monitoring.svc:4317` on the API deployment; use
-`geopulse-kafka-writer` as the writer service name and set the same endpoint.
-This keeps trace export opt-in until the backend is present.
+`infra/kafka/cluster.yaml`. Applying `phase6-jaeger.yaml` creates Jaeger and
+the optional `geopulse-otel` ConfigMap. API and writer manifests reference
+that ConfigMap optionally, so deployments continue to work when Jaeger has
+not been installed. Build and load `geopulse-api:0.4.6` before updating the
+API and writer deployments.
 
-On December 4, 2026, the three kind nodes and the API, writer, Kafka, Citus,
-and KEDA pods were Ready, and Windows reported 2.16 GiB free memory. The
-Prometheus custom resource reported Available; the Kubernetes metrics API
-was not installed. No Phase 6 resources were applied because of the limited
-memory headroom. The current trace export path, Prometheus scrape, dashboard,
-alert firing/clearing, and alert webhook delivery have **not** been verified
-against the live cluster.
+On December 5, 2026, the low-footprint rollout built and loaded
+`geopulse-api:0.4.6`, deployed Jaeger with a 512 MiB memory limit, and updated
+the running Citus/Kafka API and writer. The API `/metrics` endpoint responded.
+A synthetic W3C trace reached Jaeger from `/livez`; a single uniquely named
+ping then produced `POST /api/v1/pings`, `kafka.produce`, and
+`kafka.process_ping` spans. The exact test row was deleted and its absence
+verified. The API and writer remained Ready, and the Kafka brokers remained
+Ready.
 
-Before deploying, wait until at least 3 GiB of host memory is free. This is a
-conservative local precondition borrowed from the existing Phase 5 deploy
-guard, not a measured Phase 6 requirement. Then apply the Jaeger, dashboard,
-and rule manifests, enable the Kafka exporter, upgrade the monitoring Helm
-release, and roll out the new API/writer image. Verify one synthetic ping in
-Jaeger across API → Kafka → writer, inspect the Prometheus targets and
-dashboard, then cause and clear a bounded test alert before any failure
-injection. Check broker quorum, memory, and cleanup plans before proceeding to
-Chaos Mesh; do not delete the cluster or PVCs.
+The rest of the observability stack is still inactive: the Prometheus
+StatefulSet, Prometheus Operator, Grafana, and kube-state-metrics are scaled
+to zero, and Alertmanager is disabled in the installed Helm release. The
+Phase 6 ServiceMonitors, rules, and dashboard have not been applied. The
+Kafka exporter is present in the repository configuration but has not been
+enabled in the live Kafka custom resource. Prometheus scraping, dashboard
+rendering, alert firing/resolution, and webhook delivery therefore remain
+unverified.
+
+Host free memory fluctuated from 1.75 to 2.70 GiB during this work. Do not
+enable more monitoring components or run failure injection until at least
+3 GiB of host memory is free and the cluster is rechecked. This is a
+conservative local safety margin, not a measured Phase 6 requirement.
+When safe, enable only the required Prometheus/Alertmanager components while
+keeping Grafana and kube-state-metrics off; validate targets, dashboard, and a
+bounded alert that fires and resolves before considering chaos tests. Check
+Kafka health and cleanup plans first. Do not delete the cluster or PVCs.
 
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
@@ -1100,11 +1107,11 @@ unbounded load test has been run for Phase 6.
 A subsequent read-only quorum check attempted to run Kafka's JVM-based
 `kafka-metadata-quorum.sh` inside broker 0. The command exited 137 and
 Kubernetes confirmed the broker container was `OOMKilled`; broker 0 restarted
-and returned to Ready. The Kafka custom resource and `pings` topic both
-reported Ready afterward. This command was not a chaos test, and no Phase 6
-workloads or test pings were applied. Do not run Kafka JVM diagnostics inside
-the broker under the current memory pressure; use exporter metrics or a
-separately budgeted client when headroom is available.
+and returned to Ready. At the time, the Kafka custom resource and `pings`
+topic also reported Ready, but ISR state and absence of data loss were not
+verified. Do not run Kafka JVM diagnostics inside the broker under memory
+pressure; use exporter metrics or a separately budgeted client when headroom
+is available.
 
 ## The eight phases
 
