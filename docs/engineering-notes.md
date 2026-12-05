@@ -1048,7 +1048,7 @@ optional ConfigMap, so earlier phases do not emit retrying exports when Jaeger
 is not installed.
 
 Strimzi's Kafka exporter is configured to expose consumer lag for `pings` and
-`geopulse-ping-writer`. A `ServiceMonitor` scrapes exporter lag metrics, while
+`geopulse-ping-writer`. A `PodMonitor` scrapes exporter lag metrics, while
 the API `ServiceMonitor` scrapes request metrics.
 The Grafana dashboard displays request rate, server-error percentage, p95
 latency, and Kafka backlog. Alert rules are configured for:
@@ -1071,10 +1071,14 @@ Configuration is in `infra/monitoring/phase6-jaeger.yaml`,
 `infra/kafka/cluster.yaml`. Applying `phase6-jaeger.yaml` creates Jaeger and
 the optional `geopulse-otel` ConfigMap. API and writer manifests reference
 that ConfigMap optionally, so deployments continue to work when Jaeger has
-not been installed. Build and load `geopulse-api:0.4.6` before updating the
-API and writer deployments.
+not been installed. Build and load `geopulse-api:0.4.7` before updating the
+API and writer deployments. If the ConfigMap is created after the workloads
+start, restart them to pick up the endpoint. Deploy the monitoring values
+using the Phase 0 Helm instructions, and apply the Phase 6 rules and dashboard
+manifests. The `kafkaExporter` section in the Kafka custom resource enables
+the exporter.
 
-On December 5, 2026, the low-footprint rollout built and loaded
+On December 4, 2026 (December 5 UTC), the low-footprint rollout built and loaded
 `geopulse-api:0.4.6`, deployed Jaeger with a 512 MiB memory limit, and updated
 the running Citus/Kafka API and writer. The API `/metrics` endpoint responded.
 A synthetic W3C trace reached Jaeger from `/livez`; a single uniquely named
@@ -1083,23 +1087,24 @@ ping then produced `POST /api/v1/pings`, `kafka.produce`, and
 verified. The API and writer remained Ready, and the Kafka brokers remained
 Ready.
 
-The rest of the observability stack is still inactive: the Prometheus
-StatefulSet, Prometheus Operator, Grafana, and kube-state-metrics are scaled
-to zero, and Alertmanager is disabled in the installed Helm release. The
-Phase 6 ServiceMonitors, rules, and dashboard have not been applied. The
-Kafka exporter is present in the repository configuration but has not been
-enabled in the live Kafka custom resource. Prometheus scraping, dashboard
-rendering, alert firing/resolution, and webhook delivery therefore remain
-unverified.
+The subsequent staged rollout used the `0.4.7` API/writer image, Prometheus,
+Alertmanager, Kafka exporter, kube-state-metrics, and Grafana. Prometheus
+reported healthy API and exporter scrape targets, all six writer lag samples
+were zero, and the writer availability metric reported one replica. A
+temporary Prometheus rule fired and resolved through Alertmanager to the API;
+both messages appeared in API logs, and the rule was removed. Grafana's API
+returned the provisioned four-panel dashboard and its Prometheus datasource.
+This confirms provisioning, not visual inspection of the panels.
 
-Host free memory fluctuated from 1.75 to 2.70 GiB during this work. Do not
-enable more monitoring components or run failure injection until at least
-3 GiB of host memory is free and the cluster is rechecked. This is a
-conservative local safety margin, not a measured Phase 6 requirement.
-When safe, enable only the required Prometheus/Alertmanager components while
-keeping Grafana and kube-state-metrics off; validate targets, dashboard, and a
-bounded alert that fires and resolves before considering chaos tests. Check
-Kafka health and cleanup plans first. Do not delete the cluster or PVCs.
+The staged rollout kept Grafana and kube-state-metrics off until their turn,
+and set memory limits for the Grafana sidecars and kube-state-metrics.
+Sampled host free memory was about 1.48–2.36 GiB while bringing up the
+monitoring components; it varied with other activity. This is a light-load
+observation, not a measured minimum or a guarantee against OOM. The earlier
+3 GiB recommendation was conservative rather than a hard requirement.
+Before any failure injection, independently assess current memory, broker
+quorum and ISR, workload impact, and cleanup plans. Do not delete the cluster
+or PVCs.
 
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
