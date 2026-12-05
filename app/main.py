@@ -44,6 +44,7 @@ from app.observability import (
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+alert_logger = logging.getLogger("uvicorn.error")
 KAFKA_PUBLISH_TIMEOUT_SECONDS = 5.0
 
 
@@ -155,11 +156,11 @@ def create_app() -> FastAPI:
     def receive_alert(notification: AlertmanagerWebhook) -> dict[str, int]:
         for alert in notification.alerts:
             if notification.status == "firing":
-                logger.warning(
+                alert_logger.warning(
                     "Prometheus alert firing: %s", alert.labels.alertname
                 )
             else:
-                logger.info(
+                alert_logger.info(
                     "Prometheus alert resolved: %s", alert.labels.alertname
                 )
         return {"received": len(notification.alerts)}

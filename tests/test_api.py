@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -354,6 +356,37 @@ def test_alertmanager_webhook_logs_only_alert_name_and_status(
     assert "Prometheus alert resolved: GeoPulseKafkaBacklog" in caplog.text
     assert "not-logged" not in caplog.text
     assert "not logged" not in caplog.text
+
+
+def test_resolved_alert_is_logged_with_uvicorn_defaults() -> None:
+    script = """
+import asyncio
+import logging.config
+import httpx
+from uvicorn.config import LOGGING_CONFIG
+from app.main import create_app
+
+logging.config.dictConfig(LOGGING_CONFIG)
+
+async def send_alert():
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app()), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/internal/alerts",
+            json={"status": "resolved", "alerts": [{"labels": {"alertname": "TestAlert"}}]},
+        )
+        response.raise_for_status()
+
+asyncio.run(send_alert())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "Prometheus alert resolved: TestAlert" in result.stderr
 
 
 def test_postgres_duplicate_sequence_returns_original_ping(
