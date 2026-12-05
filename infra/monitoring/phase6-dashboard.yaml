@@ -41,7 +41,7 @@ data:
           "id": 2,
           "targets": [
             {
-              "expr": "100 * sum(rate(geopulse_http_requests_total{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(geopulse_http_requests_total[5m])), 0.000001)",
+              "expr": "100 * (sum(rate(geopulse_http_requests_total{status_code=~\"5..\"}[5m])) or vector(0)) / clamp_min(sum(rate(geopulse_http_requests_total[5m])), 0.000001)",
               "legendFormat": "5xx percentage"
             }
           ],

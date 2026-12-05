@@ -933,6 +933,27 @@ the API logs; the rule was removed.
 Evidence: [monitoring values](../infra/monitoring/values.yaml),
 [alert endpoint](../app/main.py), and [API tests](../tests/test_api.py).
 
+## 34. A zero error rate appeared as missing data
+
+**Phase and date:** Phase 6, December 4, 2026.
+
+**Problem:** Grafana showed "No data" for API server errors even though
+requests were being served successfully.
+
+**Investigation:** No 5xx counter series existed, so the Prometheus sum over
+that series returned no result rather than zero. The denominator for total
+traffic did have data.
+
+**Solution and verification:** Use a zero-valued fallback for the absent
+error series, while leaving missing total-traffic data visible as missing.
+The dashboard then rendered a zero error rate. Synthetic `promtool` queries
+also verified zero errors, a 10 percent error rate, and absent traffic.
+
+**Limitation:** The fallback is not a substitute for monitoring whether
+Prometheus can scrape the API.
+
+Evidence: [Phase 6 dashboard](../infra/monitoring/phase6-dashboard.yaml).
+
 ## Template for the next problem
 
 ```text
