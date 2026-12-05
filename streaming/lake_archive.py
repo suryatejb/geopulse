@@ -97,6 +97,7 @@ def ensure_raw_pings_table(spark: SparkSession) -> None:
         )
         USING iceberg
         PARTITIONED BY (event_day)
+        TBLPROPERTIES ('format-version' = '2')
         """
     )
 

@@ -1220,9 +1220,12 @@ is available.
 
 The project plan calls for archiving raw Kafka pings to Iceberg in MinIO,
 generating bounded historical data, and running Spark batch analytics under
-Airflow. The first implementation slice adds the Spark archiver's event
-projection and Iceberg sink; it does not yet include MinIO deployment,
-backfill, batch queries, Airflow, or an end-to-end cluster run.
+Airflow. The first implementation slices add the Spark archiver's event
+projection and Iceberg sink, a bounded deterministic backfill generator, and
+tested batch transformations for busiest H3 cells and hourly traffic counts.
+They do not yet include MinIO deployment, Airflow, or an end-to-end cluster
+run. The analytics and generated backfill are tested against local Spark data,
+not against an Iceberg table.
 
 The archiver retains the Kafka topic, partition, offset, timestamp, key, and
 original binary message value. Parsed ping fields are additional columns, not
@@ -1238,6 +1241,23 @@ archiver is configured for Iceberg's Hadoop catalog and S3FileIO, with MinIO
 endpoint-style addressing. The AWS SDK credential chain reads credentials from
 the process environment; credentials must be provided through a Kubernetes
 Secret, never committed to the repository.
+
+The batch job reads the raw Iceberg table for an inclusive UTC date range,
+excludes invalid ping fields from aggregates without deleting those raw events,
+and derives H3 cells at the project's existing resolution. It writes the
+busiest-cell counts and hourly counts/average speeds to
+`geopulse.analytics.batch_reports`. The output is partitioned by report end
+date; rerunning the same end date replaces that report partition. These are
+implemented job steps, not yet scheduled runs or measured lake-query results.
+
+The backfill defaults to 10,000 deterministic records over seven days and
+refuses more than 100,000 records or 30 days in one run. It produces two
+synthetic traffic peaks (08:00 and 18:00 UTC), allowing the heatmap to be
+checked with a small sample. Each run uses a stable source-topic/run ID and
+Kafka-style offsets; the Iceberg `MERGE` inserts only offsets not already
+present, so retrying the same run with the same arguments is designed to avoid
+duplicates. Local generation is tested; the Iceberg merge itself still needs
+live validation.
 
 The code and its local Spark parser tests were checked without starting new
 cluster workloads. At that check, host free memory was 1.77 GiB and Kafka

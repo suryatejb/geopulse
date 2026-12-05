@@ -954,6 +954,32 @@ Prometheus can scrape the API.
 
 Evidence: [Phase 6 dashboard](../infra/monitoring/phase6-dashboard.yaml).
 
+## 35. Spark timestamp checks used the host's local clock
+
+**Phase and date:** Phase 7, December 4, 2026.
+
+**Problem:** A local Spark test collected a generated UTC timestamp into a
+Python `datetime` whose displayed hour was shifted to the Windows host's
+local timezone. Checking `.hour` in Python made deterministic 08:00/18:00 UTC
+backfill events appear to have the wrong time.
+
+**Investigation and response:** Spark stores `TimestampType` values without a
+Python timezone marker when collecting rows. The test now evaluates
+`hour(recorded_at)` inside the Spark session configured for UTC, and uses
+timezone-aware values for test input when asserting UTC analytics.
+
+**Result and limitation:** The generated dataset is deterministic and the
+Spark-side hour check passes. This was a local test interpretation issue, not
+evidence of a production timestamp defect; the backfill has not yet been
+written to Iceberg.
+
+**Interview answer:** "Spark's SQL timezone and Python's displayed datetime
+were not the same view of the timestamp. We asserted event hours in Spark
+under UTC instead of deriving them from a timezone-naive collected value."
+
+Evidence: [backfill generator](../streaming/backfill.py) and
+[Phase 7 tests](../tests/test_lake_archive.py).
+
 ## Template for the next problem
 
 ```text

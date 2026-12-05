@@ -182,15 +182,19 @@ for the remaining validation.
 
 ### Phase 7: data lake and batch analytics
 
-**Status:** In progress. The first Spark archiver code and local parser tests
-are in place; the MinIO/Iceberg service and cluster run have not been set up
-or verified.
+**Status:** In progress. The archiver, bounded deterministic backfill
+generator, and H3/hourly batch transformations have local tests; the
+MinIO/Iceberg service and cluster run have not been set up or verified.
 
 The archiver is designed to preserve each Kafka record's original bytes and
 topic/partition/offset, including records that cannot be parsed as pings. It
 also extracts ping fields for later analytics and writes by event day to an
-Iceberg table in MinIO. The Spark checkpoint is required for restart-safe
-streaming; losing or replacing it is not covered by an exactly-once claim.
+Iceberg table in MinIO. The batch job calculates busiest H3 cells and hourly
+traffic counts from valid pings and writes them to an Iceberg report table.
+The backfill generator defaults to 10,000 records across seven days and caps a
+run at 100,000 records; it has not yet written to a live lake. The Spark
+checkpoint is required for restart-safe streaming; losing or replacing it is
+not covered by an exactly-once claim.
 The 30-day and billion-ping figures in the project plan are examples, not the
 initial local test size. See the
 [Phase 7 implementation notes](docs/engineering-notes.md#phase-7-data-lake-and-batch-analytics).
