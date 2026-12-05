@@ -145,9 +145,9 @@ drain Kafka, and stop the writer safely. See the
 
 ### Phase 6: observability and controlled failure testing
 
-**Status:** Local tracing, metrics scraping, dashboard provisioning, and a
-small writer-outage recovery test are verified. Broker failure and Chaos Mesh
-testing remain unverified.
+**Status:** Local tracing, metrics scraping, dashboard provisioning, and small
+writer-outage and Kafka broker-replacement tests are verified. Chaos Mesh and
+network-impairment testing remain unverified.
 
 The API exposes bounded-cardinality request counters and latency histograms at
 `/metrics`. OpenTelemetry trace context is propagated from an API request
@@ -171,10 +171,11 @@ Alertmanager; Grafana provisioned the four-panel dashboard. Host memory
 readings ranged from 1.48 to 2.36 GiB free during this stage. This is a
 light-load observation, not a guaranteed memory requirement.
 
-A separate controlled writer outage accepted 12 pings while the writer was
-stopped; all 12 were stored once after recovery, and the writer-unavailable
-alert fired and resolved. This does not prove recovery from broker failure,
-high load, or loss of the cluster. See the
+A controlled writer outage accepted 12 pings while the writer was stopped;
+all 12 were stored once after recovery, and the writer-unavailable alert fired
+and resolved. A separate small broker-replacement drill stored all 15 accepted
+test sequences once. These checks do not prove reliability under high load or
+loss of the cluster. See the
 [Phase 6 runbook and limitations](docs/engineering-notes.md#phase-6-observability-and-controlled-failure-testing)
 for the remaining validation.
 
