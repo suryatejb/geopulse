@@ -1176,12 +1176,25 @@ group's committed offsets drained to zero, and each of the 15 accepted
 sequences was present once in Citus. The exact test rows were deleted and
 their absence was independently verified.
 
-This was one small broker-pod replacement test, not a Chaos Mesh experiment,
-a network-delay test, or a high-load or cluster-loss test. A single stored
-row per sequence does not prove messages were delivered only once internally.
-Chaos Mesh has not been installed, and network-delay and unbounded-load tests
-have not been run for Phase 6. The prior operator leader-election failures
-remain unexplained.
+This was one small broker-pod replacement test, not a Chaos Mesh experiment
+or a high-load or cluster-loss test. A single stored row per sequence does
+not prove messages were delivered only once internally. The prior operator
+leader-election failures remain unexplained.
+
+### Client-side delay test
+
+A temporary loopback TCP proxy in the API pod delayed each forwarded data chunk
+by 200 ms in each direction between a test client and the API. Three direct
+requests had a median round-trip time of 7 ms; three proxied requests had a
+median of 408 ms. All six pings received HTTP 202 and their sequences appeared
+once in Citus after committed writer offsets drained. The six test rows were
+deleted and their absence independently verified. The proxy exited after the
+test.
+
+This tests only an artificially delayed client-to-API path; it does not
+impair the internal API-to-Kafka or writer-to-database network, simulate packet
+loss, or establish performance under load. Chaos Mesh has not been installed,
+and internal network-impairment and unbounded-load tests remain unverified.
 
 A subsequent read-only quorum check attempted to run Kafka's JVM-based
 `kafka-metadata-quorum.sh` inside broker 0. The command exited 137 and
