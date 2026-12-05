@@ -1223,9 +1223,10 @@ generating bounded historical data, and running Spark batch analytics under
 Airflow. The first implementation slices add the Spark archiver's event
 projection and Iceberg sink, a bounded deterministic backfill generator, and
 tested batch transformations for busiest H3 cells and hourly traffic counts.
-They do not yet include MinIO deployment, Airflow, or an end-to-end cluster
-run. The analytics and generated backfill are tested against local Spark data,
-not against an Iceberg table.
+The MinIO and archiver manifests plus a guarded deployment script are also in
+place, but have not been run. Airflow scheduling and an end-to-end cluster run
+remain. The analytics and generated backfill are tested against local Spark
+data, not against an Iceberg table.
 
 The archiver retains the Kafka topic, partition, offset, timestamp, key, and
 original binary message value. Parsed ping fields are additional columns, not
@@ -1258,6 +1259,14 @@ Kafka-style offsets; the Iceberg `MERGE` inserts only offsets not already
 present, so retrying the same run with the same arguments is designed to avoid
 duplicates. Local generation is tested; the Iceberg merge itself still needs
 live validation.
+
+The checked-in MinIO setup is a single-node StatefulSet on a 2-GiB PVC, not a
+high-availability store. `infra/kubernetes/phase7/deploy.ps1` creates random
+credentials in a Kubernetes Secret, initializes the private bucket, installs
+the Spark Operator, and starts the archiver. It requires at least 4 GiB of
+free host memory by default and rejects a lower threshold; that guard is
+conservative and has not been capacity-tested. The script was not run because
+the observed host had only 1.77 GiB free and brokers had recent restarts.
 
 The code and its local Spark parser tests were checked without starting new
 cluster workloads. At that check, host free memory was 1.77 GiB and Kafka

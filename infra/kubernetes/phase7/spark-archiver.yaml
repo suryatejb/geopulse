@@ -1,0 +1,88 @@
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: geopulse-raw-ping-archiver
+  namespace: geopulse
+spec:
+  type: Python
+  mode: cluster
+  sparkVersion: 4.0.5
+  image: geopulse-phase7-spark:0.1.0
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/geopulse/streaming/archive_main.py
+  deps:
+    packages:
+      - org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.5
+      - org.apache.iceberg:iceberg-spark-runtime-4.0_2.13:1.12.0
+      - org.apache.iceberg:iceberg-aws-bundle:1.12.0
+  restartPolicy:
+    type: OnFailure
+    onFailureRetries: 10
+    onFailureRetryInterval: 30
+    onSubmissionFailureRetries: 3
+    onSubmissionFailureRetryInterval: 30
+  sparkConf:
+    spark.sql.session.timeZone: UTC
+    spark.sql.shuffle.partitions: "2"
+    spark.jars.ivy: /tmp/geopulse-spark-ivy
+    spark.driver.memoryOverhead: 384m
+    spark.executor.memoryOverhead: 384m
+  volumes:
+    - name: checkpoint
+      persistentVolumeClaim:
+        claimName: geopulse-phase7-archive-checkpoint
+  driver:
+    cores: 1
+    coreLimit: "1000m"
+    memory: 512m
+    serviceAccount: geopulse-spark-operator-spark
+    env:
+      - name: MINIO_ENDPOINT
+        value: http://geopulse-minio.geopulse.svc:9000
+      - name: ICEBERG_WAREHOUSE
+        value: s3://geopulse/warehouse
+      - name: SPARK_CHECKPOINT_LOCATION
+        value: file:///checkpoint
+      - name: KAFKA_BOOTSTRAP_SERVERS
+        value: geopulse-kafka-bootstrap.kafka.svc:9092
+      - name: KAFKA_TOPIC
+        value: pings
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: geopulse-minio-credentials
+            key: root-user
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: geopulse-minio-credentials
+            key: root-password
+    volumeMounts:
+      - name: checkpoint
+        mountPath: /checkpoint
+  executor:
+    cores: 1
+    instances: 1
+    memory: 512m
+    env:
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+      - name: AWS_ACCESS_KEY_ID
+        valueFrom:
+          secretKeyRef:
+            name: geopulse-minio-credentials
+            key: root-user
+      - name: AWS_SECRET_ACCESS_KEY
+        valueFrom:
+          secretKeyRef:
+            name: geopulse-minio-credentials
+            key: root-password
+    volumeMounts:
+      - name: checkpoint
+        mountPath: /checkpoint

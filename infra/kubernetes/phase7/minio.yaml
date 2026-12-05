@@ -1,0 +1,86 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: geopulse-minio
+  namespace: geopulse
+spec:
+  selector:
+    app: geopulse-minio
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: geopulse-minio
+  namespace: geopulse
+spec:
+  serviceName: geopulse-minio
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geopulse-minio
+  template:
+    metadata:
+      labels:
+        app: geopulse-minio
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: minio
+          image: quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z
+          args:
+            - server
+            - /data
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: geopulse-minio-credentials
+                  key: root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: geopulse-minio-credentials
+                  key: root-password
+          ports:
+            - name: s3
+              containerPort: 9000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          startupProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: s3
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /minio/health/ready
+              port: s3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /minio/health/live
+              port: s3
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 2Gi

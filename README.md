@@ -184,7 +184,8 @@ for the remaining validation.
 
 **Status:** In progress. The archiver, bounded deterministic backfill
 generator, and H3/hourly batch transformations have local tests; the
-MinIO/Iceberg service and cluster run have not been set up or verified.
+MinIO and Spark deployment configuration is checked in but has not been run;
+Airflow scheduling and live lake verification remain.
 
 The archiver is designed to preserve each Kafka record's original bytes and
 topic/partition/offset, including records that cannot be parsed as pings. It
@@ -198,6 +199,8 @@ not covered by an exactly-once claim.
 The 30-day and billion-ping figures in the project plan are examples, not the
 initial local test size. See the
 [Phase 7 implementation notes](docs/engineering-notes.md#phase-7-data-lake-and-batch-analytics).
+The deployment script defaults to a 4-GiB free-host-memory guard. This is a
+protective preflight, not a measured safe capacity threshold.
 
 ## Phase 0: Kubernetes and monitoring
 
