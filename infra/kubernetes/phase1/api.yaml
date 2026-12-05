@@ -3,6 +3,8 @@ kind: Service
 metadata:
   name: geopulse-api
   namespace: geopulse
+  labels:
+    app: geopulse-api
 spec:
   type: ClusterIP
   selector:
@@ -29,7 +31,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: geopulse-api:0.4.6
+          image: geopulse-api:0.4.7
           imagePullPolicy: IfNotPresent
           env:
             - name: DATABASE_URL

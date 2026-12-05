@@ -18,7 +18,7 @@ spec:
       interval: 15s
 ---
 apiVersion: monitoring.coreos.com/v1
-kind: ServiceMonitor
+kind: PodMonitor
 metadata:
   name: geopulse-kafka-exporter
   namespace: monitoring
@@ -33,7 +33,7 @@ spec:
       strimzi.io/cluster: geopulse
       strimzi.io/kind: Kafka
       strimzi.io/name: geopulse-kafka-exporter
-  endpoints:
+  podMetricsEndpoints:
     - port: tcp-prometheus
       path: /metrics
       interval: 15s

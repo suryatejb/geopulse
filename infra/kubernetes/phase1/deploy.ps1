@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $kubeconfig = Join-Path $repoRoot '.geopulse\kubeconfig'
-$image = 'geopulse-api:0.4.6'
+$image = 'geopulse-api:0.4.7'
 $namespace = 'geopulse'
 
 $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')

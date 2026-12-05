@@ -15,7 +15,7 @@ if (-not (Test-Path -LiteralPath $kubeconfig)) {
 }
 $env:KUBECONFIG = $kubeconfig
 
-$apiImage = 'geopulse-api:0.4.6'
+$apiImage = 'geopulse-api:0.4.7'
 $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 $env:Path = "$userPath;$machinePath"
