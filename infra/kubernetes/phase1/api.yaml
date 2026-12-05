@@ -43,6 +43,14 @@ spec:
               value: geopulse-kafka-bootstrap.kafka.svc:9092
             - name: REDIS_URL
               value: redis://geopulse-phase3-redis.geopulse.svc:6379/0
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: geopulse-otel
+                  key: otlp-endpoint
+                  optional: true
+            - name: OTEL_SERVICE_NAME
+              value: geopulse-api
           ports:
             - name: http
               containerPort: 8000

@@ -1,3 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: geopulse-otel
+  namespace: geopulse
+data:
+  otlp-endpoint: http://geopulse-jaeger.monitoring.svc:4317
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
