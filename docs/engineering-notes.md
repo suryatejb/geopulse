@@ -1106,6 +1106,36 @@ Before any failure injection, independently assess current memory, broker
 quorum and ISR, workload impact, and cleanup plans. Do not delete the cluster
 or PVCs.
 
+### Controlled writer-outage test
+
+On December 4, 2026, we checked that the six `pings` partitions each had
+three in-sync replicas, the writer lag was zero, and no ping traffic appeared
+in the preceding five minutes. We paused the KEDA ScaledObject at zero
+replicas, confirmed the writer pod stopped, and submitted 12 sequential pings
+with a unique vehicle ID through the API. All 12 received HTTP 202 and no
+test rows existed in Citus while the writer was stopped.
+
+After approximately 137 seconds without a writer, the actual
+`GeoPulseKafkaWriterUnavailable` alert fired and reached the API log. We
+removed the pause annotation; the replacement writer pod was Ready about
+three seconds later. All 12 distinct sequences were subsequently found
+exactly once in Citus, writer lag returned to zero, and the alert resolved.
+The test rows were deleted by their exact vehicle ID and sequence range, and
+their absence was verified again after confirming that committed Kafka offsets
+had drained. KEDA returned to its original one-to-six replica range. This was
+a deliberate scale-to-zero outage, not a process crash,
+broker failure, network impairment, or Chaos Mesh experiment; it does not
+establish high-load or cluster-loss reliability.
+
+The Strimzi cluster operator exited at 01:22:52 UTC after losing leader
+election and restarted, shortly before the writer outage was confirmed at
+01:23:28 UTC. Its reported termination reason was `Error`, not `OOMKilled`.
+It recovered, the Kafka custom resource and all broker pods were Ready, and
+broker restart counts did not change during the outage. The cause of the
+leader-election loss was not established. Memory-pressure alerts were also
+observed around this period, so further disruptive tests should wait for an
+assessment of available headroom and cluster stability.
+
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
 
