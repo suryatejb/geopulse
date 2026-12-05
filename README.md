@@ -145,8 +145,9 @@ drain Kafka, and stop the writer safely. See the
 
 ### Phase 6: observability and controlled failure testing
 
-**Status:** Instrumentation and local monitoring configuration are implemented;
-live export, alert delivery, and failure recovery are not yet validated.
+**Status:** API metrics and end-to-end API → Kafka → writer tracing are verified
+locally. Prometheus scraping, dashboards, alert delivery, and failure recovery
+remain unverified.
 
 The API exposes bounded-cardinality request counters and latency histograms at
 `/metrics`. OpenTelemetry trace context is propagated from an API request
@@ -163,12 +164,16 @@ initial local threshold, not a measured SLO. Configuration is in
 existing monitoring stack and the Kafka exporter; it does not send data to an
 external SaaS service.
 
-Do not install or restart the observability workloads while host memory is
-constrained. On December 4, 2026, 2.16 GiB was free, so the Phase 6 resources
-were not applied and no live alerts or traces are claimed. See the
+On December 5, 2026, a staged low-footprint rollout deployed Jaeger and the
+`0.4.6` API/writer image. The API metrics endpoint responded, a synthetic ping
+produced API, Kafka, and writer spans in Jaeger, and the test row was removed.
+Prometheus remains scaled down, Alertmanager is disabled, Grafana is deferred,
+and the Kafka exporter has not been enabled. Host memory fluctuated between 1.75 and
+2.70 GiB free during the rollout, below the documented 3 GiB safety margin;
+do not add more monitoring or run chaos tests until headroom is safely above
+that level. See the
 [Phase 6 runbook and limitations](docs/engineering-notes.md#phase-6-observability-and-controlled-failure-testing)
-before deployment. Chaos testing remains deferred until the scrape, alert,
-and trace paths are verified under normal traffic.
+for the remaining validation.
 
 ## Phase 0: Kubernetes and monitoring
 
