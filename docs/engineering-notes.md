@@ -1136,6 +1136,17 @@ leader-election loss was not established. Memory-pressure alerts were also
 observed around this period, so further disruptive tests should wait for an
 assessment of available headroom and cluster stability.
 
+On a subsequent check, the operator had restarted again at 01:31:22 UTC.
+Its previous log showed a Kubernetes API timeout while renewing its leadership
+lease, followed by loss of leadership and exit code 1. The underlying cause
+of the timeout remains unknown. Although the nodes and Kafka resource reported
+Ready, `NodeMemoryMajorPagesFaults` was firing for all three node exporters;
+their five-minute rates were approximately 1,294-1,329 major page faults per
+second. These kind nodes share a host, so the rates are not independent
+physical-machine measurements. Windows available physical memory was about
+1.71 GiB. We did not proceed with a broker or network fault under these
+conditions.
+
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
 
