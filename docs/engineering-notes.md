@@ -1153,12 +1153,35 @@ remained running. At a later check the page-fault alerts had cleared, all
 Kafka topic replicas were in sync, and the five-minute major-page-fault rates
 were approximately 20-22 per second, but Windows available physical memory
 had fallen to about 1.36 GiB. We did not establish the cause of the paging
-change or the operator restarts, and did not inject a broker or network fault.
+change or the operator restarts, and deferred fault injection at that check.
 Grafana remained stopped; its provisioned dashboard can be recreated, but
 other local Grafana data in its `emptyDir` may have been lost.
 
-Chaos Mesh has not been installed, and no broker kill, network delay, or
-unbounded load test has been run for Phase 6.
+### Controlled Kafka broker-replacement test
+
+On December 4, 2026 (December 5 UTC), after the major-page-fault alerts
+cleared, a bounded local test checked that all partitions of `pings`,
+`pings-dlq`, and `__consumer_offsets` had all three replicas in sync. The
+writer lag was zero, no POST traffic appeared in the preceding five minutes,
+and available Windows physical memory was about 2.01 GiB. The Strimzi operator
+and all brokers were Ready.
+
+The test sent three pings, deleted the pod hosting their partition leader, and
+sent 12 more sequential pings. All 15 received HTTP 202; before each of the
+12 post-deletion requests the replacement pod had not yet been observed Ready.
+The replacement broker was observed Ready 26.5 seconds after deletion. The
+partition leader changed, all topic replicas returned to the in-sync set, and
+the other brokers and operator did not restart during the test. The writer
+group's committed offsets drained to zero, and each of the 15 accepted
+sequences was present once in Citus. The exact test rows were deleted and
+their absence was independently verified.
+
+This was one small broker-pod replacement test, not a Chaos Mesh experiment,
+a network-delay test, or a high-load or cluster-loss test. A single stored
+row per sequence does not prove messages were delivered only once internally.
+Chaos Mesh has not been installed, and network-delay and unbounded-load tests
+have not been run for Phase 6. The prior operator leader-election failures
+remain unexplained.
 
 A subsequent read-only quorum check attempted to run Kafka's JVM-based
 `kafka-metadata-quorum.sh` inside broker 0. The command exited 137 and
