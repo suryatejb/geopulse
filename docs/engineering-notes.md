@@ -1147,6 +1147,16 @@ physical-machine measurements. Windows available physical memory was about
 1.71 GiB. We did not proceed with a broker or network fault under these
 conditions.
 
+After the user explicitly requested stopping Grafana despite its temporary
+storage, its deployment was scaled to zero. Prometheus and Alertmanager
+remained running. At a later check the page-fault alerts had cleared, all
+Kafka topic replicas were in sync, and the five-minute major-page-fault rates
+were approximately 20-22 per second, but Windows available physical memory
+had fallen to about 1.36 GiB. We did not establish the cause of the paging
+change or the operator restarts, and did not inject a broker or network fault.
+Grafana remained stopped; its provisioned dashboard can be recreated, but
+other local Grafana data in its `emptyDir` may have been lost.
+
 Chaos Mesh has not been installed, and no broker kill, network delay, or
 unbounded load test has been run for Phase 6.
 
