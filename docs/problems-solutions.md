@@ -276,6 +276,14 @@ the broker restart counts did not change during the test. The reason for the
 lost election is unknown; memory-pressure alerts were also observed, but
 causation was not established. Recheck stability before further fault tests.
 
+A later restart at 01:31:22 UTC followed a timeout accessing the Kubernetes
+API during leader-election renewal. The underlying cause was not established.
+All three node exporters had active major page-fault alerts and the host had
+about 1.71 GiB available memory at a subsequent check. The nodes and Kafka
+resource still reported Ready. Further broker and network fault injection was
+deferred until the resource pressure and operator stability can be assessed;
+the alerts do not by themselves prove why the API request timed out.
+
 **Interview answer:** "An operator continually manages the desired state, so
 stopping an operator-managed service requires understanding what the operator
 supports. Scaling this Kafka node pool to zero was invalid; we retained its
