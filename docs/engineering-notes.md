@@ -1096,6 +1096,13 @@ both messages appeared in API logs, and the rule was removed. Grafana's API
 returned the provisioned four-panel dashboard and its Prometheus datasource.
 This confirms provisioning, not visual inspection of the panels.
 
+The deployed `GeoPulseKafkaBacklog` rule was also tested with synthetic
+samples using `promtool` in a short-lived pod. At a 15-second evaluation
+interval it did not fire at a backlog of 1,000 or before the two-minute
+holding period; it fired after 1,001 persisted for two minutes and cleared
+when the backlog returned to 1,000. This validates rule evaluation, not
+delivery of a real backlog alert.
+
 The staged rollout kept Grafana and kube-state-metrics off until their turn,
 and set memory limits for the Grafana sidecars and kube-state-metrics.
 Sampled host free memory was about 1.48–2.36 GiB while bringing up the
