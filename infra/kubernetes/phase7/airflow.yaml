@@ -1,0 +1,149 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: airflow
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: geopulse-airflow-spark
+  namespace: geopulse
+rules:
+  - apiGroups:
+      - sparkoperator.k8s.io
+    resources:
+      - sparkapplications
+    verbs:
+      - create
+      - delete
+      - get
+      - list
+      - patch
+      - update
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+      - pods/log
+      - events
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: geopulse-airflow-spark
+  namespace: geopulse
+subjects:
+  - kind: ServiceAccount
+    name: geopulse-airflow
+    namespace: airflow
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: geopulse-airflow-spark
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: geopulse-airflow-data
+  namespace: airflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: geopulse-airflow
+  template:
+    metadata:
+      labels:
+        app: geopulse-airflow
+    spec:
+      serviceAccountName: geopulse-airflow
+      securityContext:
+        fsGroup: 0
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: airflow
+          image: geopulse-airflow:3.1.3-0.1.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - airflow
+            - standalone
+          ports:
+            - name: api
+              containerPort: 8080
+          env:
+            - name: AIRFLOW_HOME
+              value: /opt/airflow
+            - name: AIRFLOW__CORE__EXECUTOR
+              value: SequentialExecutor
+            - name: AIRFLOW__CORE__DAGS_FOLDER
+              value: /opt/airflow/dags
+            - name: AIRFLOW__CORE__LOAD_EXAMPLES
+              value: "False"
+            - name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+              value: sqlite:////opt/airflow-data/airflow.db
+            - name: AIRFLOW__LOGGING__BASE_LOG_FOLDER
+              value: /opt/airflow-data/logs
+          resources:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          startupProbe:
+            tcpSocket:
+              port: api
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: api
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: api
+            periodSeconds: 20
+          volumeMounts:
+            - name: airflow-data
+              mountPath: /opt/airflow-data
+      volumes:
+        - name: airflow-data
+          persistentVolumeClaim:
+            claimName: geopulse-airflow-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+spec:
+  selector:
+    app: geopulse-airflow
+  ports:
+    - name: api
+      port: 8080
+      targetPort: api

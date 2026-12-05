@@ -184,8 +184,8 @@ for the remaining validation.
 
 **Status:** In progress. The archiver, bounded deterministic backfill
 generator, and H3/hourly batch transformations have local tests; the
-MinIO and Spark deployment configuration is checked in but has not been run;
-Airflow scheduling and live lake verification remain.
+MinIO, Spark, and standalone Airflow deployment configuration is checked in
+but has not been run. Live lake verification remains.
 
 The archiver is designed to preserve each Kafka record's original bytes and
 topic/partition/offset, including records that cannot be parsed as pings. It
