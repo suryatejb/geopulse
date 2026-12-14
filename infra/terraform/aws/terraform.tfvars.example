@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+
+# Your current public IP with /32. Find it with:
+#   (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
+# It changes when your network changes; update it and run terraform apply again.
+api_allowed_cidrs = ["203.0.113.10/32"]
+
+# Optional overrides:
+# core_desired_size = 2
+# node_az           = "us-east-1a"
+# secondary_az      = "us-east-1b"

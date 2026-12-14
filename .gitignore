@@ -7,5 +7,17 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
+.terraform.tfstate.lock.info
+crash.log
+crash.*.log
+# Variable values (email, IP) and backend settings stay local; commit only *.example files.
+*.tfvars
+*.tfvars.json
+backend.hcl
+# Never commit cluster credentials.
+kubeconfig
+*.kubeconfig
+.kube/
 GeoPulse_Project_Plan.*
 *.py[cod]
