@@ -56,9 +56,9 @@ variable "core_instance_type" {
 }
 
 variable "core_desired_size" {
-  description = "Number of core nodes when the cluster is created. Changes after creation are ignored by the node group module; scale a running cluster with the AWS CLI (see README)."
+  description = "Number of core nodes when the cluster is created. 3 gives each Kafka broker its own node, so losing one node leaves two in-sync copies (min.insync.replicas = 2) and writes continue. Changes after creation are ignored by the node group module; scale a running cluster with the AWS CLI (see README)."
   type        = number
-  default     = 2
+  default     = 3
 
   validation {
     condition     = var.core_desired_size >= 1 && var.core_desired_size <= 4

@@ -1,19 +1,21 @@
 # GeoPulse on AWS: Terraform and session runbook
 
 This folder creates the AWS base for GeoPulse: a network (VPC), an EKS Kubernetes
-cluster, worker nodes, disk support, the AWS Load Balancer Controller and the
-database credentials. The GeoPulse core app (Citus and the API behind an ALB) is
-then deployed with [`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
+cluster, worker nodes, disk support, the AWS Load Balancer Controller, the Strimzi
+Kafka operator and the database credentials. GeoPulse itself (Citus, Kafka, the Kafka
+writer and the API behind an ALB) is then deployed with
+[`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
 
 There are two Terraform "stacks" (folders Terraform runs in):
 
 | Stack | Folder | Lifetime | Contains |
 |---|---|---|---|
 | bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts; ECR image repositories |
-| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups, add-ons, gp3 StorageClass, AWS Load Balancer Controller, `geopulse` namespace and Citus password |
+| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups (3 core nodes), add-ons, gp3 StorageClass, AWS Load Balancer Controller, Strimzi operator 1.3.1, `geopulse` and `kafka` namespaces, Citus password |
 
 Kubernetes manifests and scripts for the app live in
-[`infra/kubernetes/eks/`](../../kubernetes/eks/). They reuse the Phase 4 manifests and
+[`infra/kubernetes/eks/`](../../kubernetes/eks/). They reuse the kind manifests
+(`phase4` for Citus and the API, `phase2` for the writer, `infra/kafka` for Kafka) and
 change only what EKS needs (gp3 volumes, sizes, resources, the ECR image, the ALB).
 
 **Rules for yourself:** never commit `terraform.tfvars`, `backend.hcl`, `*.tfstate`
@@ -72,7 +74,7 @@ bucket is protected by `prevent_destroy`, so Terraform refuses to delete it.
 
 ---
 
-## b) Start of a session (about 25–30 minutes)
+## b) Start of a session (about 30–35 minutes)
 
 ```powershell
 cd infra\terraform\aws
@@ -83,14 +85,14 @@ aws sts get-caller-identity       # if this fails, run: aws login
 (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 notepad terraform.tfvars          # api_allowed_cidrs = ["<that IP>/32"]
 
-# 2. Preview, then create. Read the plan: about 74 resources to add, 0 to destroy.
+# 2. Preview, then create. Read the plan: 76 resources to add, 0 to destroy.
 terraform plan -out=tfplan
 terraform apply tfplan
 
 # 3. Point kubectl at the cluster (writes ~/.kube/config, outside the repo).
 Invoke-Expression (terraform output -raw configure_kubectl)
 
-# 4. Nodes: expect 2 core nodes, STATUS Ready, all in us-east-1a.
+# 4. Nodes: expect 3 core nodes, STATUS Ready, all in us-east-1a.
 kubectl get nodes -L topology.kubernetes.io/zone,geopulse.io/pool
 kubectl top nodes                 # works once metrics-server is up (may take a minute)
 
@@ -137,12 +139,16 @@ kubectl logs gp3-test             # prints "ok"
 kubectl delete pod gp3-test; kubectl delete pvc gp3-test   # deletes the EBS volume too
 ```
 
-**7. Deploy GeoPulse (Citus and the API behind an ALB).** The script builds and
-pushes the API image only if the current git commit is not in ECR yet, so commit your
-code changes first. It deploys Citus, waits, registers the workers, then deploys the
-API and prints the ALB address.
+**7. Deploy GeoPulse.** The API image (the writer uses the same one) is tagged with
+the last commit that changed `app/`, `Dockerfile`, `requirements.txt` or
+`.dockerignore`. The script builds and pushes it only if that tag is not in ECR yet,
+so commits that touch only docs or infrastructure need no rebuild. Commit code
+changes first: it refuses to build from uncommitted image inputs. Then, in
+order: Citus (waits, registers the workers), Kafka (3 brokers, waits until Ready, then
+the `pings` and `pings-dlq` topics), the Kafka writer, and the API in Kafka mode with
+its ALB. It prints the ALB address. Kafka takes about 3–5 minutes of this.
 
-Tip: Docker Desktop must be running. To save cluster time, push the image *before*
+Tip: Docker Desktop must be running if the image needs building. To save cluster time, push the image *before*
 or *during* `terraform apply` (the ECR repositories are in the bootstrap stack):
 `..\..\kubernetes\eks\push-image.ps1`. It logs in to ECR with a temporary Docker
 config, because Windows Credential Manager cannot store ECR tokens; see lesson 15
@@ -150,13 +156,15 @@ in `docs/aws-lessons-learned.md`.
 
 ```powershell
 kubectl -n kube-system get deployment aws-load-balancer-controller   # expect READY 2/2
+kubectl -n kafka get deployment strimzi-cluster-operator              # expect READY 1/1
 ..\..\kubernetes\eks\deploy.ps1
 ```
 
 **8. Check the app.** A new ALB can take a few minutes before its address resolves.
 
 ```powershell
-kubectl -n geopulse get pods,pvc,ingress          # 3 Citus pods, 2 API pods, 3 Bound PVCs
+kubectl -n geopulse get pods,pvc,ingress          # 3 Citus, 2 API, 1 writer pod; 3 Bound PVCs
+kubectl -n kafka get kafka,kafkanodepool,kafkatopic,pods,pvc   # Ready; 3 brokers; 3 Bound 20Gi PVCs
 kubectl -n geopulse exec statefulset/geopulse-citus-coordinator -- `
   psql -U geopulse -d geopulse -c "SELECT nodename, isactive FROM pg_dist_node;"   # 2 workers
 
@@ -170,6 +178,33 @@ Start-Process "http://$alb/dashboard"
 # Internal routes are not exposed through the ALB: expect 404.
 try { Invoke-WebRequest "http://$alb/metrics" -UseBasicParsing } catch { $_.Exception.Response.StatusCode }
 ```
+
+In Kafka mode every ping needs a `sequence_number` (the API answers 422 without
+one): the writer uses (vehicle_id, sequence_number) to drop repeats.
+
+**9. Kafka tests (optional, about 15 minutes).** Run from the repository root, in
+this order; each prints `RESULT: PASS` or `RESULT: FAIL`. They use the simulator in
+`.venv`, Kafka's own tools inside a broker pod, and `psql` inside the Citus
+coordinator; nothing prints a password.
+
+```powershell
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test EndToEnd       # a. 10 vehicles x 120 s; Citus gets every ping
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test WriterOutage   # b. writer at 0: lag grows, count flat; back to 1: lag drains
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test BrokerLoss     # c. deletes one broker pod during light traffic
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test DeadLetter     # d. three broken messages go to pings-dlq
+```
+
+To look at the writer's backlog yourself (it is the `LAG` column):
+
+```powershell
+kubectl -n kafka exec geopulse-brokers-0 -c kafka -- env 'KAFKA_HEAP_OPTS=-Xms32m -Xmx128m' `
+  /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server geopulse-kafka-bootstrap:9092 `
+  --describe --group geopulse-ping-writer
+```
+
+The tool runs inside the broker's container and shares its 2 GiB memory limit, so
+always give it the small heap shown. Without it, the tool can start with the
+broker's own 1 GiB heap settings and push the container over its limit.
 
 **Scaling during a session.** `core_desired_size` in `terraform.tfvars` only
 applies when the cluster is created; the node group ignores later changes. To
@@ -193,15 +228,19 @@ Delete them **while the cluster is still running**, so the controllers inside it
 clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billing.
 
 ```powershell
-# 1. Remove the app. Deletes the Ingress first (the controller then deletes the ALB),
-#    then the app, then the volume claims, and waits until every EBS volume is gone.
-#    It ends by listing ingresses, LoadBalancer services, PVCs and PVs: all must be empty.
+# 1. Remove the app. In order: the Ingress (the controller then deletes the ALB), the
+#    API and writer, the Kafka topics (while the Strimzi operator can still release
+#    them), the Kafka cluster, a wait until every Kafka pod is gone, Citus, then the
+#    volume claims in both the geopulse and kafka namespaces (Strimzi keeps broker
+#    claims on purpose), and waits until every EBS volume is gone. It ends by listing
+#    ingresses, LoadBalancer services, Kafka resources, PVCs and PVs: all must be empty.
 ..\..\kubernetes\eks\remove.ps1
 
 # 2. Anything else you created by hand (other namespaces, LoadBalancer services):
 kubectl get pvc,svc,ingress -A
 
-# 3. Destroy the cluster (10–15 minutes). Read the plan: everything "to destroy".
+# 3. Destroy the cluster (10–15 minutes). Read the plan: 76 to destroy. Terraform
+#    removes the Strimzi operator and the kafka namespace before the cluster.
 cd infra\terraform\aws
 terraform plan -destroy -out=tfplan-destroy
 terraform apply tfplan-destroy
@@ -234,6 +273,10 @@ aws logs describe-log-groups --log-group-name-prefix /aws/eks --query "logGroups
 aws ec2 describe-vpcs --filters Name=tag:project,Values=geopulse --query "Vpcs[].VpcId"
 ```
 
+`aws elbv2 describe-target-groups` and the tag-filtered `describe-volumes` matter
+most after a Kafka session: the ALB's target groups and the six 20 GiB database and
+Kafka volumes are created by Kubernetes, not Terraform.
+
 These are meant to stay, so they are not in the list above: the state bucket (S3),
 the budgets, and the three ECR repositories (`aws ecr describe-repositories` lists
 geopulse-api, geopulse-spark and geopulse-airflow).
@@ -253,23 +296,26 @@ again and read the error.
 | Item | Per hour |
 |---|---|
 | EKS control plane | $0.100 |
-| 2 × m5.xlarge core nodes ($0.192 each) | $0.384 |
+| 3 × m5.xlarge core nodes ($0.192 each) | $0.576 |
 | NAT gateway (plus $0.045 per GB of internet traffic it carries) | $0.045 |
 | Public IPv4 address for the NAT gateway | $0.005 |
-| 2 × 40 GiB gp3 node disks ($0.08 per GiB-month) | ~$0.009 |
-| **Running cluster, 2 core nodes** | **~$0.54/h** |
+| 3 × 40 GiB gp3 node disks ($0.08 per GiB-month) | ~$0.013 |
+| **Running cluster, 3 core nodes** | **~$0.74/h** |
 | Application Load Balancer (plus about $0.008 per LCU-hour; light test traffic uses under 1 LCU) | ~$0.023 |
+| The ALB's 2 public IPv4 addresses ($0.005 each) | $0.010 |
 | 3 × 20 GiB gp3 Citus volumes | ~$0.007 |
-| **Cluster with GeoPulse core app** | **~$0.57/h** |
+| 3 × 20 GiB gp3 Kafka broker volumes | ~$0.007 |
+| **Cluster with GeoPulse (Citus, Kafka, writer, API)** | **~$0.79/h** |
 | Each extra core node | +$0.19/h |
+| With 2 core nodes and no Kafka (Stage 2 setup) | ~$0.58/h |
 | loadgen Spot node, only while scaled to 1 (Spot prices vary) | ~$0.05–0.10/h |
 
-- **Per session:** 4 hours ≈ $2.30, 8 hours ≈ $4.60 (plus a few cents of NAT
+- **Per session:** 2 hours ≈ $1.60, 4 hours ≈ $3.20 (plus a few cents of NAT
   traffic for image pulls).
-- **If left running by mistake:** ~$14 per day, ~$415 per month. The budget alerts
+- **If left running by mistake:** ~$19 per day, ~$575 per month. The budget alerts
   exist for this case.
-- **Per month at your pace:** the $20 alert fires after about 35 cluster-hours;
-  $50 after about 88.
+- **Per month at your pace:** the $20 alert fires after about 25 cluster-hours;
+  $50 after about 63.
 - **While destroyed:** close to $0. The state bucket holds a few KB (fractions of a
   cent), budgets are free, and ECR storage is $0.10 per GB-month (a few cents for a
   handful of images; old images beyond the newest 10 per repository are deleted).
@@ -291,9 +337,14 @@ again and read the error.
 | `Instance cannot be destroyed` ... `prevent_destroy` | You tried to destroy the bootstrap bucket. That is blocked on purpose. |
 | `docker push` says `tag invalid` / `already exists` | ECR tags are immutable. Push with a new tag (e.g. the git commit SHA). |
 | `docker login`: `400 Bad Request` or `The stub received bad data` | Do not pipe the ECR token through Windows PowerShell or store it in Windows Credential Manager. Use `infra/kubernetes/eks/push-image.ps1` (temporary Docker config). |
-| `deploy.ps1`: `Commit your changes under app/ ...` | The image tag is the git commit. Commit (or stash) changes to the API code first. |
+| `deploy.ps1`: `Commit your changes under app/ ...` | The image tag is the last commit that changed the image inputs. Commit (or stash) changes to `app/`, `Dockerfile`, `requirements.txt` or `.dockerignore` first. |
 | `deploy.ps1`: `No ALB address after 5 minutes` | Read the Ingress events it prints and `kubectl -n kube-system logs deployment/aws-load-balancer-controller`. Common causes: controller not ready, or public subnets missing the `kubernetes.io/role/elb` tag. |
 | ALB returns `404` for `/metrics` or `/internal/alerts` | Expected: only `/api/v1/*`, `/dashboard` and `/health` are routed. |
 | ALB request times out from your laptop | Your IP changed. Update `api_allowed_cidrs`, `terraform apply`, then rerun `deploy.ps1` (it rewrites the ALB's allowed CIDRs). |
 | Terraform `Error locating chart` / `no cached repo found` | Old Helm cache. This stack uses its own Helm settings under `.terraform/helm/`; run `terraform init` again if that folder was deleted. |
 | `Error: Invalid value for variable` on `api_allowed_cidrs` | It needs a list like `["203.0.113.10/32"]`; `0.0.0.0/0` is refused. |
+| `deploy.ps1`: `Kafka did not become ready` | Run `kubectl -n kafka get pods,pvc` and `kubectl -n kafka logs deployment/strimzi-cluster-operator`. A broker `Pending` with an unbound PVC usually means a node or the EBS CSI driver is not ready yet; wait and rerun `deploy.ps1` (it is safe to repeat). |
+| API pods restart (`CrashLoopBackOff`) with a Kafka error in `kubectl -n geopulse logs deployment/geopulse-api` | The API connects to Kafka when it starts. Kafka was not ready, or the topics are missing: `kubectl -n kafka get kafka,kafkatopic`. |
+| `remove.ps1`: `The Kafka topics were not deleted` | Each KafkaTopic has a finalizer that the Strimzi entity operator removes. Check it is running (`kubectl -n kafka get pods`) and rerun. Only if the operator is gone for good: `kubectl -n kafka patch kafkatopic <name> --type=merge -p '{"metadata":{"finalizers":[]}}'`. |
+| `terraform destroy` waits a long time on `kubernetes_namespace_v1.kafka` | Kafka resources or volume claims are still in the namespace; `remove.ps1` was skipped or failed. Run it, then destroy again. |
+| A broker pod restarts with `OOMKilled` during a lag check | A Kafka tool was started without the small heap. Always pass `env 'KAFKA_HEAP_OPTS=-Xms32m -Xmx128m'` (see b-9). |

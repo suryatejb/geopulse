@@ -1,9 +1,14 @@
 <#
-Deploys the GeoPulse core app (Citus, API, ALB) to the EKS cluster built by
-infra/terraform/aws. Run it after `terraform apply` and the `configure_kubectl` command.
+Deploys GeoPulse (Citus, Kafka, the Kafka writer, the API and its ALB) to the EKS
+cluster built by infra/terraform/aws. Run it after `terraform apply` and the
+`configure_kubectl` command. Terraform has already installed the Strimzi operator.
 
-Order matters: Citus must be ready and bootstrapped (workers registered, distributed
-pings table created) before the API starts, or the API creates a plain pings table.
+Order matters:
+- Citus must be ready and bootstrapped (workers registered, distributed pings table
+  created) before the writer or the API starts, or they create a plain pings table.
+- Kafka and its topics must be ready before the writer and the API: automatic topic
+  creation is off, and the API connects to Kafka when it starts.
+- The writer starts before the API, so pings are stored from the first one.
 
 Nothing private is stored in Git: the ECR registry (contains the AWS account ID) and the
 allowed CIDRs (your IP) are filled into the manifests at deploy time.
@@ -35,6 +40,18 @@ function Get-RenderedManifests {
         throw "Failed to render the $Folder manifests."
     }
     return ($yaml -join "`n")
+}
+
+# Fills in the values that must not be committed, and refuses to apply if one is missing.
+function Set-Placeholders {
+    param([string]$Yaml)
+    $Yaml = $Yaml.Replace('__ECR_REGISTRY__', $registry)
+    $Yaml = $Yaml.Replace('__IMAGE_TAG__', $tag)
+    $Yaml = $Yaml.Replace('__ALLOWED_CIDRS__', $cidrs)
+    if ($Yaml -match '__[A-Z_]+__') {
+        throw "A placeholder was not filled in: $($Matches[0])"
+    }
+    return $Yaml
 }
 
 function Invoke-KubectlApply {
@@ -77,8 +94,10 @@ if ($cidrs -notmatch '^[0-9a-fA-F:.]+/[0-9]+(,[0-9a-fA-F:.]+/[0-9]+)*$') {
     throw "api_allowed_cidrs did not parse into a CIDR list: '$cidrs'"
 }
 
-# 3. API image: built and pushed by push-image.ps1 (skipped if this commit's tag is
-#    already in ECR). The last line it returns is the full image name.
+# 3. API image (also used by the writer): built and pushed by push-image.ps1, tagged
+#    with the last commit that changed app/, Dockerfile, requirements.txt or
+#    .dockerignore; skipped if that tag is already in ECR. The last line it returns is
+#    the full image name.
 $image = @(& (Join-Path $PSScriptRoot 'push-image.ps1') -Region $Region)[-1]
 if ($image -notlike "$registry/geopulse-api:*") {
     throw "push-image.ps1 did not return an image name."
@@ -102,21 +121,39 @@ if ($LASTEXITCODE -ne 0) {
     throw 'The Citus bootstrap job did not complete.'
 }
 
-# 6. API and its Ingress (the AWS Load Balancer Controller turns the Ingress into an ALB).
-$apiYaml = Get-RenderedManifests 'api'
-$apiYaml = $apiYaml.Replace('__ECR_REGISTRY__', $registry)
-$apiYaml = $apiYaml.Replace('__IMAGE_TAG__', $tag)
-$apiYaml = $apiYaml.Replace('__ALLOWED_CIDRS__', $cidrs)
-if ($apiYaml -match '__[A-Z_]+__') {
-    throw "A placeholder was not filled in: $($Matches[0])"
+# 6. Kafka: three brokers on 20Gi gp3 volumes, then the pings and pings-dlq topics.
+#    The Strimzi operator (installed by Terraform) turns these objects into pods.
+& kubectl -n kafka rollout status deployment/strimzi-cluster-operator --timeout=300s
+if ($LASTEXITCODE -ne 0) {
+    throw 'The Strimzi operator is not running. Check: kubectl -n kafka get pods'
 }
-Invoke-KubectlApply $apiYaml 'the API and its Ingress'
+Invoke-KubectlApply (Get-RenderedManifests 'kafka') 'the Kafka cluster and topics'
+& kubectl -n kafka wait kafka/geopulse --for=condition=Ready --timeout=900s
+if ($LASTEXITCODE -ne 0) {
+    throw ('Kafka did not become ready. Check: kubectl -n kafka get pods,pvc and ' +
+        'kubectl -n kafka logs deployment/strimzi-cluster-operator')
+}
+& kubectl -n kafka wait kafkatopic/pings kafkatopic/pings-dlq --for=condition=Ready --timeout=300s
+if ($LASTEXITCODE -ne 0) {
+    throw 'The Kafka topics did not become ready. Check: kubectl -n kafka get kafkatopic'
+}
+
+# 7. The writer: reads pings from Kafka and stores them in Citus.
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'writer')) 'the Kafka writer'
+& kubectl -n $namespace rollout status deployment/geopulse-kafka-writer --timeout=300s
+if ($LASTEXITCODE -ne 0) {
+    throw "The writer did not become ready. Check: kubectl -n $namespace logs deployment/geopulse-kafka-writer"
+}
+
+# 8. API (publishing pings to Kafka) and its Ingress (the AWS Load Balancer Controller
+#    turns the Ingress into an ALB).
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'api')) 'the API and its Ingress'
 & kubectl -n $namespace rollout status deployment/geopulse-api --timeout=300s
 if ($LASTEXITCODE -ne 0) {
     throw "The API did not become ready. Check: kubectl -n $namespace describe pods -l app=geopulse-api"
 }
 
-# 7. Wait for the ALB address.
+# 9. Wait for the ALB address.
 $hostname = ''
 for ($i = 0; ($i -lt 60) -and (-not $hostname); $i++) {
     $hostname = & kubectl -n $namespace get ingress geopulse-api `

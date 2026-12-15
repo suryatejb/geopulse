@@ -1,0 +1,113 @@
+# Kafka on EKS: the kind cluster and topics from infra/kafka, adjusted for EBS and real nodes.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses manifests from ../../../kafka, outside this folder).
+# Applied by ../deploy.ps1 after the Strimzi operator (installed by Terraform) is running.
+#
+# Kept from kind:
+# - 3 brokers that are also the KRaft controllers (no ZooKeeper).
+# - Every message is stored on all 3 brokers (replication factor 3) and a write counts
+#   as saved only when at least 2 have it (min.insync.replicas 2). If one broker is lost,
+#   the other two still form that majority: producers keep writing and nothing that was
+#   acknowledged is lost. If two are lost, Kafka refuses new writes (the API returns 503)
+#   rather than accept data it could lose.
+# - deleteClaim: false. Deleting the Kafka resource keeps the volumes, so
+#   ../remove.ps1 deletes the volume claims (and with them the EBS volumes) itself.
+# - The dead-letter topic pings-dlq for messages the writer cannot read.
+#
+# Changed for EKS (see the comments on each patch).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../kafka/cluster.yaml
+  - ../../../kafka/topics.yaml
+
+patches:
+  - target:
+      kind: KafkaNodePool
+      name: brokers
+    patch: |-
+      # 20Gi gp3 per broker instead of kind's 2Gi "standard" disk. With the topic size
+      # limits below, the pings topic can use at most about 10.5 GiB per broker.
+      - op: replace
+        path: /spec/storage/size
+        value: 20Gi
+      - op: replace
+        path: /spec/storage/class
+        value: gp3
+      # A 1 GiB Java heap inside a 2 GiB container. The rest is for the JVM itself,
+      # network buffers, and short-lived Kafka command-line tools run in the pod for the
+      # lag checks (they are started with a 128 MiB heap). Memory request = limit, so
+      # Kubernetes never puts a broker on a node that cannot hold it. No CPU limit, so a
+      # busy broker is not throttled; the request reserves half a core.
+      - op: replace
+        path: /spec/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 2Gi
+          limits:
+            memory: 2Gi
+      - op: replace
+        path: /spec/jvmOptions
+        value:
+          -Xms: 1g
+          -Xmx: 1g
+      # One availability zone, so no rack awareness. Prefer one broker per node: losing a
+      # node then costs only one of the three copies.
+      - op: add
+        path: /spec/template
+        value:
+          pod:
+            affinity:
+              podAntiAffinity:
+                preferredDuringSchedulingIgnoredDuringExecution:
+                  - weight: 100
+                    podAffinityTerm:
+                      topologyKey: kubernetes.io/hostname
+                      labelSelector:
+                        matchLabels:
+                          strimzi.io/cluster: geopulse
+                          strimzi.io/pool-name: brokers
+  - target:
+      kind: Kafka
+      name: geopulse
+    patch: |-
+      # Pin the Kafka version (Strimzi 1.3.1 supports 4.2.0 - 4.3.2), so a session does
+      # not silently get a different Kafka than the last one.
+      - op: add
+        path: /spec/kafka/version
+        value: 4.3.2
+      # Kafka Exporter publishes lag metrics for Prometheus. Monitoring is a later stage,
+      # and Strimzi 1.4.0 deprecates it, so it is not deployed here. Lag is checked with
+      # Kafka's own tools inside a broker pod instead.
+      - op: remove
+        path: /spec/kafkaExporter
+  - target:
+      kind: KafkaTopic
+      name: pings
+    patch: |-
+      # Size limit per partition, on top of kind's 24-hour time limit (whichever is hit
+      # first deletes the oldest data). 6 partitions x 3 copies = 18, spread over 3
+      # brokers = 6 per broker. Kafka deletes whole segments only, so a partition can
+      # reach retention.bytes + one segment: 6 x (1.5 GiB + 256 MiB) = 10.5 GiB of the
+      # 20 GiB disk. At about 300 bytes per ping, 1.5 GiB x 6 partitions holds roughly
+      # 30 million pings: hours of load-test traffic at 1,000 pings per second.
+      - op: add
+        path: /spec/config/retention.bytes
+        value: 1610612736
+      - op: add
+        path: /spec/config/segment.bytes
+        value: 268435456
+  - target:
+      kind: KafkaTopic
+      name: pings-dlq
+    patch: |-
+      # Broken messages are rare and small; cap them at 256 MiB (+ one 64 MiB segment)
+      # per broker so a flood of bad input cannot fill the disk either.
+      - op: add
+        path: /spec/config/retention.bytes
+        value: 268435456
+      - op: add
+        path: /spec/config/segment.bytes
+        value: 67108864

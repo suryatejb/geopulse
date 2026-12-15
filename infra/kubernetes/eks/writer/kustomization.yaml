@@ -1,0 +1,40 @@
+# The Kafka writer on EKS: reads pings from the Kafka topic and stores them in Citus.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses manifests from ../../phase2, outside this folder).
+#
+# This replaces what infra/kubernetes/phase4/kafka-mode.ps1 did with kubectl patches on
+# kind: the same API image, and the Citus database secret instead of the PostgreSQL one.
+# Applied by ../deploy.ps1 after Kafka and its topics are ready and before the API.
+#
+# The writer confirms (commits) a Kafka message only after Citus has stored it, so a
+# stopped writer loses nothing: the messages wait in Kafka. If a message is delivered
+# twice, the unique index on (vehicle_id, sequence_number) keeps one row.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase2/writer.yaml
+
+images:
+  - name: geopulse-api
+    newName: __ECR_REGISTRY__/geopulse-api
+    newTag: __IMAGE_TAG__
+
+patches:
+  - target:
+      kind: Deployment
+      name: geopulse-kafka-writer
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/valueFrom/secretKeyRef/name
+        value: geopulse-citus-database
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 250m
+            memory: 256Mi
+          limits:
+            memory: 512Mi

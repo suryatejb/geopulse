@@ -3,7 +3,9 @@ Builds the GeoPulse API image and pushes it to ECR (repository geopulse-api, cre
 the bootstrap stack). Called by deploy.ps1; can also be run on its own before the cluster
 exists, so cluster time is not spent building.
 
-The tag is the current git commit, so each tag maps to exactly one version of the code.
+The tag is the last git commit that changed the image's inputs (app/, Dockerfile,
+requirements.txt, .dockerignore), so each tag maps to exactly one version of the code,
+and commits that change only docs or infrastructure reuse the existing image.
 ECR tags are immutable: an existing tag is reused, never rebuilt.
 
 Returns the full image name (<registry>/geopulse-api:<tag>).
@@ -15,16 +17,19 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 
-$dirty = & git -C $repoRoot status --porcelain -- app Dockerfile requirements.txt .dockerignore
+# Everything the Dockerfile copies into the image, plus the files that control the build.
+$imageInputs = @('app', 'Dockerfile', 'requirements.txt', '.dockerignore')
+
+$dirty = & git -C $repoRoot status --porcelain -- @imageInputs
 if ($LASTEXITCODE -ne 0) {
     throw 'git status failed.'
 }
 if ($dirty) {
-    throw 'Commit your changes under app/, Dockerfile or requirements.txt first, so the image tag matches the code.'
+    throw 'Commit your changes under app/, Dockerfile, requirements.txt or .dockerignore first, so the image tag matches the code.'
 }
-$tag = & git -C $repoRoot rev-parse --short=12 HEAD
-if ($LASTEXITCODE -ne 0) {
-    throw 'Could not read the current git commit.'
+$tag = & git -C $repoRoot log -1 --abbrev=12 --format=%h -- @imageInputs
+if ($LASTEXITCODE -ne 0 -or -not $tag) {
+    throw 'Could not find the last commit that changed the image inputs.'
 }
 
 $account = & aws sts get-caller-identity --query Account --output text

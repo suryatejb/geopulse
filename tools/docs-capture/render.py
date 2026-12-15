@@ -75,15 +75,27 @@ def wrap(lines: list[Line], max_cols: int) -> list[Line]:
 
 
 def _title_lines(title: str, fits) -> list[str]:
-    """Split the title at its " · " separators so every line fits (never cut text)."""
+    """Split the title at its " · " separators so every line fits (never cut text).
+    A part that is still too wide on its own is then wrapped at spaces."""
     parts = [x for x in re.split(r"\s+·\s+", title) if x]
-    lines: list[str] = []
+    joined: list[str] = []
     for part in parts:
-        candidate = f"{lines[-1]}  ·  {part}" if lines else part
-        if lines and fits(candidate):
-            lines[-1] = candidate
+        candidate = f"{joined[-1]}  ·  {part}" if joined else part
+        if joined and fits(candidate):
+            joined[-1] = candidate
         else:
-            lines.append(part)
+            joined.append(part)
+    lines: list[str] = []
+    for line in joined:
+        row = ""
+        for word in line.split(" "):
+            candidate = f"{row} {word}" if row else word
+            if row and not fits(candidate):
+                lines.append(row)
+                row = word
+            else:
+                row = candidate
+        lines.append(row)
     return lines or [title]
 
 

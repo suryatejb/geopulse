@@ -6,6 +6,6 @@
 api_allowed_cidrs = ["203.0.113.10/32"]
 
 # Optional overrides:
-# core_desired_size = 2
+# core_desired_size = 3   # default; 2 is enough without Kafka (Stage 2)
 # node_az           = "us-east-1a"
 # secondary_az      = "us-east-1b"

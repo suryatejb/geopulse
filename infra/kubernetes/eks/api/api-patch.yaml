@@ -19,6 +19,11 @@ spec:
       containers:
         - name: api
           env:
+            # Publish each ping to Kafka (topic "pings") and answer 202 once Kafka has
+            # stored it on at least two brokers; the writer then stores it in Citus.
+            # Requires sequence_number in every ping, so the writer can drop repeats.
+            - name: PING_INGESTION_MODE
+              value: kafka
             # Redis (live area statistics) arrives with the streaming stage. Without
             # REDIS_URL the API runs normally and the stats endpoint has no data.
             - name: REDIS_URL
