@@ -1,0 +1,2 @@
+# docs-capture only (not the app). Install into tools/docs-capture/.venv (git-ignored).
+Pillow==13.0.0
