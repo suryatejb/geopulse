@@ -50,6 +50,24 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 - Kafka decouples ingestion from database writes and can buffer pings during a
   writer outage; the small recovery test is not a guarantee for every failure.
 
+## AWS deployment
+
+**Status:** Stage 1 (EKS foundation) is done. Stage 2 (core app on EKS) is next.
+No GeoPulse workloads run on AWS yet; all results above are from the local kind
+cluster.
+
+- Terraform builds an EKS 1.36 cluster in us-east-1 with nodes and disks in a single
+  Availability Zone. The cluster is created and destroyed each session.
+- The successful test session built the cluster in about 15 minutes, passed a gp3
+  EBS disk test, and destroyed 72 resources in about 12 minutes. Leftover checks
+  found nothing left running.
+- The first attempt failed because the account was on the AWS Free plan. A
+  later check found a 5-vCPU quota before it could cause a second failure.
+
+Details: [AWS results](docs/aws-results.md) ·
+[AWS lessons learned](docs/aws-lessons-learned.md) ·
+[Terraform runbook](infra/terraform/aws/README.md)
+
 ## Roadmap
 
 | Phase | What | Status |
