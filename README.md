@@ -2,7 +2,9 @@
 
 GeoPulse is a real-time vehicle-tracking data platform designed to simulate up to 10,000 vehicles
 (~600k pings/min); Kafka ingestion has been tested at up to 700 pings/s. It runs locally on Kubernetes
-with Spark Structured Streaming live statistics and sharded PostgreSQL (Citus) storage.
+with Spark Structured Streaming live statistics and sharded PostgreSQL (Citus) storage. The core
+pipeline (API, Kafka, writer, Citus) has also been deployed and tested on Amazon EKS with Terraform:
+see [AWS deployment](#aws-deployment).
 
 ## Architecture
 
@@ -27,34 +29,11 @@ supports Kafka ingestion through a separate [mode switch](docs/engineering-notes
 See the [Kafka](docs/engineering-notes.md#phase-2-kafka) and
 [Citus](docs/engineering-notes.md#phase-4-sharding-with-citus) notes.
 
-## Key results
-
-| Test | Result |
-|---|---|
-| Direct PostgreSQL baseline | Breaks at ~500 pings/s: p95 33 ms at 500/s, 3,929 ms at 600/s, and timeouts at 700/s. |
-| Kafka ingestion (highest rate tested) | At 500/600/700 pings/s, p95 was 8.3/6.1/5.8 ms, with zero failed requests. |
-| Writer outage | 120 pings were acknowledged while the writer was stopped; all were stored exactly once after restart, with 5.21 s catch-up. |
-
-![p95 latency versus target rate for the documented PostgreSQL baseline and Kafka runs](docs/img/p95-latency-vs-target-rate.svg)
-
-These are single local runs on one laptop, not production capacity claims.
-The [baseline](docs/engineering-notes.md#phase-1-baseline-where-it-breaks-in-kubernetes)
-and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-2026) were not controlled like-for-like experiments.
-
-## Key engineering findings
-
-- The API process was the bottleneck at about one CPU core, not PostgreSQL at
-  about 0.13 core.
-- Timed-out requests can still be stored; retries can create duplicates. Vehicle
-  sequence numbers and idempotent inserts address this at the database.
-- Kafka decouples ingestion from database writes and can buffer pings during a
-  writer outage; the small recovery test is not a guarantee for every failure.
-
 ## AWS deployment
 
 **Status:** Stages 1 (EKS foundation), 2 (core app) and 3 (Kafka) are done.
-Autoscaling with KEDA and monitoring are next. Results above this section are from
-the local kind cluster.
+Autoscaling with KEDA and monitoring are next. The sections after this one (Key
+results onward) are from the local kind cluster.
 
 **Writer outage on EKS:** with the database writer stopped, the API kept
 accepting pings into Kafka. 600 of 600 were accepted, the Kafka backlog grew to
@@ -80,6 +59,31 @@ Details: [AWS results](docs/aws-results.md) ·
 [AWS lessons learned](docs/aws-lessons-learned.md) ·
 [Terraform runbook](infra/terraform/aws/README.md)
 
+## Key results
+
+| Test | Result |
+|---|---|
+| Direct PostgreSQL baseline | Breaks at ~500 pings/s: p95 33 ms at 500/s, 3,929 ms at 600/s, and timeouts at 700/s. |
+| Kafka ingestion (highest rate tested) | At 500/600/700 pings/s, p95 was 8.3/6.1/5.8 ms, with zero failed requests. |
+| Writer outage | 120 pings were acknowledged while the writer was stopped; all were stored exactly once after restart, with 5.21 s catch-up. |
+
+![p95 latency versus target rate for the documented PostgreSQL baseline and Kafka runs](docs/img/p95-latency-vs-target-rate.svg)
+
+*p95 latency per target rate, from the documented local runs (kind cluster on one laptop); logarithmic scale.*
+
+These are single local runs on one laptop, not production capacity claims.
+The [baseline](docs/engineering-notes.md#phase-1-baseline-where-it-breaks-in-kubernetes)
+and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-2026) were not controlled like-for-like experiments.
+
+## Key engineering findings
+
+- The API process was the bottleneck at about one CPU core, not PostgreSQL at
+  about 0.13 core.
+- Timed-out requests can still be stored; retries can create duplicates. Vehicle
+  sequence numbers and idempotent inserts address this at the database.
+- Kafka decouples ingestion from database writes and can buffer pings during a
+  writer outage; the small recovery test is not a guarantee for every failure.
+
 ## Roadmap
 
 | Phase | What | Status |
@@ -92,6 +96,7 @@ Details: [AWS results](docs/aws-results.md) ·
 | 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
 | 6 | Alerts, tracing, and failure testing | Complete for the bounded local scope |
 | 7 | Data lake and batch analytics | In progress (archiver foundation; not deployed) |
+| AWS | EKS migration with Terraform: foundation, core app, Kafka (Stages 1 to 3) | Done; KEDA autoscaling and monitoring next |
 
 ## Quickstart
 
