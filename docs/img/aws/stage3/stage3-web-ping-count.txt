@@ -1,0 +1,6 @@
+# Ping count via the ALB after test a (two runs of 1200)
+# GET http://<alb-dns-name>/api/v1/pings/count  (HTTP 200)
+# fetched through the ALB, pretty-printed, 2026-12-15 17:27:23 UTC
+{
+  "count": 2400
+}

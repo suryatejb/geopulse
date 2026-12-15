@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="675" height="549" viewBox="0 0 675 549">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="68" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test a: 10 vehicles for 120 s through the ALB into Kafka; the writer stores every ping</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">in Citus</text>
+<text x="84" y="56.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:27 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="103" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\kafka-tests.ps1 -Test EndToEnd</tspan></text>
+<text x="20" y="124" fill="#c9d1d9">[17:24:56] Test a: 10 vehicles x 120 s through the ALB, API in Kafka mode</text>
+<text x="20" y="145" fill="#c9d1d9">[17:25:03] Citus rows before: 1200, writer lag: 0</text>
+<text x="20" y="166" fill="#c9d1d9">  simulator: Expected pings: 1200</text>
+<text x="20" y="187" fill="#c9d1d9">  simulator: Accepted pings: 1200</text>
+<text x="20" y="208" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="229" fill="#c9d1d9">  simulator: Elapsed:       120.44 seconds</text>
+<text x="20" y="250" fill="#c9d1d9">  simulator: Client latency: median 34.0 ms, p95 49.7 ms (n=1200)</text>
+<text x="20" y="271" fill="#c9d1d9">  simulator: API time: median 6.4 ms, p95 9.6 ms (n=1200)</text>
+<text x="20" y="292" fill="#c9d1d9">  simulator: Kafka publish: median 4.0 ms, p95 5.9 ms (n=1200)</text>
+<text x="20" y="313" fill="#c9d1d9">[17:27:04] Simulator finished; waiting for the writer to catch up (lag 0)</text>
+<text x="20" y="334" fill="#c9d1d9">[17:27:11] Writer lag 0 after 5 s; Citus rows 1200 -&gt; 2400 (+1200)</text>
+<text x="20" y="355" fill="#c9d1d9"></text>
+<text x="20" y="376" fill="#c9d1d9">Pings this run sent (sequence numbers used)   : 1200</text>
+<text x="20" y="397" fill="#c9d1d9">Pings accepted by the API (HTTP 202)          : 1200</text>
+<text x="20" y="418" fill="#c9d1d9">Rows in Citus for exactly those pings         : 1200</text>
+<text x="20" y="439" fill="#c9d1d9">Distinct (vehicle_id, sequence_number) of them: 1200</text>
+<text x="20" y="460" fill="#c9d1d9">Lost (accepted but not in Citus)              : 0</text>
+<text x="20" y="481" fill="#c9d1d9">Duplicates (rows minus distinct)              : 0</text>
+<text x="20" y="502" fill="#c9d1d9"></text>
+<text x="20" y="523" fill="#c9d1d9">RESULT: PASS (EndToEnd)</text>
+</g></svg>

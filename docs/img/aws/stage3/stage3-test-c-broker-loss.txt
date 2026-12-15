@@ -1,0 +1,32 @@
+# Test c: the broker leading partition 0 is deleted during light traffic; it returns on the same volume and no ping is lost
+# rendered from real terminal output, recorded 2026-12-15 17:34 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test BrokerLoss
+[17:32:47] Test c: broker loss. 10 vehicles x 90 s; one broker pod is deleted
+[17:33:00] pings partition 0 before: Topic: pings Partition: 0 Leader: 0 Replicas: 0,1,2 Isr: 0,1,2 Elr: LastKnownElr:
+[17:33:03] Victim: geopulse-brokers-0 (pod uid <uuid-1>)
+[17:33:03]   volume claim data-geopulse-brokers-0 -> volume pvc-<uuid-2>
+[17:33:05] Simulator started; deleting the broker pod in 15 s
+[17:33:21] Deleted pod geopulse-brokers-0
+[17:33:48] New geopulse-brokers-0 Ready 28.8 s after deletion (pod uid <uuid-3>)
+[17:33:50]   volume claim data-geopulse-brokers-0 -> volume pvc-<uuid-2>
+[17:33:50]   same claim and same volume as before: True
+[17:33:54] All partitions back to 3 in-sync copies 34.3 s after deletion
+[17:33:58] pings partition 0 after: Topic: pings Partition: 0 Leader: 1 Replicas: 0,1,2 Isr: 0,1,2 Elr: LastKnownElr:
+[17:33:58] Waiting for the simulator to finish
+  simulator: Expected pings: 900
+  simulator: Accepted pings: 900
+  simulator: Failed pings:  0
+  simulator: Elapsed:       90.47 seconds
+  simulator: Client latency: median 32.6 ms, p95 62.2 ms (n=900)
+  simulator: API time: median 5.9 ms, p95 15.8 ms (n=900)
+  simulator: Kafka publish: median 3.6 ms, p95 8.4 ms (n=900)
+[17:34:41] Writer lag 0; Citus rows 3000 -> 3900 (+900)
+
+Pings this run sent (sequence numbers used)   : 900
+Pings accepted by the API (HTTP 202)          : 900
+Rows in Citus for exactly those pings         : 900
+Distinct (vehicle_id, sequence_number) of them: 900
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+
+RESULT: PASS (BrokerLoss)

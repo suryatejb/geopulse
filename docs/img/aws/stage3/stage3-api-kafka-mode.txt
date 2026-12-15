@@ -1,0 +1,17 @@
+# The API in Kafka mode (Secret values are not shown, only where they come from) and the writer pod
+# rendered from real terminal output, captured 2026-12-15 17:20 UTC
+PS> $apiEnv = ((kubectl -n geopulse get deployment geopulse-api -o json) -join [char]10 | ConvertFrom-Json).spec.template.spec.containers[0].env; $apiEnv | ForEach-Object { if ($_.valueFrom.secretKeyRef) { $v = '(from Secret ' + $_.valueFrom.secretKeyRef.name + ', not shown)' } elseif ($_.valueFrom.configMapKeyRef) { $v = '(from ConfigMap ' + $_.valueFrom.configMapKeyRef.name + ', optional)' } else { $v = $_.value }; '{0,-28} {1}' -f $_.name, $v }; ''; kubectl -n geopulse get pods -o custom-columns='POD:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount,NODE:.spec.nodeName'
+PING_INGESTION_MODE          kafka
+DATABASE_URL                 (from Secret geopulse-citus-database, not shown)
+KAFKA_BOOTSTRAP_SERVERS      geopulse-kafka-bootstrap.kafka.svc:9092
+OTEL_EXPORTER_OTLP_ENDPOINT  (from ConfigMap geopulse-otel, optional)
+OTEL_SERVICE_NAME            geopulse-api
+
+POD                                     STATUS      RESTARTS   NODE
+geopulse-api-7798d57c5b-7dshn           Running     0          <node-1>
+geopulse-api-7798d57c5b-w564w           Running     0          <node-2>
+geopulse-citus-bootstrap-tjwzq          Succeeded   0          <node-1>
+geopulse-citus-coordinator-0            Running     0          <node-1>
+geopulse-citus-workers-0                Running     0          <node-2>
+geopulse-citus-workers-1                Running     0          <node-3>
+geopulse-kafka-writer-d8c6d947f-gpfdm   Running     0          <node-1>

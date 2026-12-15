@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="762" viewBox="0 0 980 762">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test d: three broken messages on the pings topic are moved to pings-dlq and the writer keeps going</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-15 17:37 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\kafka-tests.ps1 -Test DeadLetter</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[17:37:08] Test d: three broken messages on the pings topic</text>
+<text x="20" y="127" fill="#c9d1d9">[17:37:16] pings-dlq end offset before: 3</text>
+<text x="20" y="148" fill="#c9d1d9">  sending: this is not json</text>
+<text x="20" y="169" fill="#c9d1d9">  sending: {&quot;vehicle_id&quot;:&quot;dlq-test&quot;,&quot;latitude&quot;:40.75,&quot;longitude&quot;:-73.98,&quot;speed_kmh&quot;:12.5}</text>
+<text x="20" y="190" fill="#c9d1d9">  sending: {&quot;vehicle_id&quot;:&quot;dlq-test&quot;,&quot;sequence_number&quot;:1,&quot;latitude&quot;:123.0,&quot;longitude&quot;:-73.98,&quot;speed_kmh&quot;:12.5}</text>
+<text x="20" y="211" fill="#c9d1d9">[17:37:20] Sent to pings; waiting for the writer</text>
+<text x="20" y="232" fill="#c9d1d9">[17:37:25] pings-dlq end offset after: 6 (+3)</text>
+<text x="20" y="253" fill="#c9d1d9"></text>
+<text x="20" y="274" fill="#c9d1d9">The new pings-dlq messages:</text>
+<text x="20" y="295" fill="#c9d1d9">  reason  : Expecting value: line 1 column 1 (char 0)</text>
+<text x="20" y="316" fill="#c9d1d9">  original: this is not json</text>
+<text x="20" y="337" fill="#c9d1d9">  source  : topic pings, partition 3, offset 390; exact bytes kept as base64 (24 chars)</text>
+<text x="20" y="358" fill="#c9d1d9"></text>
+<text x="20" y="379" fill="#c9d1d9">  reason  : A Kafka ping must include sequence_number</text>
+<text x="20" y="400" fill="#c9d1d9">  original: {&quot;vehicle_id&quot;:&quot;dlq-test&quot;,&quot;latitude&quot;:40.75,&quot;longitude&quot;:-73.98,&quot;speed_kmh&quot;:12.5}</text>
+<text x="20" y="421" fill="#c9d1d9">  source  : topic pings, partition 3, offset 391; exact bytes kept as base64 (104 chars)</text>
+<text x="20" y="442" fill="#c9d1d9"></text>
+<text x="20" y="463" fill="#c9d1d9">  reason  : 1 validation error for PingCreate / latitude / Input should be less than or equal to 90</text>
+<text x="20" y="484" fill="#c9d1d9">  original: {&quot;vehicle_id&quot;:&quot;dlq-test&quot;,&quot;sequence_number&quot;:1,&quot;latitude&quot;:123.0,&quot;longitude&quot;:-73.98,&quot;speed_kmh&quot;:12.5}</text>
+<text x="20" y="505" fill="#c9d1d9">  source  : topic pings, partition 3, offset 392; exact bytes kept as base64 (132 chars)</text>
+<text x="20" y="526" fill="#c9d1d9"></text>
+<text x="20" y="547" fill="#c9d1d9"></text>
+<text x="20" y="568" fill="#c9d1d9">[17:37:34] Writer lag on pings: 0 (it moved past the broken messages)</text>
+<text x="20" y="589" fill="#c9d1d9">[17:37:35] Rows in Citus from the broken messages: 0</text>
+<text x="20" y="610" fill="#c9d1d9"></text>
+<text x="20" y="631" fill="#c9d1d9">Writer log lines about pings-dlq (last 10 minutes): 6</text>
+<text x="20" y="652" fill="#c9d1d9">  Sent invalid ping to pings-dlq: Expecting value: line 1 column 1 (char 0)</text>
+<text x="20" y="673" fill="#c9d1d9">  Sent invalid ping to pings-dlq: A Kafka ping must include sequence_number</text>
+<text x="20" y="694" fill="#c9d1d9">  Sent invalid ping to pings-dlq: 1 validation error for PingCreate</text>
+<text x="20" y="715" fill="#c9d1d9"></text>
+<text x="20" y="736" fill="#c9d1d9">RESULT: PASS (DeadLetter)</text>
+</g></svg>

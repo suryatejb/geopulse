@@ -52,18 +52,27 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 
 ## AWS deployment
 
-**Status:** Stages 1 (EKS foundation) and 2 (core app) are done. Stage 3 (Kafka)
-is next. Results above this section are from the local kind cluster.
+**Status:** Stages 1 (EKS foundation), 2 (core app) and 3 (Kafka) are done.
+Autoscaling with KEDA and monitoring are next. Results above this section are from
+the local kind cluster.
 
-- Terraform builds an EKS 1.36 cluster in us-east-1, with nodes and disks in one
-  Availability Zone. It is created and destroyed each session.
+**Writer outage on EKS:** with the database writer stopped, the API kept
+accepting pings into Kafka. 600 of 600 were accepted, the Kafka backlog grew to
+600 while Citus stayed flat, and 21 seconds after the writer came back all 600
+were stored, each exactly once: 0 lost, 0 duplicates.
+
+- Terraform builds an EKS 1.36 cluster in us-east-1 with 3 nodes, nodes and disks
+  in one Availability Zone. It is created and destroyed each session.
 - Stage 2 ran the API and Citus (coordinator and two workers on gp3 volumes)
-  behind an ALB open only to my IP. A 2-minute simulator run sent 1,200 pings
-  through the ALB: all 1,200 were accepted and stored.
-- The 42-minute session cost an estimated $0.40. After the destroy, the leftover
-  checks found nothing running except the kept image registries.
+  behind an ALB open only to my IP.
+- Stage 3 added a 3-broker Kafka cluster (Strimzi, each message on 3 brokers) and
+  switched the API to Kafka. Deleting a broker during a run failed no request; it
+  was back in 29 seconds on the same disk. Bad messages end up in a dead-letter
+  topic instead of the database.
+- The 58-minute Stage 3 session cost an estimated $0.75. After the destroy, the
+  leftover checks found nothing running except the kept image registries.
 
-![Simulator through the ALB: 1,200 of 1,200 pings accepted](docs/img/aws/stage2/stage2-simulator-run.png)
+![Writer outage: backlog grows to 600 while the writer is stopped, then drains to 0 with 600 of 600 stored](docs/img/aws/stage3/stage3-test-b-writer-outage.png)
 
 *Rendered from real terminal output (PowerShell), December 15, 2026.*
 

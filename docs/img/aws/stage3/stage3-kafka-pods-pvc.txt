@@ -1,0 +1,14 @@
+# Kafka: three brokers, one per node, each on its own 20Gi gp3 volume
+# rendered from real terminal output, captured 2026-12-15 17:20 UTC
+PS> kubectl -n kafka get pods -o custom-columns='POD:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount,NODE:.spec.nodeName'; ''; kubectl -n kafka get pvc -o custom-columns='VOLUME CLAIM:.metadata.name,STATUS:.status.phase,SIZE:.status.capacity.storage,STORAGECLASS:.spec.storageClassName'
+POD                                         STATUS    RESTARTS   NODE
+geopulse-brokers-0                          Running   0          <node-1>
+geopulse-brokers-1                          Running   0          <node-2>
+geopulse-brokers-2                          Running   0          <node-3>
+geopulse-entity-operator-5d88c4bdcf-lg7qg   Running   0          <node-1>
+strimzi-cluster-operator-5c794c9ff6-g2x4b   Running   0          <node-3>
+
+VOLUME CLAIM              STATUS   SIZE   STORAGECLASS
+data-geopulse-brokers-0   Bound    20Gi   gp3
+data-geopulse-brokers-1   Bound    20Gi   gp3
+data-geopulse-brokers-2   Bound    20Gi   gp3

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="865" height="342" viewBox="0 0 865 342">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Three core nodes in us-east-1a and what each can hold (allocatable)  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-15 17:16 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl get nodes -L topology.kubernetes.io/zone,geopulse.io/pool; &#x27;&#x27;; kubectl get nodes -o</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  custom-columns=&#x27;NODE:.metadata.name,ALLOCATABLE CPU:.status.allocatable.cpu,ALLOCATABLE</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  MEMORY:.status.allocatable.memory,MAX PODS:.status.allocatable.pods&#x27;</text>
+<text x="20" y="148" fill="#c9d1d9">NAME                           STATUS   ROLES    AGE     VERSION               ZONE         POOL</text>
+<text x="20" y="169" fill="#c9d1d9">&lt;node-1&gt;                       Ready    &lt;none&gt;   3m11s   v1.36.7-eks-ea69a9e   us-east-1a   core</text>
+<text x="20" y="190" fill="#c9d1d9">&lt;node-2&gt;                       Ready    &lt;none&gt;   3m13s   v1.36.7-eks-ea69a9e   us-east-1a   core</text>
+<text x="20" y="211" fill="#c9d1d9">&lt;node-3&gt;                       Ready    &lt;none&gt;   3m15s   v1.36.7-eks-ea69a9e   us-east-1a   core</text>
+<text x="20" y="232" fill="#c9d1d9"></text>
+<text x="20" y="253" fill="#c9d1d9">NODE                           ALLOCATABLE CPU   ALLOCATABLE MEMORY   MAX PODS</text>
+<text x="20" y="274" fill="#c9d1d9">&lt;node-1&gt;                       3920m             15149392Ki           58</text>
+<text x="20" y="295" fill="#c9d1d9">&lt;node-2&gt;                       3920m             15149396Ki           58</text>
+<text x="20" y="316" fill="#c9d1d9">&lt;node-3&gt;                       3920m             15149396Ki           58</text>
+</g></svg>

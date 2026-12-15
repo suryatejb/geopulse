@@ -1,0 +1,16 @@
+# Reserved CPU and memory per node with everything running (requests, then limits)
+# rendered from real terminal output, captured 2026-12-15 17:20 UTC
+PS> kubectl describe nodes
+[showing only each node's name and its reserved CPU and memory (Allocated resources section) (12 of 278)]
+Name:               <node-1>
+  Resource           Requests      Limits
+  cpu                2040m (52%)   1 (25%)
+  memory             5016Mi (33%)  7664Mi (51%)
+Name:               <node-2>
+  Resource           Requests      Limits
+  cpu                2130m (54%)   0 (0%)
+  memory             4726Mi (31%)  6522Mi (44%)
+Name:               <node-3>
+  Resource           Requests      Limits
+  cpu                1940m (49%)   0 (0%)
+  memory             4246Mi (28%)  7434Mi (50%)

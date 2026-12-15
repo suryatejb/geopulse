@@ -1,0 +1,34 @@
+# Test d: three broken messages on the pings topic are moved to pings-dlq and the writer keeps going
+# rendered from real terminal output, captured 2026-12-15 17:37 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test DeadLetter
+[17:37:08] Test d: three broken messages on the pings topic
+[17:37:16] pings-dlq end offset before: 3
+  sending: this is not json
+  sending: {"vehicle_id":"dlq-test","latitude":40.75,"longitude":-73.98,"speed_kmh":12.5}
+  sending: {"vehicle_id":"dlq-test","sequence_number":1,"latitude":123.0,"longitude":-73.98,"speed_kmh":12.5}
+[17:37:20] Sent to pings; waiting for the writer
+[17:37:25] pings-dlq end offset after: 6 (+3)
+
+The new pings-dlq messages:
+  reason  : Expecting value: line 1 column 1 (char 0)
+  original: this is not json
+  source  : topic pings, partition 3, offset 390; exact bytes kept as base64 (24 chars)
+
+  reason  : A Kafka ping must include sequence_number
+  original: {"vehicle_id":"dlq-test","latitude":40.75,"longitude":-73.98,"speed_kmh":12.5}
+  source  : topic pings, partition 3, offset 391; exact bytes kept as base64 (104 chars)
+
+  reason  : 1 validation error for PingCreate / latitude / Input should be less than or equal to 90
+  original: {"vehicle_id":"dlq-test","sequence_number":1,"latitude":123.0,"longitude":-73.98,"speed_kmh":12.5}
+  source  : topic pings, partition 3, offset 392; exact bytes kept as base64 (132 chars)
+
+
+[17:37:34] Writer lag on pings: 0 (it moved past the broken messages)
+[17:37:35] Rows in Citus from the broken messages: 0
+
+Writer log lines about pings-dlq (last 10 minutes): 6
+  Sent invalid ping to pings-dlq: Expecting value: line 1 column 1 (char 0)
+  Sent invalid ping to pings-dlq: A Kafka ping must include sequence_number
+  Sent invalid ping to pings-dlq: 1 validation error for PingCreate
+
+RESULT: PASS (DeadLetter)

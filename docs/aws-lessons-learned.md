@@ -614,11 +614,152 @@ for. Every image is still opened and read before it is used.
 
 ---
 
+## 23. Citus refused the test's check query across shards
+
+**Status:** Encountered (December 15, 2026, Stage 3 session, test a).
+
+**Problem:** the first run of the end-to-end test worked (1,200 of 1,200 pings
+accepted, Citus 0 → 1,200), but its final check failed and printed no verdict.
+Run by hand, Citus rejected the query: it cannot run a subquery placed in the
+SELECT list when the rows are spread over several shards.
+
+The query put a `SELECT count(*) FROM (SELECT DISTINCT ...)` subquery inside the
+SELECT list. That works when all rows live on one shard, but the test's 10
+vehicles are spread over several shards. The offline test did not catch it,
+because it replaced `psql` with a fake.
+
+**Fix:** two separate statements: `count(*)` and
+`count(DISTINCT (vehicle_id, sequence_number))`. Both were checked against the
+live cluster with all 10 vehicles before the test was run again, and it passed.
+
+**Takeaway:** a fake database cannot catch what the real database refuses. New
+SQL for a distributed database has to be tried against several shards, which
+the local kind cluster could have done for free.
+
+---
+
+## 24. The lag check broke as soon as the writer stopped
+
+**Status:** Encountered (December 15, 2026, Stage 3 session, test b).
+
+**Problem:** the writer-outage test stopped with
+`Expected 6 pings partitions in the writer group's offsets, found 4` right after
+scaling the writer to 0, before any ping was sent. The script then scaled the
+writer back to 1, as designed. Two facts combined:
+
+- while a consumer group has no running members, `kafka-consumer-groups.sh` lists
+  only partitions that have a committed position;
+- Kafka chooses the partition from the vehicle ID, and the 10 test vehicles land
+  on only 4 of the 6 partitions. The other 2 had never received a ping.
+
+While the writer was running, all 6 were listed, which is why test a did not
+notice.
+
+**Fix:** when partitions are missing, the script reads their end positions with
+`kafka-get-offsets.sh` and counts everything in them as unread. An offline test
+of exactly this case was added, then test b was run again and passed.
+
+**Takeaway:** a key with few distinct values uses few partitions. That matters
+again for autoscaling in the next stage: with 10 vehicles, at most 4 writers
+would have any work.
+
+---
+
+## 25. The duplicate check cannot fail on its own
+
+**Status:** Design limitation, found when planning the tests (not a failure).
+
+**Problem:** the goal was to prove zero lost and zero duplicate pings. Citus has
+a unique index on (vehicle_id, sequence_number), and the writer inserts with
+`ON CONFLICT DO NOTHING`. A ping that Kafka delivers twice is therefore dropped by
+the database, and `COUNT(DISTINCT (vehicle_id, sequence_number))` always equals
+`count(*)`. The check shows that no duplicate was *stored*. It cannot show
+whether Kafka delivered anything twice.
+
+I asked whether the writer exposes a count of skipped repeats. It does not. It
+runs from the API image, but it starts only the writer program, not the API's
+web server, so it serves no metrics endpoint at all. It logs a skipped repeat at
+INFO level, and it does not print INFO messages.
+
+**Decision:** keep the check (it would catch a missing or broken index) and say
+in the results what it does and does not prove. Counting skipped repeats would
+need a change to the writer's code, which is not part of this stage.
+
+**Takeaway:** know what a test can and cannot prove before quoting its result.
+
+---
+
+## 26. Kafka topics have to go before the operator
+
+**Status:** Anticipated, handled in advance (worked in the Stage 3 session).
+
+**Problem:** each `KafkaTopic` object carries a finalizer, a marker that blocks
+deletion until a program confirms the cleanup. Here that program is Strimzi's
+entity operator. If Terraform removed the operator first, deleting the topics
+would hang, the `kafka` namespace would never finish deleting, and
+`terraform destroy` would stall. Strimzi also keeps broker volumes on purpose
+(`deleteClaim: false`), so those would stay and keep costing money.
+
+**Fix:** `remove.ps1` deletes the topics first, while the operator runs, then
+the Kafka cluster, waits until every Kafka pod is gone, and deletes the volume
+claims in both namespaces. In the session it finished in 70 s, and AWS showed no
+ALB, target group or claim volume before the destroy.
+
+**Takeaway:** teardown order is part of the design, and it is tested in every
+session, not just written down.
+
+---
+
+## 27. Every documentation commit would have meant a new image
+
+**Status:** Caught before it happened (Stage 3 preflight).
+
+**Problem:** the API image was tagged with the current commit. Stage 2's docs
+commit changed the commit, so the next deploy would have rebuilt an identical
+image, and every docs-only commit after that would do the same.
+
+**Decision (mine):** tag the image with the last commit that changed what goes
+into it (`app/`, `Dockerfile`, `requirements.txt`, `.dockerignore`). Claude Code
+changed `push-image.ps1`, the deploy script's comments and the runbook. The
+check that refuses to build from uncommitted changes stays.
+
+**Takeaway:** the tag still identifies exactly one version of the code, but
+infrastructure and docs work no longer costs a rebuild.
+
+---
+
+## 28. Smaller observations from Stage 3
+
+- **A failed test cannot become an image, by design.** When the test script
+  stopped with an error, PowerShell wrapped the error as serialized output
+  (CLIXML). The capture tool refuses CLIXML since entry 21, so nothing was
+  written. The raw output stayed outside the repository and was read from there.
+  Results that the script reports with `RESULT: FAIL` are still captured.
+- **Long titles were cut off in two images.** The title bar only wrapped at its
+  "·" separators. The capture tool now also wraps at spaces. The two images were
+  re-rendered from the saved output of the same runs, and the captions say so.
+- **The dead-letter messages were unreadable in an image.** They were long JSON
+  lines that PowerShell broke at 120 characters. The script now prints reason,
+  original text and source on separate lines, and test d was run again.
+- **Git Bash rewrote `/opt/kafka/...` into a Windows path** in a quick manual
+  check, the same problem as entry 5. The PowerShell scripts are not affected.
+- **Kafka tools run inside a broker's container** and share its 2 GiB memory
+  limit. The scripts start them with a 128 MiB Java heap as a precaution. Whether
+  they would otherwise start with a large heap was not checked.
+- **Strimzi 1.4.0 came out the day before the session.** We stayed on 1.3.1, the
+  version tested on kind, which supports Kubernetes 1.36. 1.4.0 deprecates Kafka
+  Exporter, which is not deployed on EKS (monitoring comes later).
+- **The capacity estimate held.** Before the session, requests were estimated at
+  about 6.0 to 6.2 CPU and 13.7 GiB. Measured: 6.11 CPU and 13.66 GiB.
+- **One broker loss did not fail a single request.** Kafka publish p95 rose from
+  5.9 ms to 8.4 ms during test c; all 900 pings got HTTP 202.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
-These were predicted before any AWS work. Items marked "handled in Stage 2" were
-solved for the core app; the rest belong to later stages and have not been
-tested yet.
+These were predicted before any AWS work. Items marked "handled" were solved in
+the stage named; the rest belong to later stages and have not been tested yet.
 
 - Custom images exist only in kind; they must be pushed to ECR. *Handled in
   Stage 2 for the API image (see entry 15).*
@@ -627,16 +768,19 @@ tested yet.
 - Spark driver and executors share one ReadWriteOnce checkpoint volume, which
   fails with Multi-Attach on EBS when they land on different nodes.
 - The final configuration (Kafka mode, Citus secret) is reached by kubectl
-  patches in scripts, not manifests.
+  patches in scripts, not manifests. *Handled in Stage 3: the API in Kafka mode
+  and the writer on the Citus Secret are plain manifests (kustomize overlays).*
 - Secrets are created only by Windows scripts. *Handled in Stage 2 for the
   Citus secret: Terraform generates the password and creates the Secret.*
 - No Ingress or load balancer exists for the API. *Handled in Stage 2: an
   Ingress creates an internet-facing ALB, open only to one IP address.*
-- Kafka and Citus disks are too small for load tests. *Citus now uses 20 GiB
-  volumes; whether that is enough is a Stage 7 question.*
+- Kafka and Citus disks are too small for load tests. *Citus and Kafka now use
+  20 GiB volumes, and the `pings` topic has a size limit (about 10.5 GiB per
+  broker at most); whether that is enough is a Stage 7 question.*
 - StatefulSet PVCs and Strimzi `deleteClaim: false` would leak EBS volumes at
-  teardown. *Handled in Stage 2 for Citus: `remove.ps1` deletes the claims and
-  waits until no volumes remain; the leftover check found none. Kafka is Stage 3.*
+  teardown. *Handled in Stage 2 for Citus and in Stage 3 for Kafka:
+  `remove.ps1` deletes the claims in both namespaces and waits until no volumes
+  remain; the leftover checks found none (entry 26).*
 - Anonymous Docker Hub pulls through one NAT IP may hit rate limits.
 
 ---
@@ -666,7 +810,8 @@ KMS keys and log groups, are turned off. After every destroy, Claude Code runs
 the leftover checks from the runbook (clusters, instances, volumes, load
 balancers, NAT gateways, IPs, log groups, VPCs, registries) and I review the
 results. The Stage 1 test session cost an estimated $0.19; the Stage 2 session
-with the app running (42 minutes) about $0.40.
+with the app running (42 minutes) about $0.40; the Stage 3 session with Kafka
+and four tests (58 minutes) about $0.75.
 
 **Tell me about a mistake.**
 A failed cluster stayed up for almost three hours. The destroy plan was ready
@@ -703,3 +848,20 @@ browser capture, into an image after replacing private values (account ID, IP
 addresses, resource IDs, user and computer names). If anything private-looking
 is left, it writes nothing. Each image says how it was made and when. Entry 21
 describes the one time the check missed something, and how that was fixed.
+
+**How do you know no pings were lost when the writer was down?**
+I asked for exact numbers, not totals. The simulator records each vehicle's last
+sequence number, so the test knows exactly which (vehicle, sequence number) pairs
+a run sent. After the outage it looks up exactly those pairs in Citus. In the
+Stage 3 test, 600 pings were accepted while the writer was stopped, the backlog in
+Kafka reached 600 while Citus stayed flat, and 21 seconds after the restart all
+600 pairs were in Citus once each. Duplicates cannot be stored at all because of a
+unique index, so that part proves less than it sounds (entry 25).
+
+**What happens if a Kafka broker dies?**
+We tested it by deleting the broker that led a busy partition while 10 vehicles
+were sending. Leadership moved to another broker, no request failed, the broker
+came back in 29 seconds on the same disk, and all 900 pings reached Citus. Each
+message is stored on three brokers, and a write only needs two, so one broker can
+be lost without losing data or stopping writes. With 2 nodes, two brokers would
+share a node, which is why I chose 3 nodes.

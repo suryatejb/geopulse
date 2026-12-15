@@ -1,0 +1,7 @@
+# Stage 3 session: cluster with 3 nodes, controllers and the Strimzi operator created
+# rendered from real terminal output, recorded 2026-12-15 17:16 UTC
+$   terraform apply -no-color tfplan
+[showing only the Kafka operator lines and the final summary line (3 of 313)]
+kubernetes_namespace_v1.kafka: Creation complete after 4s [id=kafka]
+helm_release.strimzi: Creation complete after 43s [id=strimzi]
+Apply complete! Resources: 76 added, 0 changed, 0 destroyed.

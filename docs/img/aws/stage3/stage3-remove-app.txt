@@ -1,0 +1,35 @@
+# remove.ps1: ALB first, then the API and writer, Kafka topics, Kafka, Citus, and every volume in both namespaces
+# rendered from real terminal output, captured 2026-12-15 17:38 UTC
+PS> .\infra\kubernetes\eks\remove.ps1
+ingress.networking.k8s.io "geopulse-api" deleted from geopulse namespace
+service "geopulse-api" deleted from geopulse namespace
+deployment.apps "geopulse-api" deleted from geopulse namespace
+deployment.apps "geopulse-kafka-writer" deleted from geopulse namespace
+kafkatopic.kafka.strimzi.io "pings" deleted from kafka namespace
+kafkatopic.kafka.strimzi.io "pings-dlq" deleted from kafka namespace
+kafka.kafka.strimzi.io "geopulse" deleted from kafka namespace
+kafkanodepool.kafka.strimzi.io "brokers" deleted from kafka namespace
+configmap "geopulse-citus-bootstrap" deleted from geopulse namespace
+job.batch "geopulse-citus-bootstrap" deleted from geopulse namespace
+service "geopulse-citus-coordinator" deleted from geopulse namespace
+service "geopulse-citus-coordinator-headless" deleted from geopulse namespace
+service "geopulse-citus-workers" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-coordinator" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-workers" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-coordinator-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-1" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-brokers-0" deleted from kafka namespace
+persistentvolumeclaim "data-geopulse-brokers-1" deleted from kafka namespace
+persistentvolumeclaim "data-geopulse-brokers-2" deleted from kafka namespace
+--- Ingresses (expect none)
+No resources found
+--- LoadBalancer Services (expect none)
+--- Kafka resources (expect none)
+No resources found
+--- PersistentVolumeClaims (expect none)
+No resources found
+--- PersistentVolumes (expect none)
+No resources found
+
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

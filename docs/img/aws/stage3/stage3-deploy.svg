@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="922" height="636" viewBox="0 0 922 636">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">deploy.ps1: Citus, then Kafka and its topics, then the writer, then the API (2 min 40 s)</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:19 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\deploy.ps1</tspan></text>
+<text x="20" y="106" fill="#d29922">[showing only the image check, created objects, readiness confirmations and the ALB address (24 of 35)]</text>
+<text x="20" y="127" fill="#c9d1d9">Image geopulse-api:25d529ca0b89 is already in ECR; not rebuilding.</text>
+<text x="20" y="148" fill="#c9d1d9">service/geopulse-citus-coordinator created</text>
+<text x="20" y="169" fill="#c9d1d9">service/geopulse-citus-coordinator-headless created</text>
+<text x="20" y="190" fill="#c9d1d9">service/geopulse-citus-workers created</text>
+<text x="20" y="211" fill="#c9d1d9">statefulset.apps/geopulse-citus-coordinator created</text>
+<text x="20" y="232" fill="#c9d1d9">statefulset.apps/geopulse-citus-workers created</text>
+<text x="20" y="253" fill="#c9d1d9">configmap/geopulse-citus-bootstrap created</text>
+<text x="20" y="274" fill="#c9d1d9">job.batch/geopulse-citus-bootstrap created</text>
+<text x="20" y="295" fill="#c9d1d9">job.batch/geopulse-citus-bootstrap condition met</text>
+<text x="20" y="316" fill="#c9d1d9">deployment &quot;strimzi-cluster-operator&quot; successfully rolled out</text>
+<text x="20" y="337" fill="#c9d1d9">kafka.kafka.strimzi.io/geopulse created</text>
+<text x="20" y="358" fill="#c9d1d9">kafkanodepool.kafka.strimzi.io/brokers created</text>
+<text x="20" y="379" fill="#c9d1d9">kafkatopic.kafka.strimzi.io/pings created</text>
+<text x="20" y="400" fill="#c9d1d9">kafkatopic.kafka.strimzi.io/pings-dlq created</text>
+<text x="20" y="421" fill="#c9d1d9">kafka.kafka.strimzi.io/geopulse condition met</text>
+<text x="20" y="442" fill="#c9d1d9">kafkatopic.kafka.strimzi.io/pings condition met</text>
+<text x="20" y="463" fill="#c9d1d9">kafkatopic.kafka.strimzi.io/pings-dlq condition met</text>
+<text x="20" y="484" fill="#c9d1d9">deployment.apps/geopulse-kafka-writer created</text>
+<text x="20" y="505" fill="#c9d1d9">deployment &quot;geopulse-kafka-writer&quot; successfully rolled out</text>
+<text x="20" y="526" fill="#c9d1d9">service/geopulse-api created</text>
+<text x="20" y="547" fill="#c9d1d9">deployment.apps/geopulse-api created</text>
+<text x="20" y="568" fill="#c9d1d9">ingress.networking.k8s.io/geopulse-api created</text>
+<text x="20" y="589" fill="#c9d1d9">deployment &quot;geopulse-api&quot; successfully rolled out</text>
+<text x="20" y="610" fill="#c9d1d9">GeoPulse API: http://&lt;alb-dns-name&gt;/health</text>
+</g></svg>

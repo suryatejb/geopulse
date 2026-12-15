@@ -1,0 +1,31 @@
+# After the destroy every count is 0; only the ECR repositories and their two API images remain
+# rendered from real terminal output, captured 2026-12-15 17:55 UTC
+PS> $r = 'us-east-1'
+>>  "EKS clusters:                 " + (aws eks list-clusters --region $r --query 'length(clusters)' --output text)
+>>  "EC2 instances (running):      " + (aws ec2 describe-instances --region $r --filters Name=instance-state-name,Values=pending,running --query 'length(Reservations[].Instances[])' --output text)
+>>  "EBS volumes (all):            " + (aws ec2 describe-volumes --region $r --query 'length(Volumes)' --output text)
+>>  "EBS volumes (unattached):     " + (aws ec2 describe-volumes --region $r --filters Name=status,Values=available --query 'length(Volumes)' --output text)
+>>  "EBS volumes (project tag):    " + (aws ec2 describe-volumes --region $r --filters Name=tag:project,Values=geopulse --query 'length(Volumes)' --output text)
+>>  "Load balancers (ALB/NLB):     " + (aws elbv2 describe-load-balancers --region $r --query 'length(LoadBalancers)' --output text)
+>>  "Target groups:                " + (aws elbv2 describe-target-groups --region $r --query 'length(TargetGroups)' --output text)
+>>  "Classic load balancers:       " + (aws elb describe-load-balancers --region $r --query 'length(LoadBalancerDescriptions)' --output text)
+>>  "NAT gateways:                 " + (aws ec2 describe-nat-gateways --region $r --filter Name=state,Values=pending,available --query 'length(NatGateways)' --output text)
+>>  "Elastic IPs:                  " + (aws ec2 describe-addresses --region $r --query 'length(Addresses)' --output text)
+>>  "EKS log groups:               " + (aws logs describe-log-groups --region $r --log-group-name-prefix /aws/eks --query 'length(logGroups)' --output text)
+>>  "VPCs (project tag):           " + (aws ec2 describe-vpcs --region $r --filters Name=tag:project,Values=geopulse --query 'length(Vpcs)' --output text)
+>>  "ECR repositories (kept):      " + ((aws ecr describe-repositories --region $r --query 'repositories[].repositoryName' --output text) -replace '\s+', ', ')
+>>  "geopulse-api images (kept):   " + ((aws ecr list-images --region $r --repository-name geopulse-api --filter tagStatus=TAGGED --query 'imageIds[].imageTag' --output text) -replace '\s+', ', ')
+EKS clusters:                 0
+EC2 instances (running):      0
+EBS volumes (all):            0
+EBS volumes (unattached):     0
+EBS volumes (project tag):    0
+Load balancers (ALB/NLB):     0
+Target groups:                0
+Classic load balancers:       0
+NAT gateways:                 0
+Elastic IPs:                  0
+EKS log groups:               0
+VPCs (project tag):           0
+ECR repositories (kept):      geopulse-api, geopulse-airflow, geopulse-spark
+geopulse-api images (kept):   36781abee502, 25d529ca0b89

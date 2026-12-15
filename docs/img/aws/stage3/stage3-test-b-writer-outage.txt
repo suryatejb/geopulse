@@ -1,0 +1,41 @@
+# Test b: writer stopped while 10 vehicles send for 60 s; pings wait in Kafka, then drain with none lost or duplicated
+# rendered from real terminal output, recorded 2026-12-15 17:32 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test WriterOutage
+[17:29:37] Test b: writer outage. 10 vehicles x 60 s sent while the writer is stopped
+
+TIME UTC   PHASE    WRITERS     LAG   CITUS ROWS  NOTE
+17:29:45   BEFORE         1       0         2400  writer running, nothing waiting
+17:30:25   DURING         0       0         2400  writer scaled to 0
+17:30:35   DURING         0      30         2400  simulator started
+17:30:52   DURING         0     180         2400  
+17:31:08   DURING         0     340         2400  
+17:31:23   DURING         0     500         2400  
+17:31:39   DURING         0     600         2400  
+
+  simulator: Expected pings: 600
+  simulator: Accepted pings: 600
+  simulator: Failed pings:  0
+  simulator: Elapsed:       60.94 seconds
+  simulator: Client latency: median 34.3 ms, p95 50.7 ms (n=600)
+  simulator: API time: median 5.7 ms, p95 10.4 ms (n=600)
+  simulator: Kafka publish: median 3.4 ms, p95 6.1 ms (n=600)
+
+17:31:50   DURING         0     600         2400  simulator finished; pings wait in Kafka
+17:31:53   AFTER          1     600         2400  writer scaled back to 1
+17:32:01   AFTER          1     568         3000  
+17:32:11   AFTER          1       0         3000  
+
+Citus rows while the writer was stopped : 2400 -> 2400 (change 0)
+Peak consumer lag                       : 600
+Lag back to 0, after scaling up the writer: 21 s (includes pod start)
+Citus rows after recovery               : 3000 (+600)
+
+Pings this run sent (sequence numbers used)   : 600
+Pings accepted by the API (HTTP 202)          : 600
+Rows in Citus for exactly those pings         : 600
+Distinct (vehicle_id, sequence_number) of them: 600
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+Whole table: 3000 rows, 3000 distinct (vehicle_id, sequence_number)
+
+RESULT: PASS (WriterOutage)

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="807" height="927" viewBox="0 0 807 927">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="68" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test b: writer stopped while 10 vehicles send for 60 s; pings wait in Kafka, then drain with none lost or</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">duplicated</text>
+<text x="84" y="56.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:32 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="103" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\kafka-tests.ps1 -Test WriterOutage</tspan></text>
+<text x="20" y="124" fill="#c9d1d9">[17:29:37] Test b: writer outage. 10 vehicles x 60 s sent while the writer is stopped</text>
+<text x="20" y="145" fill="#c9d1d9"></text>
+<text x="20" y="166" fill="#c9d1d9">TIME UTC   PHASE    WRITERS     LAG   CITUS ROWS  NOTE</text>
+<text x="20" y="187" fill="#c9d1d9">17:29:45   BEFORE         1       0         2400  writer running, nothing waiting</text>
+<text x="20" y="208" fill="#c9d1d9">17:30:25   DURING         0       0         2400  writer scaled to 0</text>
+<text x="20" y="229" fill="#c9d1d9">17:30:35   DURING         0      30         2400  simulator started</text>
+<text x="20" y="250" fill="#c9d1d9">17:30:52   DURING         0     180         2400</text>
+<text x="20" y="271" fill="#c9d1d9">17:31:08   DURING         0     340         2400</text>
+<text x="20" y="292" fill="#c9d1d9">17:31:23   DURING         0     500         2400</text>
+<text x="20" y="313" fill="#c9d1d9">17:31:39   DURING         0     600         2400</text>
+<text x="20" y="334" fill="#c9d1d9"></text>
+<text x="20" y="355" fill="#c9d1d9">  simulator: Expected pings: 600</text>
+<text x="20" y="376" fill="#c9d1d9">  simulator: Accepted pings: 600</text>
+<text x="20" y="397" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="418" fill="#c9d1d9">  simulator: Elapsed:       60.94 seconds</text>
+<text x="20" y="439" fill="#c9d1d9">  simulator: Client latency: median 34.3 ms, p95 50.7 ms (n=600)</text>
+<text x="20" y="460" fill="#c9d1d9">  simulator: API time: median 5.7 ms, p95 10.4 ms (n=600)</text>
+<text x="20" y="481" fill="#c9d1d9">  simulator: Kafka publish: median 3.4 ms, p95 6.1 ms (n=600)</text>
+<text x="20" y="502" fill="#c9d1d9"></text>
+<text x="20" y="523" fill="#c9d1d9">17:31:50   DURING         0     600         2400  simulator finished; pings wait in Kafka</text>
+<text x="20" y="544" fill="#c9d1d9">17:31:53   AFTER          1     600         2400  writer scaled back to 1</text>
+<text x="20" y="565" fill="#c9d1d9">17:32:01   AFTER          1     568         3000</text>
+<text x="20" y="586" fill="#c9d1d9">17:32:11   AFTER          1       0         3000</text>
+<text x="20" y="607" fill="#c9d1d9"></text>
+<text x="20" y="628" fill="#c9d1d9">Citus rows while the writer was stopped : 2400 -&gt; 2400 (change 0)</text>
+<text x="20" y="649" fill="#c9d1d9">Peak consumer lag                       : 600</text>
+<text x="20" y="670" fill="#c9d1d9">Lag back to 0, after scaling up the writer: 21 s (includes pod start)</text>
+<text x="20" y="691" fill="#c9d1d9">Citus rows after recovery               : 3000 (+600)</text>
+<text x="20" y="712" fill="#c9d1d9"></text>
+<text x="20" y="733" fill="#c9d1d9">Pings this run sent (sequence numbers used)   : 600</text>
+<text x="20" y="754" fill="#c9d1d9">Pings accepted by the API (HTTP 202)          : 600</text>
+<text x="20" y="775" fill="#c9d1d9">Rows in Citus for exactly those pings         : 600</text>
+<text x="20" y="796" fill="#c9d1d9">Distinct (vehicle_id, sequence_number) of them: 600</text>
+<text x="20" y="817" fill="#c9d1d9">Lost (accepted but not in Citus)              : 0</text>
+<text x="20" y="838" fill="#c9d1d9">Duplicates (rows minus distinct)              : 0</text>
+<text x="20" y="859" fill="#c9d1d9">Whole table: 3000 rows, 3000 distinct (vehicle_id, sequence_number)</text>
+<text x="20" y="880" fill="#c9d1d9"></text>
+<text x="20" y="901" fill="#c9d1d9">RESULT: PASS (WriterOutage)</text>
+</g></svg>

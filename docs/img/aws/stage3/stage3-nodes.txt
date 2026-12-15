@@ -1,0 +1,12 @@
+# Three core nodes in us-east-1a and what each can hold (allocatable)
+# rendered from real terminal output, captured 2026-12-15 17:16 UTC
+PS> kubectl get nodes -L topology.kubernetes.io/zone,geopulse.io/pool; ''; kubectl get nodes -o custom-columns='NODE:.metadata.name,ALLOCATABLE CPU:.status.allocatable.cpu,ALLOCATABLE MEMORY:.status.allocatable.memory,MAX PODS:.status.allocatable.pods'
+NAME                           STATUS   ROLES    AGE     VERSION               ZONE         POOL
+<node-1>                       Ready    <none>   3m11s   v1.36.7-eks-ea69a9e   us-east-1a   core
+<node-2>                       Ready    <none>   3m13s   v1.36.7-eks-ea69a9e   us-east-1a   core
+<node-3>                       Ready    <none>   3m15s   v1.36.7-eks-ea69a9e   us-east-1a   core
+
+NODE                           ALLOCATABLE CPU   ALLOCATABLE MEMORY   MAX PODS
+<node-1>                       3920m             15149392Ki           58
+<node-2>                       3920m             15149396Ki           58
+<node-3>                       3920m             15149396Ki           58

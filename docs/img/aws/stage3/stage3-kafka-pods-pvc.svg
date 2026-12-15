@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="405" viewBox="0 0 980 405">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Kafka: three brokers, one per node, each on its own 20Gi gp3 volume  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-15 17:20 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl -n kafka get pods -o custom-columns=&#x27;POD:.metadata.name,STATUS:.status.phase,</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  RESTARTS:.status.containerStatuses[0].restartCount,NODE:.spec.nodeName&#x27;; &#x27;&#x27;; kubectl -n kafka get pvc -o</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  custom-columns=&#x27;VOLUME CLAIM:.metadata.name,STATUS:.status.phase,SIZE:.status.capacity.storage,</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  STORAGECLASS:.spec.storageClassName&#x27;</text>
+<text x="20" y="169" fill="#c9d1d9">POD                                         STATUS    RESTARTS   NODE</text>
+<text x="20" y="190" fill="#c9d1d9">geopulse-brokers-0                          Running   0          &lt;node-1&gt;</text>
+<text x="20" y="211" fill="#c9d1d9">geopulse-brokers-1                          Running   0          &lt;node-2&gt;</text>
+<text x="20" y="232" fill="#c9d1d9">geopulse-brokers-2                          Running   0          &lt;node-3&gt;</text>
+<text x="20" y="253" fill="#c9d1d9">geopulse-entity-operator-5d88c4bdcf-lg7qg   Running   0          &lt;node-1&gt;</text>
+<text x="20" y="274" fill="#c9d1d9">strimzi-cluster-operator-5c794c9ff6-g2x4b   Running   0          &lt;node-3&gt;</text>
+<text x="20" y="295" fill="#c9d1d9"></text>
+<text x="20" y="316" fill="#c9d1d9">VOLUME CLAIM              STATUS   SIZE   STORAGECLASS</text>
+<text x="20" y="337" fill="#c9d1d9">data-geopulse-brokers-0   Bound    20Gi   gp3</text>
+<text x="20" y="358" fill="#c9d1d9">data-geopulse-brokers-1   Bound    20Gi   gp3</text>
+<text x="20" y="379" fill="#c9d1d9">data-geopulse-brokers-2   Bound    20Gi   gp3</text>
+</g></svg>

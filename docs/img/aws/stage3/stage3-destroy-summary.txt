@@ -1,0 +1,5 @@
+# terraform apply of the destroy plan: 76 destroyed
+# rendered from real terminal output, recorded 2026-12-15 17:55 UTC
+$   terraform apply -no-color tfplan-destroy
+[showing only the final summary line (1 of 228)]
+Apply complete! Resources: 0 added, 0 changed, 76 destroyed.

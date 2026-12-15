@@ -1,0 +1,28 @@
+# deploy.ps1: Citus, then Kafka and its topics, then the writer, then the API (2 min 40 s)
+# rendered from real terminal output, recorded 2026-12-15 17:19 UTC
+PS> .\infra\kubernetes\eks\deploy.ps1
+[showing only the image check, created objects, readiness confirmations and the ALB address (24 of 35)]
+Image geopulse-api:25d529ca0b89 is already in ECR; not rebuilding.
+service/geopulse-citus-coordinator created
+service/geopulse-citus-coordinator-headless created
+service/geopulse-citus-workers created
+statefulset.apps/geopulse-citus-coordinator created
+statefulset.apps/geopulse-citus-workers created
+configmap/geopulse-citus-bootstrap created
+job.batch/geopulse-citus-bootstrap created
+job.batch/geopulse-citus-bootstrap condition met
+deployment "strimzi-cluster-operator" successfully rolled out
+kafka.kafka.strimzi.io/geopulse created
+kafkanodepool.kafka.strimzi.io/brokers created
+kafkatopic.kafka.strimzi.io/pings created
+kafkatopic.kafka.strimzi.io/pings-dlq created
+kafka.kafka.strimzi.io/geopulse condition met
+kafkatopic.kafka.strimzi.io/pings condition met
+kafkatopic.kafka.strimzi.io/pings-dlq condition met
+deployment.apps/geopulse-kafka-writer created
+deployment "geopulse-kafka-writer" successfully rolled out
+service/geopulse-api created
+deployment.apps/geopulse-api created
+ingress.networking.k8s.io/geopulse-api created
+deployment "geopulse-api" successfully rolled out
+GeoPulse API: http://<alb-dns-name>/health
