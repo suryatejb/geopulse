@@ -14,13 +14,50 @@ wrote most of the Terraform and scripts, and proposed the checks described here.
 
 Each entry has a status:
 
-- **Encountered:** it happened in a real session; the error text is quoted.
+- **Encountered:** it happened in a real session. The error text is quoted when a
+  copy of the output was saved; otherwise the error is described.
 - **Caught before it happened:** a check found it before a failing step ran.
 - **Anticipated, not yet encountered:** predicted by the readiness review or the
   Terraform design and handled in advance. It has not been seen in a session.
 
 IDs, account numbers and IP addresses are replaced with placeholders. Times
 are UTC.
+
+**Contents:**
+
+- Stage 1 (foundation)
+  - [1. The AWS Free plan blocked the node instance type](#1-the-aws-free-plan-blocked-the-node-instance-type)
+  - [2. A 5-vCPU quota would have broken the second attempt](#2-a-5-vcpu-quota-would-have-broken-the-second-attempt)
+  - [3. Quota request status "CASE_CLOSED" is not the same as "approved"](#3-quota-request-status-case_closed-is-not-the-same-as-approved)
+  - [4. The partial cluster sat idle for almost three hours before destroy](#4-the-partial-cluster-sat-idle-for-almost-three-hours-before-destroy)
+  - [5. Git Bash rewrote the `/aws/eks` log group prefix into a Windows path](#5-git-bash-rewrote-the-awseks-log-group-prefix-into-a-windows-path)
+  - [6. Plan output files could have been committed](#6-plan-output-files-could-have-been-committed)
+  - [7. PowerShell can write `backend.hcl` in an encoding Terraform cannot read](#7-powershell-can-write-backendhcl-in-an-encoding-terraform-cannot-read)
+  - [8. The node group ignores later `desired_size` changes in Terraform](#8-the-node-group-ignores-later-desired_size-changes-in-terraform)
+  - [9. EKS needs subnets in two Availability Zones, even with single-AZ nodes](#9-eks-needs-subnets-in-two-availability-zones-even-with-single-az-nodes)
+  - [10. Kubernetes 1.36, not the EKS default 1.37](#10-kubernetes-136-not-the-eks-default-137)
+  - [11. Avoiding paid KMS keys and CloudWatch log groups](#11-avoiding-paid-kms-keys-and-cloudwatch-log-groups)
+  - [12. Preflight: Terraform missing and no AWS credentials](#12-preflight-terraform-missing-and-no-aws-credentials)
+  - [13. The main stack could not be planned before its state bucket existed](#13-the-main-stack-could-not-be-planned-before-its-state-bucket-existed)
+  - [14. Smaller observations from Stage 1](#14-smaller-observations-from-stage-1)
+- Stage 2 (core app)
+  - [15. Docker could not log in to ECR from Windows](#15-docker-could-not-log-in-to-ecr-from-windows)
+  - [16. Windows PowerShell 5.1 turned a JSON list into "System.Object[]"](#16-windows-powershell-51-turned-a-json-list-into-systemobject)
+  - [17. Kustomize refused to read the shared phase 4 manifests](#17-kustomize-refused-to-read-the-shared-phase-4-manifests)
+  - [18. A stale Helm repository cache broke `terraform plan`](#18-a-stale-helm-repository-cache-broke-terraform-plan)
+  - [19. The module's load balancer controller policy was missing a permission](#19-the-modules-load-balancer-controller-policy-was-missing-a-permission)
+  - [20. Headless Edge showed an empty page for the ALB](#20-headless-edge-showed-an-empty-page-for-the-alb)
+  - [21. A documentation capture almost included my user and computer names](#21-a-documentation-capture-almost-included-my-user-and-computer-names)
+  - [22. Smaller observations from Stage 2](#22-smaller-observations-from-stage-2)
+- Stage 3 (Kafka)
+  - [23. Citus refused the test's check query across shards](#23-citus-refused-the-tests-check-query-across-shards)
+  - [24. The lag check broke as soon as the writer stopped](#24-the-lag-check-broke-as-soon-as-the-writer-stopped)
+  - [25. The duplicate check cannot fail on its own](#25-the-duplicate-check-cannot-fail-on-its-own)
+  - [26. Kafka topics have to go before the operator](#26-kafka-topics-have-to-go-before-the-operator)
+  - [27. Every documentation commit would have meant a new image](#27-every-documentation-commit-would-have-meant-a-new-image)
+  - [28. Smaller observations from Stage 3](#28-smaller-observations-from-stage-3)
+- [Anticipated, not yet encountered](#anticipated-not-yet-encountered-from-the-readiness-review)
+- [Common questions](#common-questions)
 
 ---
 
@@ -328,8 +365,10 @@ standard support until August 1, 2027. Extended support costs much more per
 control-plane hour, so the version needs an upgrade plan.
 
 **Status of the risk:** KEDA has not been deployed on EKS yet (planned for
-Stage 4). Other charts (Strimzi, Spark Operator, kube-prometheus-stack) still
-need their compatibility confirmed against their release notes.
+Stage 4). Strimzi 1.3.1 was confirmed in Stage 3: its release notes list
+Kubernetes 1.32 and newer, and it ran on this cluster's 1.36. Spark Operator and
+kube-prometheus-stack still need their compatibility confirmed against their
+release notes.
 
 **Takeaway:** the newest version is not automatically the right one. The
 version is chosen by the most restrictive dependency, with a date to revisit it.
@@ -642,15 +681,17 @@ the local kind cluster could have done for free.
 
 **Status:** Encountered (December 15, 2026, Stage 3 session, test b).
 
-**Problem:** the writer-outage test stopped with
-`Expected 6 pings partitions in the writer group's offsets, found 4` right after
-scaling the writer to 0, before any ping was sent. The script then scaled the
-writer back to 1, as designed. Two facts combined:
+**Problem:** right after scaling the writer to 0, before any ping was sent, the
+writer-outage test stopped with its own error: it expected all 6 `pings`
+partitions in the writer group's offsets and found fewer. (The terminal showed
+the message cut off, and no copy was saved.) The script then scaled the writer
+back to 1, as designed. Two facts combined:
 
 - while a consumer group has no running members, `kafka-consumer-groups.sh` lists
   only partitions that have a committed position;
 - Kafka chooses the partition from the vehicle ID, and the 10 test vehicles land
-  on only 4 of the 6 partitions. The other 2 had never received a ping.
+  on only 4 of the 6 partitions (0, 2, 3 and 4, calculated from Kafka's key
+  hash). The other 2 had never received a ping.
 
 While the writer was running, all 6 were listed, which is why test a did not
 notice.

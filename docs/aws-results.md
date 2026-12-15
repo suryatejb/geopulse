@@ -24,8 +24,28 @@ rendered from real terminal output or a headless browser capture, made by
 The caption says which, and the image header shows when. Where only part of an
 output is shown, the image says so in an amber note.
 
+**Image tags:** API image tags such as `36781abee502` and `25d529ca0b89` are Git
+commit IDs from before the repository's history was rewritten; those commit IDs
+no longer exist here, but the images in ECR keep those names.
+
 Problems hit along the way, and how they were handled, are in
 [aws-lessons-learned.md](aws-lessons-learned.md).
+
+## Results at a glance
+
+| Stage | What was shown | Key numbers | Details |
+|---|---|---|---|
+| 1. Foundation | Terraform builds an EKS 1.36 cluster with gp3 storage and destroys it completely | Build 15m13s, teardown 11m38s; about $0.75 for two sessions (one failed apply); nothing left after destroy | [Stage 1](#stage-1-foundation-eks-network-storage-registries) |
+| 2. Core app | API and Citus on EKS behind an ALB open only to one IP | 1,200 of 1,200 pings accepted and stored through the ALB; 42-minute session, about $0.40 | [Stage 2](#stage-2-core-app-citus-api-alb) |
+| 3. Kafka | 3-broker Kafka, API in Kafka mode; a writer outage and a broker loss lose no pings | Writer outage: 600 of 600 stored, backlog 600 drained in 21 s, 0 lost, 0 duplicates. Broker loss: back in 28.8 s on the same disk, 900 of 900 stored, no failed request. 58-minute session, about $0.75 | [Stage 3](#stage-3-kafka) |
+| 4 to 7 | Autoscaling and monitoring, streaming, data lake, load testing | Not started | [Stage 4](#stage-4-scaling-and-observability) |
+
+**Contents:** [Stage 1](#stage-1-foundation-eks-network-storage-registries) ·
+[Stage 2](#stage-2-core-app-citus-api-alb) ·
+[Stage 3](#stage-3-kafka) ([how "zero lost" is measured](#how-zero-lost-is-measured),
+[test a](#test-a-end-to-end), [test b](#test-b-writer-outage),
+[test c](#test-c-broker-loss), [test d](#test-d-dead-letter-topic)) ·
+[Stages 4 to 7](#stage-4-scaling-and-observability)
 
 ---
 
@@ -106,7 +126,7 @@ and provider constraints: `terraform-aws-modules/vpc` ~> 6.9,
 
 ![One Ready node in us-east-1a with pool core, gp3 as the default StorageClass, and 10 system pods Running](img/aws/stage1/stage1-cluster-check.png)
 
-*Rendered from real terminal output (Git Bash), recorded 02:20 UTC.*
+*Rendered from real terminal output (Git Bash), recorded 02:20 UTC. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 **gp3 disk test** (1 GiB PVC plus a busybox pod that writes and reads a file):
 
@@ -123,7 +143,7 @@ and provider constraints: `terraform-aws-modules/vpc` ~> 6.9,
 
 ![The test volume had the project tag; after deleting the claim, AWS reports the volume does not exist](img/aws/stage1/stage1-gp3-cleanup.png)
 
-*Rendered from real terminal output (Git Bash), recorded 02:21 UTC. The "not found" error is the expected result.*
+*Rendered from real terminal output (Git Bash), recorded 02:21 UTC. The "not found" error is the expected result. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 **Teardown:**
 
@@ -217,7 +237,7 @@ none
 
 ![Leftover checks after the session 2 destroy: every section is empty](img/aws/stage1/stage1-leftover-check.png)
 
-*Rendered from real terminal output (Git Bash), recorded 02:38 UTC. The command first prints the saved destroy log (identity, start and end time, result). An empty section means nothing was found.*
+*Rendered from real terminal output (Git Bash), recorded 02:38 UTC. The command first prints the saved destroy log (identity, start and end time, result). An empty section means nothing was found. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ### vCPU quota increases
 
@@ -473,7 +493,7 @@ Redis, which is planned for Stage 5. Until then the statistics request returns
 
 ![After the destroy every count is 0; only the three ECR repositories remain](img/aws/stage2/stage2-leftover-check.png)
 
-*Rendered from real terminal output (PowerShell), captured December 15, 12:40 UTC.*
+*Rendered from real terminal output (PowerShell), recorded December 15, 12:40 UTC. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ### Stage 2 totals
 
@@ -622,11 +642,11 @@ the nodes are about half full (49 to 54 % CPU each).
 
 ![Kafka topics, the Kafka and operator versions, and the pings partitions with their leaders and in-sync copies](img/aws/stage3/stage3-kafka-topics.png)
 
-*Rendered from real terminal output (PowerShell), captured December 15, 17:20 UTC. The last command runs Kafka's own tool inside a broker pod.*
+*Rendered from real terminal output (PowerShell), recorded December 15, 17:20 UTC. The last command runs Kafka's own tool inside a broker pod. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ![API environment in Kafka mode, with the database URL shown only as coming from a Secret, and all GeoPulse pods](img/aws/stage3/stage3-api-kafka-mode.png)
 
-*Rendered from real terminal output (PowerShell), captured December 15, 17:20 UTC. The command prints each setting's name and where it comes from; Secret values are never read.*
+*Rendered from real terminal output (PowerShell), recorded December 15, 17:20 UTC. The command prints each setting's name and where it comes from; Secret values are never read. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ### Test a: end to end
 
@@ -669,6 +689,7 @@ writer was scaled back to 1.
 | 17:30:52 | | 0 | 180 | 2,400 |
 | 17:31:08 | | 0 | 340 | 2,400 |
 | 17:31:23 | | 0 | 500 | 2,400 |
+| 17:31:39 | | 0 | 600 | 2,400 |
 | 17:31:50 | simulator finished | 0 | **600** | **2,400** |
 | 17:31:53 | writer scaled back to 1 | 1 | 600 | 2,400 |
 | 17:32:01 | | 1 | 568 | 3,000 |
@@ -679,7 +700,7 @@ writer was scaled back to 1.
 | Pings sent / accepted / failed while the writer was stopped | 600 / 600 / 0 |
 | Citus rows while the writer was stopped | 2,400 → 2,400 (no change) |
 | Peak lag | 600 |
-| Lag back to 0 after the writer was scaled up | 21 s, including the pod start |
+| Lag back to 0 after the writer was scaled up | 21 s, timed from the scale command (about 17:31:50, just before the "scaled back" line was printed), including the pod start |
 | Stored in Citus (exactly those pings) | 600, all distinct: **0 lost, 0 duplicates** |
 | Whole table afterwards | 3,000 rows, 3,000 distinct (vehicle_id, sequence_number) |
 
@@ -695,7 +716,7 @@ to 3,000 rows: the writer finished in between.
 
 10 vehicles sent pings for 90 s (10 pings per second). After 15 s, the test
 deleted the broker pod that led partition 0 of `pings`, which three of the
-vehicles write to.
+10 vehicles write to (calculated from Kafka's key hash, not recorded in the run).
 
 | Measure | Result |
 |---|---|
@@ -753,7 +774,7 @@ the script now shows the fields one per line.
 
 ![Before the destroy, AWS shows no ALB, no target group and no claim volume](img/aws/stage3/stage3-pre-destroy-check.png)
 
-*Rendered from real terminal output (PowerShell), captured December 15, 17:39 UTC.*
+*Rendered from real terminal output (PowerShell), recorded December 15, 17:39 UTC. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ![terraform apply of the destroy plan: 76 destroyed](img/aws/stage3/stage3-destroy-summary.png)
 
@@ -761,7 +782,7 @@ the script now shows the fields one per line.
 
 ![After the destroy every count is 0; only the ECR repositories and two API images remain](img/aws/stage3/stage3-leftover-check.png)
 
-*Rendered from real terminal output (PowerShell), captured December 15, 17:55 UTC.*
+*Rendered from real terminal output (PowerShell), recorded December 15, 17:55 UTC. Re-rendered from the saved output with shorter lines, so the text is larger.*
 
 ### Stage 3 totals
 
