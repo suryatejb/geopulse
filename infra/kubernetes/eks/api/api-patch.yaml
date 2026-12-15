@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geopulse-api
+  namespace: geopulse
+spec:
+  template:
+    spec:
+      # Prefer spreading the two replicas over different nodes.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: geopulse-api
+      containers:
+        - name: api
+          env:
+            # Redis (live area statistics) arrives with the streaming stage. Without
+            # REDIS_URL the API runs normally and the stats endpoint has no data.
+            - name: REDIS_URL
+              $patch: delete
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 512Mi

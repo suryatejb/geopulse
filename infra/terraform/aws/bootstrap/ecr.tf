@@ -1,3 +1,9 @@
+# ---------------------------------------------------------------------------
+# Container image repositories (kept between sessions, unlike the cluster)
+# ---------------------------------------------------------------------------
+# Images survive a cluster destroy, so a new session reuses them instead of rebuilding.
+# Storage is billed per GB-month (a few cents for a handful of images).
+
 locals {
   ecr_repositories = ["geopulse-api", "geopulse-spark", "geopulse-airflow"]
 }
@@ -10,7 +16,8 @@ resource "aws_ecr_repository" "this" {
   # A pushed tag can never be overwritten, so every node runs exactly the image you built.
   image_tag_mutability = "IMMUTABLE"
 
-  # Lets terraform destroy delete repositories that still contain images.
+  # Lets a deliberate destroy of this stack delete repositories that still contain images.
+  # (A destroy of this stack is already blocked by prevent_destroy on the state bucket.)
   force_delete = true
 
   image_scanning_configuration {

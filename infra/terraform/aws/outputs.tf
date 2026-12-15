@@ -18,12 +18,12 @@ output "node_az" {
   value       = var.node_az
 }
 
-output "ecr_registry" {
-  description = "Registry host for docker login and image names."
-  value       = split("/", aws_ecr_repository.this["geopulse-api"].repository_url)[0]
+output "api_allowed_cidrs" {
+  description = "CIDRs allowed to reach the EKS API and the GeoPulse ALB (read by infra/kubernetes/eks/deploy.ps1)."
+  value       = var.api_allowed_cidrs
 }
 
-output "ecr_repository_urls" {
-  description = "Push and pull URLs for each image repository."
-  value       = { for name, repo in aws_ecr_repository.this : name => repo.repository_url }
+output "alb_hostname_command" {
+  description = "After infra/kubernetes/eks/deploy.ps1: prints the ALB address for the GeoPulse API."
+  value       = "kubectl -n geopulse get ingress geopulse-api -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'"
 }

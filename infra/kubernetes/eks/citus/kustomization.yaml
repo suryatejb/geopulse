@@ -1,0 +1,64 @@
+# Citus on EKS: the Phase 4 coordinator and two workers, adjusted for EBS.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses manifests from ../../phase4, outside this folder).
+# Rendered and applied by ../deploy.ps1.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase4/citus.yaml
+
+patches:
+  # kind's "standard" class does not exist on EKS. Use the Terraform-managed gp3 class,
+  # and give each database node room for load tests (1Gi fills quickly).
+  - target:
+      kind: StatefulSet
+      name: geopulse-citus-coordinator
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: gp3
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 1Gi
+          limits:
+            memory: 2Gi
+  - target:
+      kind: StatefulSet
+      name: geopulse-citus-workers
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: gp3
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 20Gi
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "1"
+            memory: 2Gi
+          limits:
+            memory: 3Gi
+      # Prefer one worker per node, so losing a node does not take both workers.
+      - op: add
+        path: /spec/template/spec/affinity
+        value:
+          podAntiAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app: geopulse-citus
+                      role: worker

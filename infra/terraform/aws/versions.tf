@@ -10,6 +10,14 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 3.6"
     }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.3"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9"
+    }
   }
 
   # Remote state in the bootstrap bucket. The bucket name lives in backend.hcl (git-ignored):
@@ -40,5 +48,24 @@ provider "kubernetes" {
     api_version = "client.authentication.k8s.io/v1beta1"
     command     = "aws"
     args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.region]
+  }
+}
+
+# Installs Helm charts into the cluster, authenticating the same way as the provider above.
+provider "helm" {
+  # Private repository settings and cache inside .terraform/ (git-ignored), so this stack
+  # does not depend on, or break because of, your personal Helm setup.
+  repository_config_path = "${path.module}/.terraform/helm/repositories.yaml"
+  repository_cache       = "${path.module}/.terraform/helm/cache"
+
+  kubernetes = {
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority_data)
+
+    exec = {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.region]
+    }
   }
 }

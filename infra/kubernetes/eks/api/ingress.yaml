@@ -1,0 +1,41 @@
+# Internet-facing ALB, created by the AWS Load Balancer Controller, that accepts traffic
+# only from the CIDRs in Terraform's api_allowed_cidrs (filled in by ../deploy.ps1).
+# Only public API routes are exposed: /metrics and /internal/alerts stay inside the cluster.
+# There is no domain or TLS certificate yet, so the listener is plain HTTP.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: geopulse-api
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # Send traffic straight to pod IPs (no NodePort hop).
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/inbound-cidrs: __ALLOWED_CIDRS__
+    alb.ingress.kubernetes.io/healthcheck-path: /livez
+spec:
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /api/v1
+            pathType: Prefix
+            backend:
+              service:
+                name: geopulse-api
+                port:
+                  name: http
+          - path: /dashboard
+            pathType: Exact
+            backend:
+              service:
+                name: geopulse-api
+                port:
+                  name: http
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: geopulse-api
+                port:
+                  name: http

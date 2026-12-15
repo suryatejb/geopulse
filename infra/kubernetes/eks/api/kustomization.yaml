@@ -1,0 +1,27 @@
+# The GeoPulse API on EKS, writing directly to Citus, behind an AWS Application Load
+# Balancer. Kafka ingestion is added in a later stage.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses manifests from ../../phase4, outside this folder).
+#
+# The __PLACEHOLDERS__ are filled in by ../deploy.ps1 at deploy time, so the AWS account
+# ID and your IP address never appear in Git.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase4/api-citus.yaml
+  - ingress.yaml
+
+images:
+  - name: geopulse-api
+    newName: __ECR_REGISTRY__/geopulse-api
+    newTag: __IMAGE_TAG__
+
+replicas:
+  - name: geopulse-api
+    count: 2
+
+patches:
+  - path: api-patch.yaml

@@ -1,0 +1,35 @@
+# Registers the two workers and creates the distributed pings table.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses manifests from ../../phase4, outside this folder).
+# Applied by ../deploy.ps1 only after both Citus StatefulSets are ready, and before the
+# API starts (the API would otherwise create a plain, non-distributed pings table).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase4/bootstrap-job.yaml
+
+configMapGenerator:
+  - name: geopulse-citus-bootstrap
+    files:
+      - bootstrap.sql=../../phase4/bootstrap.sql
+
+generatorOptions:
+  # The Job refers to this exact name.
+  disableNameSuffixHash: true
+
+patches:
+  - target:
+      kind: Job
+      name: geopulse-citus-bootstrap
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            memory: 128Mi

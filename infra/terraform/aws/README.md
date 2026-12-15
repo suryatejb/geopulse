@@ -1,15 +1,20 @@
-# GeoPulse AWS foundation (Stage 1)
+# GeoPulse on AWS: Terraform and session runbook
 
 This folder creates the AWS base for GeoPulse: a network (VPC), an EKS Kubernetes
-cluster, worker nodes, disk support and image registries. It deploys no GeoPulse
-application yet.
+cluster, worker nodes, disk support, the AWS Load Balancer Controller and the
+database credentials. The GeoPulse core app (Citus and the API behind an ALB) is
+then deployed with [`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
 
 There are two Terraform "stacks" (folders Terraform runs in):
 
 | Stack | Folder | Lifetime | Contains |
 |---|---|---|---|
-| bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts |
-| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups, add-ons, gp3 StorageClass, ECR repositories |
+| bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts; ECR image repositories |
+| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups, add-ons, gp3 StorageClass, AWS Load Balancer Controller, `geopulse` namespace and Citus password |
+
+Kubernetes manifests and scripts for the app live in
+[`infra/kubernetes/eks/`](../../kubernetes/eks/). They reuse the Phase 4 manifests and
+change only what EKS needs (gp3 volumes, sizes, resources, the ECR image, the ALB).
 
 **Rules for yourself:** never commit `terraform.tfvars`, `backend.hcl`, `*.tfstate`
 or kubeconfig files (`.gitignore` already blocks them). Never put access keys in
@@ -29,16 +34,20 @@ aws login
 aws sts get-caller-identity
 ```
 
-**2. Create the state bucket and budgets (bootstrap stack).**
+**2. Create the state bucket, budgets and image repositories (bootstrap stack).**
 
 ```powershell
 cd infra\terraform\aws\bootstrap
 Copy-Item terraform.tfvars.example terraform.tfvars
 notepad terraform.tfvars          # set budget_email to your address
 terraform init
-terraform plan -out=tfplan        # read it: expect "9 to add"
+terraform plan -out=tfplan        # read it: expect "15 to add"
 terraform apply tfplan
 ```
+
+If you created the bootstrap stack before the ECR repositories moved into it, run
+the same `plan` and `apply` once more: expect "6 to add" (3 repositories and their
+cleanup rules).
 
 **3. Tell the main stack where its state lives.** This writes `backend.hcl`
 (git-ignored) in the main folder. It uses ASCII encoding because Terraform cannot
@@ -63,17 +72,18 @@ bucket is protected by `prevent_destroy`, so Terraform refuses to delete it.
 
 ---
 
-## b) Start of a session (about 15–20 minutes)
+## b) Start of a session (about 25–30 minutes)
 
 ```powershell
 cd infra\terraform\aws
 aws sts get-caller-identity       # if this fails, run: aws login
 
 # 1. Your public IP changes between networks. Put the current one in terraform.tfvars.
+#    It controls who can reach both the EKS API and the GeoPulse ALB.
 (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 notepad terraform.tfvars          # api_allowed_cidrs = ["<that IP>/32"]
 
-# 2. Preview, then create. Read the plan: about 72 resources to add, 0 to destroy.
+# 2. Preview, then create. Read the plan: about 74 resources to add, 0 to destroy.
 terraform plan -out=tfplan
 terraform apply tfplan
 
@@ -127,6 +137,40 @@ kubectl logs gp3-test             # prints "ok"
 kubectl delete pod gp3-test; kubectl delete pvc gp3-test   # deletes the EBS volume too
 ```
 
+**7. Deploy GeoPulse (Citus and the API behind an ALB).** The script builds and
+pushes the API image only if the current git commit is not in ECR yet, so commit your
+code changes first. It deploys Citus, waits, registers the workers, then deploys the
+API and prints the ALB address.
+
+Tip: Docker Desktop must be running. To save cluster time, push the image *before*
+or *during* `terraform apply` (the ECR repositories are in the bootstrap stack):
+`..\..\kubernetes\eks\push-image.ps1`. It logs in to ECR with a temporary Docker
+config, because Windows Credential Manager cannot store ECR tokens; see lesson 15
+in `docs/aws-lessons-learned.md`.
+
+```powershell
+kubectl -n kube-system get deployment aws-load-balancer-controller   # expect READY 2/2
+..\..\kubernetes\eks\deploy.ps1
+```
+
+**8. Check the app.** A new ALB can take a few minutes before its address resolves.
+
+```powershell
+kubectl -n geopulse get pods,pvc,ingress          # 3 Citus pods, 2 API pods, 3 Bound PVCs
+kubectl -n geopulse exec statefulset/geopulse-citus-coordinator -- `
+  psql -U geopulse -d geopulse -c "SELECT nodename, isactive FROM pg_dist_node;"   # 2 workers
+
+$alb = kubectl -n geopulse get ingress geopulse-api -o 'jsonpath={.status.loadBalancer.ingress[0].hostname}'
+Invoke-RestMethod "http://$alb/health"
+Invoke-RestMethod -Method Post "http://$alb/api/v1/pings" -ContentType 'application/json' `
+  -Body '{"vehicle_id":"test-1","sequence_number":1,"latitude":40.7,"longitude":-74.0,"speed_kmh":30}'
+Invoke-RestMethod "http://$alb/api/v1/pings/count"
+Start-Process "http://$alb/dashboard"
+
+# Internal routes are not exposed through the ALB: expect 404.
+try { Invoke-WebRequest "http://$alb/metrics" -UseBasicParsing } catch { $_.Exception.Response.StatusCode }
+```
+
 **Scaling during a session.** `core_desired_size` in `terraform.tfvars` only
 applies when the cluster is created; the node group ignores later changes. To
 change a running cluster:
@@ -149,26 +193,18 @@ Delete them **while the cluster is still running**, so the controllers inside it
 clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billing.
 
 ```powershell
-# 1. See what exists.
+# 1. Remove the app. Deletes the Ingress first (the controller then deletes the ALB),
+#    then the app, then the volume claims, and waits until every EBS volume is gone.
+#    It ends by listing ingresses, LoadBalancer services, PVCs and PVs: all must be empty.
+..\..\kubernetes\eks\remove.ps1
+
+# 2. Anything else you created by hand (other namespaces, LoadBalancer services):
 kubectl get pvc,svc,ingress -A
 
-# 2. Delete load balancers: every Service of TYPE LoadBalancer, and every Ingress.
-kubectl delete ingress --all -A
-kubectl get svc -A --field-selector spec.type=LoadBalancer   # delete each one:
-# kubectl delete svc <name> -n <namespace>
-
-# 3. Delete your application namespaces; this removes their pods and PVCs.
-#    (Example names; never delete kube-system or default.)
-# kubectl delete namespace geopulse kafka monitoring
-
-# 4. Wait until no volumes remain.
-kubectl get pvc -A                # must be empty
-kubectl get pv                    # must be empty (EBS volumes being deleted)
-
-# 5. Destroy the cluster (10–15 minutes). Read the plan: everything "to destroy".
+# 3. Destroy the cluster (10–15 minutes). Read the plan: everything "to destroy".
 cd infra\terraform\aws
-terraform plan -destroy -out=tfplan
-terraform apply tfplan
+terraform plan -destroy -out=tfplan-destroy
+terraform apply tfplan-destroy
 ```
 
 If your IP changed since the start of the session, update `api_allowed_cidrs`
@@ -189,16 +225,18 @@ aws ec2 describe-volumes --filters Name=status,Values=available `
   --query "Volumes[].[VolumeId,Size,Tags]"                     # unattached EBS volumes
 aws ec2 describe-volumes --filters Name=tag:project,Values=geopulse --query "Volumes[].VolumeId"
 aws elbv2 describe-load-balancers --query "LoadBalancers[].LoadBalancerName"
+aws elbv2 describe-target-groups --query "TargetGroups[].TargetGroupName"
 aws elb describe-load-balancers --query "LoadBalancerDescriptions[].LoadBalancerName"
 aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available `
   --query "NatGateways[].NatGatewayId"
 aws ec2 describe-addresses --query "Addresses[].[PublicIp,AllocationId]"   # Elastic IPs
 aws logs describe-log-groups --log-group-name-prefix /aws/eks --query "logGroups[].logGroupName"
 aws ec2 describe-vpcs --filters Name=tag:project,Values=geopulse --query "Vpcs[].VpcId"
-aws ecr describe-repositories --query "repositories[].repositoryName"
 ```
 
-The state bucket (S3) is not checked above: it is meant to stay.
+These are meant to stay, so they are not in the list above: the state bucket (S3),
+the budgets, and the three ECR repositories (`aws ecr describe-repositories` lists
+geopulse-api, geopulse-spark and geopulse-airflow).
 
 In the AWS Console, the next day: **Billing and Cost Management → Bills** (or
 Cost Explorer, grouped by service) should show charges only for the hours the
@@ -220,18 +258,21 @@ again and read the error.
 | Public IPv4 address for the NAT gateway | $0.005 |
 | 2 × 40 GiB gp3 node disks ($0.08 per GiB-month) | ~$0.009 |
 | **Running cluster, 2 core nodes** | **~$0.54/h** |
+| Application Load Balancer (plus about $0.008 per LCU-hour; light test traffic uses under 1 LCU) | ~$0.023 |
+| 3 × 20 GiB gp3 Citus volumes | ~$0.007 |
+| **Cluster with GeoPulse core app** | **~$0.57/h** |
 | Each extra core node | +$0.19/h |
 | loadgen Spot node, only while scaled to 1 (Spot prices vary) | ~$0.05–0.10/h |
 
-- **Per session:** 4 hours ≈ $2.20, 8 hours ≈ $4.40 (plus a few cents of NAT
+- **Per session:** 4 hours ≈ $2.30, 8 hours ≈ $4.60 (plus a few cents of NAT
   traffic for image pulls).
-- **If left running by mistake:** ~$13 per day, ~$395 per month. The budget alerts
+- **If left running by mistake:** ~$14 per day, ~$415 per month. The budget alerts
   exist for this case.
-- **Per month at your pace:** the $20 alert fires after about 37 cluster-hours;
-  $50 after about 92.
+- **Per month at your pace:** the $20 alert fires after about 35 cluster-hours;
+  $50 after about 88.
 - **While destroyed:** close to $0. The state bucket holds a few KB (fractions of a
-  cent) and budgets are free. ECR repositories are destroyed with the cluster, so
-  images must be pushed again each session.
+  cent), budgets are free, and ECR storage is $0.10 per GB-month (a few cents for a
+  handful of images; old images beyond the newest 10 per repository are deleted).
 
 ---
 
@@ -249,4 +290,10 @@ again and read the error.
 | Destroy fails with `DependencyViolation` on a subnet, security group or VPC | Something Kubernetes created (load balancer, network interface, volume) still exists. Find and delete it (section d), then rerun destroy. |
 | `Instance cannot be destroyed` ... `prevent_destroy` | You tried to destroy the bootstrap bucket. That is blocked on purpose. |
 | `docker push` says `tag invalid` / `already exists` | ECR tags are immutable. Push with a new tag (e.g. the git commit SHA). |
+| `docker login`: `400 Bad Request` or `The stub received bad data` | Do not pipe the ECR token through Windows PowerShell or store it in Windows Credential Manager. Use `infra/kubernetes/eks/push-image.ps1` (temporary Docker config). |
+| `deploy.ps1`: `Commit your changes under app/ ...` | The image tag is the git commit. Commit (or stash) changes to the API code first. |
+| `deploy.ps1`: `No ALB address after 5 minutes` | Read the Ingress events it prints and `kubectl -n kube-system logs deployment/aws-load-balancer-controller`. Common causes: controller not ready, or public subnets missing the `kubernetes.io/role/elb` tag. |
+| ALB returns `404` for `/metrics` or `/internal/alerts` | Expected: only `/api/v1/*`, `/dashboard` and `/health` are routed. |
+| ALB request times out from your laptop | Your IP changed. Update `api_allowed_cidrs`, `terraform apply`, then rerun `deploy.ps1` (it rewrites the ALB's allowed CIDRs). |
+| Terraform `Error locating chart` / `no cached repo found` | Old Helm cache. This stack uses its own Helm settings under `.terraform/helm/`; run `terraform init` again if that folder was deleted. |
 | `Error: Invalid value for variable` on `api_allowed_cidrs` | It needs a list like `["203.0.113.10/32"]`; `0.0.0.0/0` is refused. |
