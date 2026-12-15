@@ -1,4 +1,4 @@
-# Session 2: destroy result and leftover checks (empty sections = nothing found)
+# Session 2: destroy result and leftover checks (empty sections = nothing found)
 # rendered from real terminal output, recorded 2026-12-15 02:38 UTC
 $   cat "<temp-dir>"; S=<temp-dir>; grep -E "^Apply complete|Error" $S/destroy-apply-2.txt
 >   export PATH="$PATH:/c/Users/<user>/AppData/Local/Microsoft/WinGet/Packages/Hashicorp.Terraform_Microsoft.Winget.Source_8wekyb3d8bbwe"; cd "c:/Users/<user>/Desktop/Github/geopulse/infra/terraform/aws" && rm -f tfplan-destroy tfplan && echo "--- state list"; terraform state list

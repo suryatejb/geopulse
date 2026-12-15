@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1013" height="1224" viewBox="0 0 1013 1224">
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="1245" viewBox="0 0 898 1245">
 <rect width="100%" height="100%" fill="#0d1117"/>
 <rect width="100%" height="50" fill="#161b22"/>
 <circle cx="20" cy="17" r="6" fill="#ff5f56"/>
@@ -8,16 +8,16 @@
 <text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-15 02:38 UTC</text>
 <g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
 <text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">cat &quot;&lt;temp-dir&gt;&quot;; S=&lt;temp-dir&gt;; grep -E &quot;^Apply complete|Error&quot; $S/destroy-apply-2.txt</tspan></text>
-<text x="20" y="106" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">export PATH=&quot;$PATH:/c/Users/&lt;user&gt;/AppData/Local/Microsoft/WinGet/Packages/Hashicorp.Terraform_Microsoft.Winge</tspan></text>
-<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  t.Source_8wekyb3d8bbwe&quot;; cd &quot;c:/Users/&lt;user&gt;/Desktop/Github/geopulse/infra/terraform/aws&quot; &amp;&amp; rm -f</text>
-<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  tfplan-destroy tfplan &amp;&amp; echo &quot;--- state list&quot;; terraform state list</text>
+<text x="20" y="106" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">export PATH=&quot;$PATH:/c/Users/&lt;user&gt;/AppData/Local/Microsoft/WinGet/Packages/Hashicorp.Terraform_M</tspan></text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  icrosoft.Winget.Source_8wekyb3d8bbwe&quot;; cd &quot;c:/Users/&lt;user&gt;/Desktop/Github/geopulse/infra/terra</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  form/aws&quot; &amp;&amp; rm -f tfplan-destroy tfplan &amp;&amp; echo &quot;--- state list&quot;; terraform state list</text>
 <text x="20" y="169" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">export MSYS_NO_PATHCONV=1; R=us-east-1</tspan></text>
 <text x="20" y="190" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 1 eks clusters&quot;; aws eks list-clusters --region $R --output text</tspan></text>
 <text x="20" y="211" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 2 instances running/pending&quot;; aws ec2 describe-instances --region $R --filters</tspan></text>
-<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  Name=instance-state-name,Values=running,pending --query &quot;Reservations[].Instances[].InstanceId&quot; --output</text>
-<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  text</text>
-<text x="20" y="274" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 3 available volumes&quot;; aws ec2 describe-volumes --region $R --filters Name=status,Values=available</tspan></text>
-<text x="53.0" y="295" font-weight="bold" fill="#e6edf3">  --query &quot;Volumes[].VolumeId&quot; --output text</text>
+<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  Name=instance-state-name,Values=running,pending --query &quot;Reservations[].Instances[].InstanceId</text>
+<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  &quot; --output text</text>
+<text x="20" y="274" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 3 available volumes&quot;; aws ec2 describe-volumes --region $R --filters</tspan></text>
+<text x="53.0" y="295" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &quot;Volumes[].VolumeId&quot; --output text</text>
 <text x="20" y="316" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 4 volumes tagged project=geopulse&quot;; aws ec2 describe-volumes --region $R --filters</tspan></text>
 <text x="53.0" y="337" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &quot;Volumes[].VolumeId&quot; --output text</text>
 <text x="20" y="358" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 5a ALB/NLB&quot;; aws elbv2 describe-load-balancers --region $R --query</tspan></text>
@@ -26,39 +26,40 @@
 <text x="53.0" y="421" font-weight="bold" fill="#e6edf3">  &quot;LoadBalancerDescriptions[].LoadBalancerName&quot; --output text</text>
 <text x="20" y="442" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 6 NAT gateways pending/available&quot;; aws ec2 describe-nat-gateways --region $R --filter</tspan></text>
 <text x="53.0" y="463" font-weight="bold" fill="#e6edf3">  Name=state,Values=pending,available --query &quot;NatGateways[].NatGatewayId&quot; --output text</text>
-<text x="20" y="484" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 7 elastic IPs&quot;; aws ec2 describe-addresses --region $R --query &quot;Addresses[].PublicIp&quot; --output text</tspan></text>
-<text x="20" y="505" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 8 /aws/eks log groups&quot;; aws logs describe-log-groups --region $R --log-group-name-prefix /aws/eks</tspan></text>
-<text x="53.0" y="526" font-weight="bold" fill="#e6edf3">  --query &quot;logGroups[].logGroupName&quot; --output text</text>
-<text x="20" y="547" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 9 VPCs tagged project=geopulse&quot;; aws ec2 describe-vpcs --region $R --filters</tspan></text>
-<text x="53.0" y="568" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &quot;Vpcs[].VpcId&quot; --output text</text>
-<text x="20" y="589" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 10 ECR repos&quot;; aws ecr describe-repositories --region $R --query &quot;repositories[].repositoryName&quot;</tspan></text>
-<text x="53.0" y="610" font-weight="bold" fill="#e6edf3">  --output text</text>
-<text x="20" y="631" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- quota requests&quot;; for id in &lt;request-id&gt; &lt;request-id&gt;; do aws service-quotas</tspan></text>
-<text x="53.0" y="652" font-weight="bold" fill="#e6edf3">  get-requested-service-quota-change --region $R --request-id $id --query</text>
-<text x="53.0" y="673" font-weight="bold" fill="#e6edf3">  &quot;RequestedQuota.[QuotaName,DesiredValue,Status]&quot; --output text; done</text>
-<text x="20" y="694" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- git status&quot;; git status --short</tspan></text>
-<text x="20" y="715" fill="#c9d1d9">&lt;arn&gt;</text>
-<text x="20" y="736" fill="#c9d1d9">2026-12-15T02:26:38Z</text>
-<text x="20" y="757" fill="#c9d1d9">exit=0</text>
-<text x="20" y="778" fill="#c9d1d9">2026-12-15T02:38:16Z</text>
-<text x="20" y="799" fill="#c9d1d9"></text>
-<text x="20" y="820" fill="#c9d1d9">[exited with code 0]</text>
-<text x="20" y="841" fill="#c9d1d9">Apply complete! Resources: 0 added, 0 changed, 72 destroyed.</text>
-<text x="20" y="862" fill="#c9d1d9">--- state list</text>
-<text x="20" y="883" fill="#c9d1d9">--- 1 eks clusters</text>
-<text x="20" y="904" fill="#c9d1d9">--- 2 instances running/pending</text>
-<text x="20" y="925" fill="#c9d1d9">--- 3 available volumes</text>
-<text x="20" y="946" fill="#c9d1d9">--- 4 volumes tagged project=geopulse</text>
-<text x="20" y="967" fill="#c9d1d9">--- 5a ALB/NLB</text>
-<text x="20" y="988" fill="#c9d1d9">--- 5b classic ELB</text>
-<text x="20" y="1009" fill="#c9d1d9">--- 6 NAT gateways pending/available</text>
-<text x="20" y="1030" fill="#c9d1d9">--- 7 elastic IPs</text>
-<text x="20" y="1051" fill="#c9d1d9">--- 8 /aws/eks log groups</text>
-<text x="20" y="1072" fill="#c9d1d9">--- 9 VPCs tagged project=geopulse</text>
-<text x="20" y="1093" fill="#c9d1d9">--- 10 ECR repos</text>
-<text x="20" y="1114" fill="#c9d1d9">--- quota requests</text>
-<text x="20" y="1135" fill="#c9d1d9">Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances        20.0    CASE_CLOSED</text>
-<text x="20" y="1156" fill="#c9d1d9">All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests 8.0     CASE_CLOSED</text>
-<text x="20" y="1177" fill="#c9d1d9">--- git status</text>
-<text x="20" y="1198" fill="#c9d1d9">?? ../../../geopulse-learning-pack.zip</text>
+<text x="20" y="484" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 7 elastic IPs&quot;; aws ec2 describe-addresses --region $R --query &quot;Addresses[].PublicIp&quot;</tspan></text>
+<text x="53.0" y="505" font-weight="bold" fill="#e6edf3">  --output text</text>
+<text x="20" y="526" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 8 /aws/eks log groups&quot;; aws logs describe-log-groups --region $R</tspan></text>
+<text x="53.0" y="547" font-weight="bold" fill="#e6edf3">  --log-group-name-prefix /aws/eks --query &quot;logGroups[].logGroupName&quot; --output text</text>
+<text x="20" y="568" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 9 VPCs tagged project=geopulse&quot;; aws ec2 describe-vpcs --region $R --filters</tspan></text>
+<text x="53.0" y="589" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &quot;Vpcs[].VpcId&quot; --output text</text>
+<text x="20" y="610" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- 10 ECR repos&quot;; aws ecr describe-repositories --region $R --query</tspan></text>
+<text x="53.0" y="631" font-weight="bold" fill="#e6edf3">  &quot;repositories[].repositoryName&quot; --output text</text>
+<text x="20" y="652" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- quota requests&quot;; for id in &lt;request-id&gt; &lt;request-id&gt;; do aws service-quotas</tspan></text>
+<text x="53.0" y="673" font-weight="bold" fill="#e6edf3">  get-requested-service-quota-change --region $R --request-id $id --query</text>
+<text x="53.0" y="694" font-weight="bold" fill="#e6edf3">  &quot;RequestedQuota.[QuotaName,DesiredValue,Status]&quot; --output text; done</text>
+<text x="20" y="715" font-weight="bold"><tspan fill="#3fb950">&gt;   </tspan><tspan fill="#e6edf3">echo &quot;--- git status&quot;; git status --short</tspan></text>
+<text x="20" y="736" fill="#c9d1d9">&lt;arn&gt;</text>
+<text x="20" y="757" fill="#c9d1d9">2026-12-15T02:26:38Z</text>
+<text x="20" y="778" fill="#c9d1d9">exit=0</text>
+<text x="20" y="799" fill="#c9d1d9">2026-12-15T02:38:16Z</text>
+<text x="20" y="820" fill="#c9d1d9"></text>
+<text x="20" y="841" fill="#c9d1d9">[exited with code 0]</text>
+<text x="20" y="862" fill="#c9d1d9">Apply complete! Resources: 0 added, 0 changed, 72 destroyed.</text>
+<text x="20" y="883" fill="#c9d1d9">--- state list</text>
+<text x="20" y="904" fill="#c9d1d9">--- 1 eks clusters</text>
+<text x="20" y="925" fill="#c9d1d9">--- 2 instances running/pending</text>
+<text x="20" y="946" fill="#c9d1d9">--- 3 available volumes</text>
+<text x="20" y="967" fill="#c9d1d9">--- 4 volumes tagged project=geopulse</text>
+<text x="20" y="988" fill="#c9d1d9">--- 5a ALB/NLB</text>
+<text x="20" y="1009" fill="#c9d1d9">--- 5b classic ELB</text>
+<text x="20" y="1030" fill="#c9d1d9">--- 6 NAT gateways pending/available</text>
+<text x="20" y="1051" fill="#c9d1d9">--- 7 elastic IPs</text>
+<text x="20" y="1072" fill="#c9d1d9">--- 8 /aws/eks log groups</text>
+<text x="20" y="1093" fill="#c9d1d9">--- 9 VPCs tagged project=geopulse</text>
+<text x="20" y="1114" fill="#c9d1d9">--- 10 ECR repos</text>
+<text x="20" y="1135" fill="#c9d1d9">--- quota requests</text>
+<text x="20" y="1156" fill="#c9d1d9">Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances        20.0    CASE_CLOSED</text>
+<text x="20" y="1177" fill="#c9d1d9">All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests 8.0     CASE_CLOSED</text>
+<text x="20" y="1198" fill="#c9d1d9">--- git status</text>
+<text x="20" y="1219" fill="#c9d1d9">?? ../../../geopulse-learning-pack.zip</text>
 </g></svg>

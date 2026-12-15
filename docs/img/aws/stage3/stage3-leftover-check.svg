@@ -1,53 +1,55 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1005" height="993" viewBox="0 0 1005 993">
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="1035" viewBox="0 0 898 1035">
 <rect width="100%" height="100%" fill="#0d1117"/>
 <rect width="100%" height="50" fill="#161b22"/>
 <circle cx="20" cy="17" r="6" fill="#ff5f56"/>
 <circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
 <circle cx="56" cy="17" r="6" fill="#27c93f"/>
-<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">After the destroy every count is 0; only the ECR repositories and their two API images remain  ·  rendered from real terminal output</text>
-<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-15 17:55 UTC</text>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">After the destroy every count is 0; only the ECR repositories and their two API images remain</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:55 UTC</text>
 <g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
 <text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$r = &#x27;us-east-1&#x27;</tspan></text>
-<text x="20" y="106" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EKS clusters:                 &quot; + (aws eks list-clusters --region $r --query &#x27;length(clusters)&#x27; --output</tspan></text>
-<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  text)</text>
+<text x="20" y="106" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EKS clusters:                 &quot; + (aws eks list-clusters --region $r --query &#x27;length(clusters)&#x27;</tspan></text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  --output text)</text>
 <text x="20" y="148" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EC2 instances (running):      &quot; + (aws ec2 describe-instances --region $r --filters</tspan></text>
-<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  Name=instance-state-name,Values=pending,running --query &#x27;length(Reservations[].Instances[])&#x27; --output text)</text>
-<text x="20" y="190" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (all):            &quot; + (aws ec2 describe-volumes --region $r --query &#x27;length(Volumes)&#x27; --output</tspan></text>
-<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  text)</text>
-<text x="20" y="232" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (unattached):     &quot; + (aws ec2 describe-volumes --region $r --filters</tspan></text>
-<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &#x27;length(Volumes)&#x27; --output text)</text>
-<text x="20" y="274" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (project tag):    &quot; + (aws ec2 describe-volumes --region $r --filters</tspan></text>
-<text x="53.0" y="295" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &#x27;length(Volumes)&#x27; --output text)</text>
-<text x="20" y="316" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Load balancers (ALB/NLB):     &quot; + (aws elbv2 describe-load-balancers --region $r --query</tspan></text>
-<text x="53.0" y="337" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancers)&#x27; --output text)</text>
-<text x="20" y="358" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Target groups:                &quot; + (aws elbv2 describe-target-groups --region $r --query</tspan></text>
-<text x="53.0" y="379" font-weight="bold" fill="#e6edf3">  &#x27;length(TargetGroups)&#x27; --output text)</text>
-<text x="20" y="400" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Classic load balancers:       &quot; + (aws elb describe-load-balancers --region $r --query</tspan></text>
-<text x="53.0" y="421" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancerDescriptions)&#x27; --output text)</text>
-<text x="20" y="442" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;NAT gateways:                 &quot; + (aws ec2 describe-nat-gateways --region $r --filter</tspan></text>
-<text x="53.0" y="463" font-weight="bold" fill="#e6edf3">  Name=state,Values=pending,available --query &#x27;length(NatGateways)&#x27; --output text)</text>
-<text x="20" y="484" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Elastic IPs:                  &quot; + (aws ec2 describe-addresses --region $r --query &#x27;length(Addresses)&#x27;</tspan></text>
-<text x="53.0" y="505" font-weight="bold" fill="#e6edf3">  --output text)</text>
-<text x="20" y="526" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EKS log groups:               &quot; + (aws logs describe-log-groups --region $r --log-group-name-prefix /aws/eks</tspan></text>
-<text x="53.0" y="547" font-weight="bold" fill="#e6edf3">  --query &#x27;length(logGroups)&#x27; --output text)</text>
-<text x="20" y="568" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;VPCs (project tag):           &quot; + (aws ec2 describe-vpcs --region $r --filters</tspan></text>
-<text x="53.0" y="589" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &#x27;length(Vpcs)&#x27; --output text)</text>
-<text x="20" y="610" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;ECR repositories (kept):      &quot; + ((aws ecr describe-repositories --region $r --query</tspan></text>
-<text x="53.0" y="631" font-weight="bold" fill="#e6edf3">  &#x27;repositories[].repositoryName&#x27; --output text) -replace &#x27;\s+&#x27;, &#x27;, &#x27;)</text>
-<text x="20" y="652" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;geopulse-api images (kept):   &quot; + ((aws ecr list-images --region $r --repository-name geopulse-api --filter</tspan></text>
-<text x="53.0" y="673" font-weight="bold" fill="#e6edf3">  tagStatus=TAGGED --query &#x27;imageIds[].imageTag&#x27; --output text) -replace &#x27;\s+&#x27;, &#x27;, &#x27;)</text>
-<text x="20" y="694" fill="#c9d1d9">EKS clusters:                 0</text>
-<text x="20" y="715" fill="#c9d1d9">EC2 instances (running):      0</text>
-<text x="20" y="736" fill="#c9d1d9">EBS volumes (all):            0</text>
-<text x="20" y="757" fill="#c9d1d9">EBS volumes (unattached):     0</text>
-<text x="20" y="778" fill="#c9d1d9">EBS volumes (project tag):    0</text>
-<text x="20" y="799" fill="#c9d1d9">Load balancers (ALB/NLB):     0</text>
-<text x="20" y="820" fill="#c9d1d9">Target groups:                0</text>
-<text x="20" y="841" fill="#c9d1d9">Classic load balancers:       0</text>
-<text x="20" y="862" fill="#c9d1d9">NAT gateways:                 0</text>
-<text x="20" y="883" fill="#c9d1d9">Elastic IPs:                  0</text>
-<text x="20" y="904" fill="#c9d1d9">EKS log groups:               0</text>
-<text x="20" y="925" fill="#c9d1d9">VPCs (project tag):           0</text>
-<text x="20" y="946" fill="#c9d1d9">ECR repositories (kept):      geopulse-api, geopulse-airflow, geopulse-spark</text>
-<text x="20" y="967" fill="#c9d1d9">geopulse-api images (kept):   36781abee502, 25d529ca0b89</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  Name=instance-state-name,Values=pending,running --query &#x27;length(Reservations[].Instances[])&#x27;</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  --output text)</text>
+<text x="20" y="211" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (all):            &quot; + (aws ec2 describe-volumes --region $r --query</tspan></text>
+<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  &#x27;length(Volumes)&#x27; --output text)</text>
+<text x="20" y="253" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (unattached):     &quot; + (aws ec2 describe-volumes --region $r --filters</tspan></text>
+<text x="53.0" y="274" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &#x27;length(Volumes)&#x27; --output text)</text>
+<text x="20" y="295" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EBS volumes (project tag):    &quot; + (aws ec2 describe-volumes --region $r --filters</tspan></text>
+<text x="53.0" y="316" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &#x27;length(Volumes)&#x27; --output text)</text>
+<text x="20" y="337" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Load balancers (ALB/NLB):     &quot; + (aws elbv2 describe-load-balancers --region $r --query</tspan></text>
+<text x="53.0" y="358" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancers)&#x27; --output text)</text>
+<text x="20" y="379" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Target groups:                &quot; + (aws elbv2 describe-target-groups --region $r --query</tspan></text>
+<text x="53.0" y="400" font-weight="bold" fill="#e6edf3">  &#x27;length(TargetGroups)&#x27; --output text)</text>
+<text x="20" y="421" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Classic load balancers:       &quot; + (aws elb describe-load-balancers --region $r --query</tspan></text>
+<text x="53.0" y="442" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancerDescriptions)&#x27; --output text)</text>
+<text x="20" y="463" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;NAT gateways:                 &quot; + (aws ec2 describe-nat-gateways --region $r --filter</tspan></text>
+<text x="53.0" y="484" font-weight="bold" fill="#e6edf3">  Name=state,Values=pending,available --query &#x27;length(NatGateways)&#x27; --output text)</text>
+<text x="20" y="505" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;Elastic IPs:                  &quot; + (aws ec2 describe-addresses --region $r --query</tspan></text>
+<text x="53.0" y="526" font-weight="bold" fill="#e6edf3">  &#x27;length(Addresses)&#x27; --output text)</text>
+<text x="20" y="547" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;EKS log groups:               &quot; + (aws logs describe-log-groups --region $r</tspan></text>
+<text x="53.0" y="568" font-weight="bold" fill="#e6edf3">  --log-group-name-prefix /aws/eks --query &#x27;length(logGroups)&#x27; --output text)</text>
+<text x="20" y="589" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;VPCs (project tag):           &quot; + (aws ec2 describe-vpcs --region $r --filters</tspan></text>
+<text x="53.0" y="610" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &#x27;length(Vpcs)&#x27; --output text)</text>
+<text x="20" y="631" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;ECR repositories (kept):      &quot; + ((aws ecr describe-repositories --region $r --query</tspan></text>
+<text x="53.0" y="652" font-weight="bold" fill="#e6edf3">  &#x27;repositories[].repositoryName&#x27; --output text) -replace &#x27;\s+&#x27;, &#x27;, &#x27;)</text>
+<text x="20" y="673" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;geopulse-api images (kept):   &quot; + ((aws ecr list-images --region $r --repository-name</tspan></text>
+<text x="53.0" y="694" font-weight="bold" fill="#e6edf3">  geopulse-api --filter tagStatus=TAGGED --query &#x27;imageIds[].imageTag&#x27; --output text) -replace</text>
+<text x="53.0" y="715" font-weight="bold" fill="#e6edf3">  &#x27;\s+&#x27;, &#x27;, &#x27;)</text>
+<text x="20" y="736" fill="#c9d1d9">EKS clusters:                 0</text>
+<text x="20" y="757" fill="#c9d1d9">EC2 instances (running):      0</text>
+<text x="20" y="778" fill="#c9d1d9">EBS volumes (all):            0</text>
+<text x="20" y="799" fill="#c9d1d9">EBS volumes (unattached):     0</text>
+<text x="20" y="820" fill="#c9d1d9">EBS volumes (project tag):    0</text>
+<text x="20" y="841" fill="#c9d1d9">Load balancers (ALB/NLB):     0</text>
+<text x="20" y="862" fill="#c9d1d9">Target groups:                0</text>
+<text x="20" y="883" fill="#c9d1d9">Classic load balancers:       0</text>
+<text x="20" y="904" fill="#c9d1d9">NAT gateways:                 0</text>
+<text x="20" y="925" fill="#c9d1d9">Elastic IPs:                  0</text>
+<text x="20" y="946" fill="#c9d1d9">EKS log groups:               0</text>
+<text x="20" y="967" fill="#c9d1d9">VPCs (project tag):           0</text>
+<text x="20" y="988" fill="#c9d1d9">ECR repositories (kept):      geopulse-api, geopulse-airflow, geopulse-spark</text>
+<text x="20" y="1009" fill="#c9d1d9">geopulse-api images (kept):   36781abee502, 25d529ca0b89</text>
 </g></svg>

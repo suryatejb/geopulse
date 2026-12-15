@@ -79,7 +79,8 @@ def main() -> int:
     parser.add_argument("--shown", help="Plain-English description of the lines shown, for the note, "
                                         "e.g. 'the final summary line'. Required with --grep.")
     parser.add_argument("--recorded-at", help="For --from-file: when the output was produced, e.g. '2026-12-15 02:20 UTC'")
-    parser.add_argument("--max-cols", type=int, default=110)
+    parser.add_argument("--max-cols", type=int, default=96,
+                        help="Wrap width in characters. 96 keeps text readable at GitHub's page width")
     parser.add_argument("--no-svg", action="store_true")
     parser.add_argument("--shell", choices=sorted(PROMPTS), default="powershell",
                         help="Prompt to draw. Live --cmd always runs in PowerShell; use bash only with "

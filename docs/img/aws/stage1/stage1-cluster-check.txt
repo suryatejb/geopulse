@@ -1,4 +1,4 @@
-# Session 2: node, storage classes and system pods
+# Session 2: node, storage classes and system pods
 # rendered from real terminal output, recorded 2026-12-15 02:20 UTC
 $   aws eks update-kubeconfig --region us-east-1 --name geopulse && kubectl config current-context && echo "--- nodes" && kubectl get nodes -o wide -L topology.kubernetes.io/zone,geopulse.io/pool && echo "--- storageclass" && kubectl get storageclass && echo "--- system pods" && kubectl get pods -n kube-system
 Added new context <arn> to C:\Users\<user>\.kube\config

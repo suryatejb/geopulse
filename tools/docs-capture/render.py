@@ -104,7 +104,7 @@ PROMPTS = {"powershell": ("PS> ", ">>  "), "bash": ("$   ", ">   ")}
 
 
 def render(lines: list[Line], title: str, png_path: Path, svg_path: Path | None = None,
-           max_cols: int = 110, min_cols: int = 72, font_px: int = 15, scale: int = 2, shell: str = "powershell") -> Path:
+           max_cols: int = 96, min_cols: int = 72, font_px: int = 15, scale: int = 2, shell: str = "powershell") -> Path:
     lines = wrap(lines, max_cols)
     size = font_px * scale
     regular, bold = _font(REGULAR_FONTS, size), _font(BOLD_FONTS, size)

@@ -1,5 +1,5 @@
-# Kafka topics (6 and 1 partitions, 3 copies each), size limits, and the Kafka and operator versions
-# rendered from real terminal output, captured 2026-12-15 17:20 UTC
+# Kafka topics (6 and 1 partitions, 3 copies each), size limits, and the Kafka and operator versions
+# rendered from real terminal output, recorded 2026-12-15 17:20 UTC
 PS> kubectl -n kafka get kafkatopic; ''; kubectl -n kafka get kafka geopulse -o custom-columns='KAFKA:.status.kafkaVersion,METADATA:.status.kafkaMetadataVersion,STRIMZI OPERATOR:.status.operatorLastSuccessfulVersion'; ''; kubectl -n kafka exec geopulse-brokers-0 -c kafka -- env 'KAFKA_HEAP_OPTS=-Xms32m -Xmx128m' /opt/kafka/bin/kafka-topics.sh --bootstrap-server geopulse-kafka-bootstrap:9092 --describe --topic pings
 NAME        CLUSTER    PARTITIONS   REPLICATION FACTOR   READY
 pings       geopulse   6            3                    True

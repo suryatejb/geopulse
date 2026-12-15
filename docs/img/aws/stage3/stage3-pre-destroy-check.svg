@@ -1,22 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1005" height="342" viewBox="0 0 1005 342">
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="384" viewBox="0 0 898 384">
 <rect width="100%" height="100%" fill="#0d1117"/>
 <rect width="100%" height="50" fill="#161b22"/>
 <circle cx="20" cy="17" r="6" fill="#ff5f56"/>
 <circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
 <circle cx="56" cy="17" r="6" fill="#27c93f"/>
 <text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Before the destroy, checked in AWS itself: no ALB, no target group, no database or Kafka volume left</text>
-<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-15 17:39 UTC</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:39 UTC</text>
 <g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
-<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$r = &#x27;us-east-1&#x27;; &#x27;ALBs:                        &#x27; + (aws elbv2 describe-load-balancers --region $r --query</tspan></text>
-<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancers)&#x27; --output text); &#x27;Target groups:               &#x27; + (aws elbv2 describe-target-groups</text>
-<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  --region $r --query &#x27;length(TargetGroups)&#x27; --output text); &#x27;EBS volumes made for PVCs:   &#x27; + (aws ec2</text>
-<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  describe-volumes --region $r --filters Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query</text>
-<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  &#x27;length(Volumes)&#x27; --output text); &#x27;Unattached EBS volumes:      &#x27; + (aws ec2 describe-volumes --region $r</text>
-<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  --filters Name=status,Values=available --query &#x27;length(Volumes)&#x27; --output text); &#x27;All EBS volumes (the 3</text>
-<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  node root disks): &#x27; + (aws ec2 describe-volumes --region $r --query &#x27;length(Volumes)&#x27; --output text)</text>
-<text x="20" y="232" fill="#c9d1d9">ALBs:                        0</text>
-<text x="20" y="253" fill="#c9d1d9">Target groups:               0</text>
-<text x="20" y="274" fill="#c9d1d9">EBS volumes made for PVCs:   0</text>
-<text x="20" y="295" fill="#c9d1d9">Unattached EBS volumes:      0</text>
-<text x="20" y="316" fill="#c9d1d9">All EBS volumes (the 3 node root disks): 3</text>
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$r = &#x27;us-east-1&#x27;; &#x27;ALBs:                        &#x27; + (aws elbv2 describe-load-balancers --region</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  $r --query &#x27;length(LoadBalancers)&#x27; --output text); &#x27;Target groups:               &#x27; + (aws</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  elbv2 describe-target-groups --region $r --query &#x27;length(TargetGroups)&#x27; --output text); &#x27;EBS</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  volumes made for PVCs:   &#x27; + (aws ec2 describe-volumes --region $r --filters</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query &#x27;length(Volumes)&#x27; --output</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  text); &#x27;Unattached EBS volumes:      &#x27; + (aws ec2 describe-volumes --region $r --filters</text>
+<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &#x27;length(Volumes)&#x27; --output text); &#x27;All EBS volumes (the 3</text>
+<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  node root disks): &#x27; + (aws ec2 describe-volumes --region $r --query &#x27;length(Volumes)&#x27; --output</text>
+<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  text)</text>
+<text x="20" y="274" fill="#c9d1d9">ALBs:                        0</text>
+<text x="20" y="295" fill="#c9d1d9">Target groups:               0</text>
+<text x="20" y="316" fill="#c9d1d9">EBS volumes made for PVCs:   0</text>
+<text x="20" y="337" fill="#c9d1d9">Unattached EBS volumes:      0</text>
+<text x="20" y="358" fill="#c9d1d9">All EBS volumes (the 3 node root disks): 3</text>
 </g></svg>

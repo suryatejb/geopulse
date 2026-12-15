@@ -1,35 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="620" viewBox="0 0 1170 620">
+<svg xmlns="http://www.w3.org/2000/svg" width="881" height="762" viewBox="0 0 881 762">
 <rect width="100%" height="100%" fill="#0d1117"/>
-<rect width="100%" height="34" fill="#161b22"/>
+<rect width="100%" height="50" fill="#161b22"/>
 <circle cx="20" cy="17" r="6" fill="#ff5f56"/>
 <circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
 <circle cx="56" cy="17" r="6" fill="#27c93f"/>
-<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Session 2: node, storage classes and system pods  ·  rendered from real terminal output  ·  recorded 2026-12-15 02:20 UTC</text>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Session 2: node, storage classes and system pods  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-15 02:20 UTC</text>
 <g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
-<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">aws eks update-kubeconfig --region us-east-1 --name geopulse &amp;&amp; kubectl config current-context &amp;&amp; echo &quot;--- nodes&quot; &amp;&amp; kubectl get</tspan></text>
-<text x="53.0" y="90" font-weight="bold" fill="#e6edf3">  nodes -o wide -L topology.kubernetes.io/zone,geopulse.io/pool &amp;&amp; echo &quot;--- storageclass&quot; &amp;&amp; kubectl get storageclass &amp;&amp; echo</text>
-<text x="53.0" y="111" font-weight="bold" fill="#e6edf3">  &quot;--- system pods&quot; &amp;&amp; kubectl get pods -n kube-system</text>
-<text x="20" y="132" fill="#c9d1d9">Added new context &lt;arn&gt; to C:\Users\&lt;user&gt;\.kube\config</text>
-<text x="20" y="153" fill="#c9d1d9">&lt;arn&gt;</text>
-<text x="20" y="174" fill="#c9d1d9">--- nodes</text>
-<text x="20" y="195" fill="#c9d1d9">NAME                          STATUS   ROLES    AGE    VERSION               INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                 </text>
-<text x="20" y="216" fill="#c9d1d9">        KERNEL-VERSION                            CONTAINER-RUNTIME            ZONE         POOL</text>
-<text x="20" y="237" fill="#c9d1d9">&lt;node-1&gt;                      Ready    &lt;none&gt;   105s   v1.36.7-eks-ea69a9e   10.40.7.126   &lt;none&gt;        Amazon Linux</text>
-<text x="20" y="258" fill="#c9d1d9">  2023.12.20261209   6.18.65-133.194.amzn2023.x86_64 (amd64)   containerd://2.3.7+unknown   us-east-1a   core</text>
-<text x="20" y="279" fill="#c9d1d9">--- storageclass</text>
-<text x="20" y="300" fill="#c9d1d9">NAME            PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE</text>
-<text x="20" y="321" fill="#c9d1d9">gp2             kubernetes.io/aws-ebs   Delete          WaitForFirstConsumer   false                  6m53s</text>
-<text x="20" y="342" fill="#c9d1d9">gp3 (default)   ebs.csi.aws.com         Delete          WaitForFirstConsumer   true                   11s</text>
-<text x="20" y="363" fill="#c9d1d9">--- system pods</text>
-<text x="20" y="384" fill="#c9d1d9">NAME                                  READY   STATUS    RESTARTS   AGE</text>
-<text x="20" y="405" fill="#c9d1d9">aws-node-s5lqw                        2/2     Running   0          106s</text>
-<text x="20" y="426" fill="#c9d1d9">coredns-64c67cd954-p5zrc              1/1     Running   0          52s</text>
-<text x="20" y="447" fill="#c9d1d9">coredns-64c67cd954-rm6tz              1/1     Running   0          52s</text>
-<text x="20" y="468" fill="#c9d1d9">ebs-csi-controller-64c9f9876c-49tvp   6/6     Running   0          46s</text>
-<text x="20" y="489" fill="#c9d1d9">ebs-csi-controller-64c9f9876c-kd472   6/6     Running   0          46s</text>
-<text x="20" y="510" fill="#c9d1d9">ebs-csi-node-cllwt                    3/3     Running   0          47s</text>
-<text x="20" y="531" fill="#c9d1d9">eks-pod-identity-agent-xhbqn          1/1     Running   0          106s</text>
-<text x="20" y="552" fill="#c9d1d9">kube-proxy-p79mz                      1/1     Running   0          53s</text>
-<text x="20" y="573" fill="#c9d1d9">metrics-server-d8c969cfb-6xx4m        1/1     Running   0          51s</text>
-<text x="20" y="594" fill="#c9d1d9">metrics-server-d8c969cfb-v6gqw        1/1     Running   0          51s</text>
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">aws eks update-kubeconfig --region us-east-1 --name geopulse &amp;&amp; kubectl config current-context</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  &amp;&amp; echo &quot;--- nodes&quot; &amp;&amp; kubectl get nodes -o wide -L topology.kubernetes.io/zone,</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  geopulse.io/pool &amp;&amp; echo &quot;--- storageclass&quot; &amp;&amp; kubectl get storageclass &amp;&amp; echo &quot;--- system</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  pods&quot; &amp;&amp; kubectl get pods -n kube-system</text>
+<text x="20" y="169" fill="#c9d1d9">Added new context &lt;arn&gt; to C:\Users\&lt;user&gt;\.kube\config</text>
+<text x="20" y="190" fill="#c9d1d9">&lt;arn&gt;</text>
+<text x="20" y="211" fill="#c9d1d9">--- nodes</text>
+<text x="20" y="232" fill="#c9d1d9">NAME                          STATUS   ROLES    AGE    VERSION               INTERNAL-IP  </text>
+<text x="20" y="253" fill="#c9d1d9">  EXTERNAL-IP   OS-IMAGE                        KERNEL-VERSION                           </text>
+<text x="20" y="274" fill="#c9d1d9">  CONTAINER-RUNTIME            ZONE         POOL</text>
+<text x="20" y="295" fill="#c9d1d9">&lt;node-1&gt;                      Ready    &lt;none&gt;   105s   v1.36.7-eks-ea69a9e   10.40.7.126  </text>
+<text x="20" y="316" fill="#c9d1d9">  &lt;none&gt;        Amazon Linux 2023.12.20261209   6.18.65-133.194.amzn2023.x86_64 (amd64)  </text>
+<text x="20" y="337" fill="#c9d1d9">  containerd://2.3.7+unknown   us-east-1a   core</text>
+<text x="20" y="358" fill="#c9d1d9">--- storageclass</text>
+<text x="20" y="379" fill="#c9d1d9">NAME            PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE     </text>
+<text x="20" y="400" fill="#c9d1d9">  ALLOWVOLUMEEXPANSION   AGE</text>
+<text x="20" y="421" fill="#c9d1d9">gp2             kubernetes.io/aws-ebs   Delete          WaitForFirstConsumer   false            </text>
+<text x="20" y="442" fill="#c9d1d9">       6m53s</text>
+<text x="20" y="463" fill="#c9d1d9">gp3 (default)   ebs.csi.aws.com         Delete          WaitForFirstConsumer   true             </text>
+<text x="20" y="484" fill="#c9d1d9">       11s</text>
+<text x="20" y="505" fill="#c9d1d9">--- system pods</text>
+<text x="20" y="526" fill="#c9d1d9">NAME                                  READY   STATUS    RESTARTS   AGE</text>
+<text x="20" y="547" fill="#c9d1d9">aws-node-s5lqw                        2/2     Running   0          106s</text>
+<text x="20" y="568" fill="#c9d1d9">coredns-64c67cd954-p5zrc              1/1     Running   0          52s</text>
+<text x="20" y="589" fill="#c9d1d9">coredns-64c67cd954-rm6tz              1/1     Running   0          52s</text>
+<text x="20" y="610" fill="#c9d1d9">ebs-csi-controller-64c9f9876c-49tvp   6/6     Running   0          46s</text>
+<text x="20" y="631" fill="#c9d1d9">ebs-csi-controller-64c9f9876c-kd472   6/6     Running   0          46s</text>
+<text x="20" y="652" fill="#c9d1d9">ebs-csi-node-cllwt                    3/3     Running   0          47s</text>
+<text x="20" y="673" fill="#c9d1d9">eks-pod-identity-agent-xhbqn          1/1     Running   0          106s</text>
+<text x="20" y="694" fill="#c9d1d9">kube-proxy-p79mz                      1/1     Running   0          53s</text>
+<text x="20" y="715" fill="#c9d1d9">metrics-server-d8c969cfb-6xx4m        1/1     Running   0          51s</text>
+<text x="20" y="736" fill="#c9d1d9">metrics-server-d8c969cfb-v6gqw        1/1     Running   0          51s</text>
 </g></svg>

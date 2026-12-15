@@ -1,19 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1005" height="531" viewBox="0 0 1005 531">
+<svg xmlns="http://www.w3.org/2000/svg" width="881" height="531" viewBox="0 0 881 531">
 <rect width="100%" height="100%" fill="#0d1117"/>
 <rect width="100%" height="50" fill="#161b22"/>
 <circle cx="20" cy="17" r="6" fill="#ff5f56"/>
 <circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
 <circle cx="56" cy="17" r="6" fill="#27c93f"/>
-<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">The API in Kafka mode (Secret values are not shown, only where they come from) and the writer pod  ·  rendered from real terminal output</text>
-<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-15 17:20 UTC</text>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">The API in Kafka mode (Secret values are not shown, only where they come from) and the writer pod</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-15 17:20 UTC</text>
 <g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
 <text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$apiEnv = ((kubectl -n geopulse get deployment geopulse-api -o json) -join [char]10 |</tspan></text>
 <text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  ConvertFrom-Json).spec.template.spec.containers[0].env; $apiEnv | ForEach-Object { if</text>
-<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  ($_.valueFrom.secretKeyRef) { $v = &#x27;(from Secret &#x27; + $_.valueFrom.secretKeyRef.name + &#x27;, not shown)&#x27; }</text>
-<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  elseif ($_.valueFrom.configMapKeyRef) { $v = &#x27;(from ConfigMap &#x27; + $_.valueFrom.configMapKeyRef.name + &#x27;,</text>
-<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  optional)&#x27; } else { $v = $_.value }; &#x27;{0,-28} {1}&#x27; -f $_.name, $v }; &#x27;&#x27;; kubectl -n geopulse get pods -o</text>
-<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  custom-columns=&#x27;POD:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount,</text>
-<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  NODE:.spec.nodeName&#x27;</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  ($_.valueFrom.secretKeyRef) { $v = &#x27;(from Secret &#x27; + $_.valueFrom.secretKeyRef.name + &#x27;, not</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  shown)&#x27; } elseif ($_.valueFrom.configMapKeyRef) { $v = &#x27;(from ConfigMap &#x27; +</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  $_.valueFrom.configMapKeyRef.name + &#x27;, optional)&#x27; } else { $v = $_.value }; &#x27;{0,-28} {1}&#x27; -f</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  $_.name, $v }; &#x27;&#x27;; kubectl -n geopulse get pods -o custom-columns=&#x27;POD:.metadata.name,</text>
+<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount,NODE:.spec.nodeName&#x27;</text>
 <text x="20" y="232" fill="#c9d1d9">PING_INGESTION_MODE          kafka</text>
 <text x="20" y="253" fill="#c9d1d9">DATABASE_URL                 (from Secret geopulse-citus-database, not shown)</text>
 <text x="20" y="274" fill="#c9d1d9">KAFKA_BOOTSTRAP_SERVERS      geopulse-kafka-bootstrap.kafka.svc:9092</text>

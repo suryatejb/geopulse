@@ -1,5 +1,5 @@
-# Before the destroy, checked in AWS itself: no ALB, no target group, no database or Kafka volume left
-# rendered from real terminal output, captured 2026-12-15 17:39 UTC
+# Before the destroy, checked in AWS itself: no ALB, no target group, no database or Kafka volume left
+# rendered from real terminal output, recorded 2026-12-15 17:39 UTC
 PS> $r = 'us-east-1'; 'ALBs:                        ' + (aws elbv2 describe-load-balancers --region $r --query 'length(LoadBalancers)' --output text); 'Target groups:               ' + (aws elbv2 describe-target-groups --region $r --query 'length(TargetGroups)' --output text); 'EBS volumes made for PVCs:   ' + (aws ec2 describe-volumes --region $r --filters Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query 'length(Volumes)' --output text); 'Unattached EBS volumes:      ' + (aws ec2 describe-volumes --region $r --filters Name=status,Values=available --query 'length(Volumes)' --output text); 'All EBS volumes (the 3 node root disks): ' + (aws ec2 describe-volumes --region $r --query 'length(Volumes)' --output text)
 ALBs:                        0
 Target groups:               0

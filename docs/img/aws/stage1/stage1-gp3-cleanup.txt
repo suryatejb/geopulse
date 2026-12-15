@@ -1,4 +1,4 @@
-# Session 2: deleting the claim deletes the EBS volume
+# Session 2: deleting the claim deletes the EBS volume
 # rendered from real terminal output, recorded 2026-12-15 02:21 UTC
 $   echo "--- tags on test volume"; aws ec2 describe-volumes --region us-east-1 --volume-ids <volume-id-1> --query "Volumes[].Tags[?Key=='project']" --output text; echo "--- delete"; kubectl delete pod gp3-test --wait=true; kubectl delete pvc gp3-test --wait=true; for i in $(seq 1 30); do n=$(kubectl get pv --no-headers 2>/dev/null | wc -l); [ "$n" -eq 0 ] && break; sleep 5; done; echo "PVs left: $n"; echo "--- AWS volume after delete"; aws ec2 describe-volumes --region us-east-1 --volume-ids <volume-id-1> --query "Volumes[].State" --output text 2>&1
 --- tags on test volume
