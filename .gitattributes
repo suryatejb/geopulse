@@ -1,1 +1,7 @@
 streaming/entrypoint.sh text eol=lf
+
+# Images are binary: git must never convert line endings in them or diff them as text.
+*.png binary
+*.gif binary
+*.jpg binary
+*.jpeg binary
