@@ -1,0 +1,10 @@
+# ECR repositories (kept between sessions)
+# rendered from real terminal output, captured 2026-12-15 11:52 UTC
+PS> aws ecr describe-repositories --region us-east-1 --query 'repositories[].[repositoryName,imageTagMutability,imageScanningConfiguration.scanOnPush,encryptionConfiguration.encryptionType]' --output table
+-----------------------------------------------------
+|               DescribeRepositories                |
++-------------------+-------------+-------+---------+
+|  geopulse-api     |  IMMUTABLE  |  True |  AES256 |
+|  geopulse-airflow |  IMMUTABLE  |  True |  AES256 |
+|  geopulse-spark   |  IMMUTABLE  |  True |  AES256 |
++-------------------+-------------+-------+---------+

@@ -1,0 +1,20 @@
+# System pods, including the AWS Load Balancer Controller
+# rendered from real terminal output, captured 2026-12-15 12:13 UTC
+PS> kubectl get pods -n kube-system
+NAME                                           READY   STATUS    RESTARTS   AGE
+aws-load-balancer-controller-945bf76d7-2882c   1/1     Running   0          39s
+aws-load-balancer-controller-945bf76d7-cgfmh   1/1     Running   0          39s
+aws-node-klhqd                                 2/2     Running   0          2m17s
+aws-node-llhtq                                 2/2     Running   0          2m17s
+coredns-64c67cd954-gp4jm                       1/1     Running   0          83s
+coredns-64c67cd954-n5m5d                       1/1     Running   0          83s
+ebs-csi-controller-7d4d87d57c-78shg            6/6     Running   0          77s
+ebs-csi-controller-7d4d87d57c-95zq7            6/6     Running   0          77s
+ebs-csi-node-ncdzw                             3/3     Running   0          78s
+ebs-csi-node-tdg7s                             3/3     Running   0          78s
+eks-pod-identity-agent-klmql                   1/1     Running   0          2m17s
+eks-pod-identity-agent-r5cn7                   1/1     Running   0          2m17s
+kube-proxy-5vlhl                               1/1     Running   0          84s
+kube-proxy-g6hrf                               1/1     Running   0          84s
+metrics-server-d8c969cfb-5twtx                 1/1     Running   0          82s
+metrics-server-d8c969cfb-t6pwg                 1/1     Running   0          82s

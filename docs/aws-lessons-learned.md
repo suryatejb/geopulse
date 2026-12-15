@@ -5,6 +5,13 @@ EKS, and what each one taught. Measured results are in
 [aws-results.md](aws-results.md). For the local phases, see
 [problems-solutions.md](problems-solutions.md).
 
+**How this work was done:** I used Claude Code (an AI coding assistant) for this
+migration. I made the decisions (region, single-AZ layout, create-and-destroy per
+session, Pod Identity, instance sizes, quota values, what to expose) and approved
+every plan, apply and destroy before it ran. Claude Code ran most of the commands,
+wrote most of the Terraform and scripts, and proposed the checks described here.
+"We" below means the two together.
+
 Each entry has a status:
 
 - **Encountered:** it happened in a real session; the error text is quoted.
@@ -145,9 +152,10 @@ Approval to destroy arrived at about 01:16, so the destroy ran 01:16:30 to
 for about 2h51m while nothing useful was running. Estimated cost of the wait:
 about $0.43 at about $0.15/h, out of about $0.56 for the whole failed session.
 
-**Why it happened:** the workflow required explicit human approval before any
-destroy, which is correct, but nothing reminded anyone that a cluster was still
-up while the approval waited.
+**Why it happened:** the workflow requires my explicit approval before any
+destroy, which is correct. The request for approval stated the uptime (about 51
+minutes) and the hourly cost, but I did not see it until about three hours later.
+A message in a chat window is not an alert.
 
 **How we found it:** comparing the destroy start time with the time the destroy
 plan was created.
@@ -159,7 +167,8 @@ session went from apply to destroyed in about 33 minutes.
 
 - When an apply fails, decide on destroy immediately; a failed cluster has no
   value while it waits.
-- Report uptime and running cost every time the session waits for a human.
+- Keep reporting uptime and running cost whenever a session waits for approval,
+  but do not rely on it being seen; stay at the keyboard until teardown is done.
 - The $20 and $50 budget alerts exist, but they are a backstop measured in
   days, not hours.
 
@@ -425,70 +434,272 @@ solves it.
 
 ---
 
+## 15. Docker could not log in to ECR from Windows
+
+**Status:** Encountered (December 15, 2026, Stage 2 session).
+
+**Problem:** the API image push failed at the login step, twice, for two
+different reasons:
+
+1. Piping the token in Windows PowerShell 5.1
+   (`aws ecr get-login-password | docker login --password-stdin ...`) was
+   rejected by ECR:
+
+   ```text
+   Error response from daemon: login attempt to https://<account-id>.dkr.ecr.us-east-1.amazonaws.com/v2/ failed with status: 400 Bad Request
+   ```
+
+2. Running the same pipe from Git Bash reached ECR, but Docker could not save
+   the token in Windows Credential Manager:
+
+   ```text
+   error saving credentials: error storing credentials - err: exit status 1, out: `The stub received bad data.`
+   ```
+
+   ECR tokens are too long for Credential Manager. Docker uses that store
+   whenever its helper program is on `PATH`, even when the Docker config names
+   no store.
+
+**Fix:** a new script, `infra/kubernetes/eks/push-image.ps1`, which
+`deploy.ps1` now calls. It builds the image, then logs in and pushes with a
+throwaway Docker config folder. Inside that step the credential helpers are
+left off `PATH` and `docker.exe` is called by its full path, so the token goes
+to a file in that folder. The folder is deleted right after the push. The token
+is piped inside `cmd`, never through PowerShell. The push (80 MB) then took 25
+seconds, before the cluster apply finished.
+
+**Prevention:** build and push before (or while) the cluster is created, so a
+registry problem never costs cluster time. The script is now tested on this
+machine.
+
+**Takeaway:** "works on Linux" login one-liners can fail on Windows for reasons
+that have nothing to do with AWS. Keep secrets out of PowerShell pipes and know
+where your tools store credentials.
+
+---
+
+## 16. Windows PowerShell 5.1 turned a JSON list into "System.Object[]"
+
+**Status:** Caught before it happened (offline test of `deploy.ps1`).
+
+**Problem:** `deploy.ps1` reads the allowed IP ranges from
+`terraform output -json api_allowed_cidrs` and writes them into the ALB
+annotation. In Windows PowerShell 5.1, `ConvertFrom-Json` returns a JSON array as
+one object, and joining it gave the literal text `System.Object[]` instead of
+the CIDR list. The ALB would have been created with an invalid allow-list.
+
+**Fix:** unroll the array with `ForEach-Object { $_ }` before joining, and
+refuse to continue unless the result matches a CIDR-list pattern.
+
+**Takeaway:** validate values before they reach the cloud. A check costs one
+line; a wrong security setting on a public load balancer costs much more.
+
+---
+
+## 17. Kustomize refused to read the shared phase 4 manifests
+
+**Status:** Caught before it happened (offline render of the overlays).
+
+**Problem:** the EKS overlays reuse the phase 4 manifests instead of copying
+them. `kubectl kustomize` refused:
+
+```text
+security; file '.../infra/kubernetes/phase4/citus.yaml' is not in or below '.../infra/kubernetes/eks/citus'
+```
+
+A related mistake: the API patch at first had no namespace, so kustomize found
+no matching Deployment to patch.
+
+**Fix:** the scripts render with `--load-restrictor LoadRestrictionsNone`, and
+each overlay explains why in a comment. The patch now names its namespace.
+
+**Takeaway:** reuse beats copying, but the tool's safety rules have to be
+turned off on purpose, and documented where they are turned off.
+
+---
+
+## 18. A stale Helm repository cache broke `terraform plan`
+
+**Status:** Encountered (offline `terraform plan`, before the Stage 2 session).
+
+**Problem:** after adding the Helm provider, `terraform plan` failed with
+`Error locating chart ... no cached repo found`. The Helm provider read the
+global Helm settings on this machine. They listed old repositories from earlier
+phases whose cache files had been deleted from the temp folder.
+
+**Fix:** the Helm provider now uses its own repository file and cache under
+`.terraform/helm/`, so the machine's global Helm settings no longer matter.
+
+**Takeaway:** a Terraform run can depend on state outside the project. Pin tool
+configuration inside the project folder.
+
+---
+
+## 19. The module's load balancer controller policy was missing a permission
+
+**Status:** Caught before it happened (plan review).
+
+**Problem:** the Pod Identity module has a built-in policy for the AWS Load
+Balancer Controller. Compared with the controller's own v3.8.0 policy, it lacked
+`secretsmanager:CreateSecret` for `elasticloadbalancing-nlb*` secrets.
+
+**Fix:** use the controller's official v3.8.0 IAM policy file, stored in the
+repository at `infra/terraform/aws/policies/`, and pin the Helm chart to the
+same version.
+
+**Takeaway:** pin the permissions to the exact version of the software that
+uses them, from the software's own source.
+
+---
+
+## 20. Headless Edge showed an empty page for the ALB
+
+**Status:** Encountered (December 15, 2026, Stage 2 session, documentation images).
+
+**Problem:** the dashboard capture through the ALB returned an empty page, while
+`curl` to the same address worked. Edge silently upgrades `http://` to
+`https://` for public hosts, and the Stage 2 ALB only listens on port 80.
+
+**Fix:** the capture tool turns that upgrade off for its throwaway browser
+profile. The dashboard then loaded through the ALB.
+
+**Takeaway:** the ALB has no TLS yet. Browsers increasingly expect HTTPS, so a
+certificate and an HTTPS listener belong in a later stage.
+
+---
+
+## 21. A documentation capture almost included my user and computer names
+
+**Status:** Encountered (December 15, 2026, Stage 2 session, documentation images).
+
+**Problem:** the images in these docs are rendered from real terminal output,
+with private values replaced. The capture of `remove.ps1` ended with a block of
+PowerShell's serialized output (CLIXML). Windows PowerShell writes `Write-Host`
+lines that way when output is redirected. That block contained my Windows user
+name, computer name and local time zone. The leak check missed it because it
+only looked for the user name inside `C:\Users\<user>` paths.
+
+**Fix:** the files were deleted before anything was committed. The tool now:
+
+- redacts the user name and computer name anywhere, not only in paths;
+- refuses any output that contains CLIXML;
+- passes `Write-Host` lines through as plain text;
+- has self-tests for all three.
+
+The published image was rendered from the saved output without the serialized
+copy, with a visible note saying so.
+
+**Takeaway:** an automated privacy check only covers what it was taught to look
+for. Every image is still opened and read before it is used.
+
+---
+
+## 22. Smaller observations from Stage 2
+
+- **A new ALB needs a few minutes.** `deploy.ps1` finished at 12:14:36; the
+  ALB answered `/health` at 12:16:46. Retrying for a few minutes is normal, not
+  a failure.
+- **Internal endpoints stay internal.** The Ingress routes only `/api/v1`,
+  `/dashboard` and `/health`, so `/metrics` and `/internal/alerts` return 404 at
+  the ALB.
+- **The laptop clock was about 0.9 seconds ahead.** `recorded_at` is set by the
+  simulator on the laptop and `received_at` by the API, so `received_at` came
+  out earlier. The difference between the two is not a usable latency measure
+  across machines.
+- **Without Redis the dashboard loads but shows no data.** `/api/v1/stats/area`
+  returns 503 and the page shows "Request failed (503)." Redis was deliberately
+  moved to Stage 5.
+- **Wide `kubectl` output does not fit an image.** `kubectl get pods,pvc -o wide`
+  is about 175 characters wide. The documentation uses `custom-columns` instead.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
-These were predicted before any AWS work. They belong to later stages and have
-not been tested yet.
+These were predicted before any AWS work. Items marked "handled in Stage 2" were
+solved for the core app; the rest belong to later stages and have not been
+tested yet.
 
-- Custom images exist only in kind; they must be pushed to ECR.
+- Custom images exist only in kind; they must be pushed to ECR. *Handled in
+  Stage 2 for the API image (see entry 15).*
 - Manifests use the kind `standard` StorageClass; PVCs without a class relied on
-  a default.
+  a default. *Handled in Stage 2 for Citus: the overlay sets `gp3`.*
 - Spark driver and executors share one ReadWriteOnce checkpoint volume, which
   fails with Multi-Attach on EBS when they land on different nodes.
 - The final configuration (Kafka mode, Citus secret) is reached by kubectl
   patches in scripts, not manifests.
-- Secrets are created only by Windows scripts.
-- No Ingress or load balancer exists for the API.
-- Kafka and Citus disks are too small for load tests.
+- Secrets are created only by Windows scripts. *Handled in Stage 2 for the
+  Citus secret: Terraform generates the password and creates the Secret.*
+- No Ingress or load balancer exists for the API. *Handled in Stage 2: an
+  Ingress creates an internet-facing ALB, open only to one IP address.*
+- Kafka and Citus disks are too small for load tests. *Citus now uses 20 GiB
+  volumes; whether that is enough is a Stage 7 question.*
 - StatefulSet PVCs and Strimzi `deleteClaim: false` would leak EBS volumes at
-  teardown.
+  teardown. *Handled in Stage 2 for Citus: `remove.ps1` deletes the claims and
+  waits until no volumes remain; the leftover check found none. Kafka is Stage 3.*
 - Anonymous Docker Hub pulls through one NAT IP may hit rate limits.
 
 ---
 
 ## Common questions
 
+Answers describe who did what: I decided and approved; Claude Code ran most
+commands and wrote most of the code.
+
 **Your first EKS apply failed after 50 minutes. What did you do?**
-I did not retry. I read the error: the account's Free plan blocked m5.xlarge.
-I listed what had been created, destroyed it (67 resources), upgraded the
-account, and added dry-run and quota checks before the next apply.
+We did not retry. Claude Code read the error (the account's Free plan blocked
+m5.xlarge), listed what had been created and recommended destroying it. I
+approved the destroy (67 resources) and upgraded the account. Before the next
+apply I asked for dry-run launch checks, and Claude Code added a vCPU quota check.
 
 **How do you know an apply will work before you run it?**
-`terraform plan` checks configuration, not account limits. Before applying I
+`terraform plan` checks configuration, not account limits. Before applying, we
 check the account plan, run `run-instances --dry-run` for each instance type,
 and read the vCPU quotas. The quota check caught a 5-vCPU limit that the dry run
-missed.
+missed. I chose the new limits (20 on-demand, 8 Spot) and ran the test with one
+node while the increase was pending.
 
 **How do you control cost on a cluster you rebuild every session?**
 Everything is in Terraform and destroyed at the end of each session. Only the
 state bucket and budget alerts stay. Paid extras that outlive a cluster, such as
-KMS keys and log groups, are turned off. After every destroy I run leftover
-checks for clusters, instances, volumes, load balancers, NAT gateways, IPs, log
-groups, VPCs and registries. The successful test session cost an estimated
-$0.19.
+KMS keys and log groups, are turned off. After every destroy, Claude Code runs
+the leftover checks from the runbook (clusters, instances, volumes, load
+balancers, NAT gateways, IPs, log groups, VPCs, registries) and I review the
+results. The Stage 1 test session cost an estimated $0.19; the Stage 2 session
+with the app running (42 minutes) about $0.40.
 
 **Tell me about a mistake.**
-A failed cluster stayed up for almost three hours while waiting for approval to
-destroy it. The cost was small (about $0.43), but the same habit on a working
-2-node cluster costs about $13 per day. Now the uptime and running cost are
-stated every time the session waits for a decision.
+A failed cluster stayed up for almost three hours. The destroy plan was ready
+and the uptime had been reported, but my approval came about three hours later.
+The cost was small (about $0.43), but the same delay on a working 2-node cluster
+costs about $13 per day. The lesson: decide on a failed cluster immediately.
 
 **Why one Availability Zone?**
-Cost and simplicity for a learning environment: no cross-AZ data charges, and
-EBS volumes are zonal anyway. EKS still requires two zones of subnets, so the
-VPC has two, but nodes and disks use one. The trade-off is that a zone outage
-stops everything.
+I chose it for cost and simplicity in a learning environment: no cross-AZ data
+charges, and EBS volumes are zonal anyway. EKS still requires two zones of
+subnets, so the VPC has two, but nodes and disks use one. The trade-off is that a
+zone outage stops everything.
 
 **Why Pod Identity instead of IRSA?**
-It needs no per-cluster OIDC provider, which suits a cluster recreated every
-session. So far it is used by the EBS CSI driver, and the disk test proved it
-works.
+The readiness review recommended it and I chose it: it needs no per-cluster OIDC
+provider, which suits a cluster recreated every session. It is used by the EBS
+CSI driver and, since Stage 2, the AWS Load Balancer Controller. Both worked:
+volumes were created and the ALB came up.
 
 **Why Kubernetes 1.36?**
-KEDA 2.21.1 is tested on 1.34–1.36, and 1.36 is in standard support until
-August 2027. 1.37 was the default but outside KEDA's tested range.
+Claude Code proposed it when writing the Terraform and I approved it: KEDA
+2.21.1 is tested on 1.34–1.36, and 1.36 is in standard support until August
+2027. 1.37 was the default but outside KEDA's tested range.
 
 **How do you keep secrets out of Git in a Terraform project?**
 Variable files, backend settings, state, plan files and kubeconfig are
 git-ignored; only `.example` files are committed. When a plan file name slipped
-past the ignore rules, I changed the rule to a pattern (`tfplan*`).
+past the ignore rules, I asked for the rule to become a pattern (`tfplan*`).
+
+**How were the images in these docs made?**
+I asked Claude Code to make every image, so none are hand-taken screenshots.
+A small tool in `tools/docs-capture/` renders real terminal output, or a headless
+browser capture, into an image after replacing private values (account ID, IP
+addresses, resource IDs, user and computer names). If anything private-looking
+is left, it writes nothing. Each image says how it was made and when. Entry 21
+describes the one time the check missed something, and how that was fixed.

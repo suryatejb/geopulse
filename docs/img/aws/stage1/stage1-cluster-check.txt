@@ -1,0 +1,24 @@
+# Session 2: node, storage classes and system pods
+# rendered from real terminal output, recorded 2026-12-15 02:20 UTC
+$   aws eks update-kubeconfig --region us-east-1 --name geopulse && kubectl config current-context && echo "--- nodes" && kubectl get nodes -o wide -L topology.kubernetes.io/zone,geopulse.io/pool && echo "--- storageclass" && kubectl get storageclass && echo "--- system pods" && kubectl get pods -n kube-system
+Added new context <arn> to C:\Users\<user>\.kube\config
+<arn>
+--- nodes
+NAME                          STATUS   ROLES    AGE    VERSION               INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                        KERNEL-VERSION                            CONTAINER-RUNTIME            ZONE         POOL
+<node-1>                      Ready    <none>   105s   v1.36.7-eks-ea69a9e   10.40.7.126   <none>        Amazon Linux 2023.12.20261209   6.18.65-133.194.amzn2023.x86_64 (amd64)   containerd://2.3.7+unknown   us-east-1a   core
+--- storageclass
+NAME            PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+gp2             kubernetes.io/aws-ebs   Delete          WaitForFirstConsumer   false                  6m53s
+gp3 (default)   ebs.csi.aws.com         Delete          WaitForFirstConsumer   true                   11s
+--- system pods
+NAME                                  READY   STATUS    RESTARTS   AGE
+aws-node-s5lqw                        2/2     Running   0          106s
+coredns-64c67cd954-p5zrc              1/1     Running   0          52s
+coredns-64c67cd954-rm6tz              1/1     Running   0          52s
+ebs-csi-controller-64c9f9876c-49tvp   6/6     Running   0          46s
+ebs-csi-controller-64c9f9876c-kd472   6/6     Running   0          46s
+ebs-csi-node-cllwt                    3/3     Running   0          47s
+eks-pod-identity-agent-xhbqn          1/1     Running   0          106s
+kube-proxy-p79mz                      1/1     Running   0          53s
+metrics-server-d8c969cfb-6xx4m        1/1     Running   0          51s
+metrics-server-d8c969cfb-v6gqw        1/1     Running   0          51s

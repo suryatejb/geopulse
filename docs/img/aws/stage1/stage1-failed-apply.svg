@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="955" height="237" viewBox="0 0 955 237">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Session 1: core node group failed (account still on the AWS Free plan)  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-14 22:24 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">terraform apply -input=false -no-color tfplan</tspan></text>
+<text x="20" y="106" fill="#d29922">[showing only the error message (1 of 464)]</text>
+<text x="20" y="127" fill="#c9d1d9">Error: waiting for EKS Node Group (geopulse:core-&lt;suffix&gt;) create: unexpected state &#x27;CREATE_FAILED&#x27;, wanted</text>
+<text x="20" y="148" fill="#c9d1d9">  target &#x27;ACTIVE&#x27;. last error: eks-core-&lt;suffix&gt;-&lt;uuid-1&gt;: AsgInstanceLaunchFailures: Could not launch</text>
+<text x="20" y="169" fill="#c9d1d9">  On-Demand Instances. InvalidParameterCombination - The specified instance type is not eligible for Free</text>
+<text x="20" y="190" fill="#c9d1d9">  Tier. For a list of Free Tier instance types, run &#x27;describe-instance-types&#x27; with the filter</text>
+<text x="20" y="211" fill="#c9d1d9">  &#x27;free-tier-eligible=true&#x27;. Launching EC2 instance failed.</text>
+</g></svg>

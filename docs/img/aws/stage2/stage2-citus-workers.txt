@@ -1,0 +1,8 @@
+# Citus coordinator sees both workers
+# rendered from real terminal output, captured 2026-12-15 12:17 UTC
+PS> kubectl exec -n geopulse geopulse-citus-coordinator-0 -- psql -d geopulse -c 'SELECT nodename, nodeport, isactive FROM pg_dist_node;'
+                                  nodename                                  | nodeport | isactive 
+----------------------------------------------------------------------------+----------+----------
+ geopulse-citus-workers-0.geopulse-citus-workers.geopulse.svc.cluster.local |     5432 | t
+ geopulse-citus-workers-1.geopulse-citus-workers.geopulse.svc.cluster.local |     5432 | t
+(2 rows)

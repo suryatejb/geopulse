@@ -1,0 +1,5 @@
+# Bootstrap stack: ECR repositories created
+# rendered from real terminal output, recorded 2026-12-15 11:52 UTC
+$   terraform apply -input=false -no-color tfplan
+[showing only the final summary line (1 of 28)]
+Apply complete! Resources: 6 added, 0 changed, 0 destroyed.

@@ -1,0 +1,5 @@
+# Ingress backed by an internet-facing ALB
+# rendered from real terminal output, captured 2026-12-15 12:22 UTC
+PS> kubectl get ingress -n geopulse
+NAME           CLASS   HOSTS   ADDRESS                                                                   PORTS   AGE
+geopulse-api   alb     *       <alb-dns-name>                                                            80      8m19s

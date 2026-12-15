@@ -1,0 +1,10 @@
+# EBS volumes behind the Citus volume claims
+# rendered from real terminal output, captured 2026-12-15 12:17 UTC
+PS> aws ec2 describe-volumes --region us-east-1 --filters Name=tag:kubernetes.io/created-for/pvc/namespace,Values=geopulse --query 'Volumes[].[Tags[?Key==`kubernetes.io/created-for/pvc/name`]|[0].Value,VolumeType,Size,AvailabilityZone,Encrypted,Tags[?Key==`project`]|[0].Value]' --output table
+--------------------------------------------------------------------------------------
+|                                   DescribeVolumes                                  |
++------------------------------------+------+-----+-------------+-------+------------+
+|  data-geopulse-citus-workers-0     |  gp3 |  20 |  us-east-1a |  True |  geopulse  |
+|  data-geopulse-citus-workers-1     |  gp3 |  20 |  us-east-1a |  True |  geopulse  |
+|  data-geopulse-citus-coordinator-0 |  gp3 |  20 |  us-east-1a |  True |  geopulse  |
++------------------------------------+------+-----+-------------+-------+------------+

@@ -1,0 +1,6 @@
+# Two core nodes, both in us-east-1a
+# rendered from real terminal output, captured 2026-12-15 12:22 UTC
+PS> kubectl get nodes -L topology.kubernetes.io/zone,geopulse.io/pool
+NAME                           STATUS   ROLES    AGE   VERSION               ZONE         POOL
+<node-1>                       Ready    <none>   11m   v1.36.7-eks-ea69a9e   us-east-1a   core
+<node-2>                       Ready    <none>   11m   v1.36.7-eks-ea69a9e   us-east-1a   core

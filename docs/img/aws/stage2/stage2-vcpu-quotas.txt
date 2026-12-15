@@ -1,0 +1,5 @@
+# EC2 vCPU quotas in us-east-1
+# rendered from real terminal output, captured 2026-12-15 12:13 UTC
+PS> foreach ($q in 'L-1216C47A','L-34B43A08') { aws service-quotas get-service-quota --service-code ec2 --quota-code $q --region us-east-1 --query 'Quota.[QuotaCode,QuotaName,Value]' --output text }
+L-1216C47A	Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances	20.0
+L-34B43A08	All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests	32.0

@@ -1,0 +1,55 @@
+# Latest 5 pings for simulated vehicle-00000, read back from Citus
+# GET http://<alb-dns-name>/api/v1/vehicles/vehicle-00000/pings?limit=5  (HTTP 200)
+# fetched through the ALB, pretty-printed, 2026-12-15 12:21:13 UTC
+[
+  {
+    "id": 1192,
+    "vehicle_id": "vehicle-00000",
+    "sequence_number": 120,
+    "latitude": 40.715787,
+    "longitude": -73.992311,
+    "speed_kmh": 64.6,
+    "recorded_at": "2026-12-15T12:20:59.559812Z",
+    "received_at": "2026-12-15T12:20:58.629928Z"
+  },
+  {
+    "id": 1183,
+    "vehicle_id": "vehicle-00000",
+    "sequence_number": 119,
+    "latitude": 40.748942,
+    "longitude": -73.993699,
+    "speed_kmh": 70.0,
+    "recorded_at": "2026-12-15T12:20:58.553258Z",
+    "received_at": "2026-12-15T12:20:57.621035Z"
+  },
+  {
+    "id": 1174,
+    "vehicle_id": "vehicle-00000",
+    "sequence_number": 118,
+    "latitude": 40.7815,
+    "longitude": -73.953872,
+    "speed_kmh": 73.0,
+    "recorded_at": "2026-12-15T12:20:57.551115Z",
+    "received_at": "2026-12-15T12:20:56.616932Z"
+  },
+  {
+    "id": 1166,
+    "vehicle_id": "vehicle-00000",
+    "sequence_number": 117,
+    "latitude": 40.712208,
+    "longitude": -73.901264,
+    "speed_kmh": 11.0,
+    "recorded_at": "2026-12-15T12:20:56.560763Z",
+    "received_at": "2026-12-15T12:20:55.628068Z"
+  },
+  {
+    "id": 1160,
+    "vehicle_id": "vehicle-00000",
+    "sequence_number": 116,
+    "latitude": 40.742047,
+    "longitude": -74.003159,
+    "speed_kmh": 56.2,
+    "recorded_at": "2026-12-15T12:20:55.550125Z",
+    "received_at": "2026-12-15T12:20:54.620584Z"
+  }
+]

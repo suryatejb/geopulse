@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="741" height="468" viewBox="0 0 741 468">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">System pods, including the AWS Load Balancer Controller  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-15 12:13 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl get pods -n kube-system</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">NAME                                           READY   STATUS    RESTARTS   AGE</text>
+<text x="20" y="127" fill="#c9d1d9">aws-load-balancer-controller-945bf76d7-2882c   1/1     Running   0          39s</text>
+<text x="20" y="148" fill="#c9d1d9">aws-load-balancer-controller-945bf76d7-cgfmh   1/1     Running   0          39s</text>
+<text x="20" y="169" fill="#c9d1d9">aws-node-klhqd                                 2/2     Running   0          2m17s</text>
+<text x="20" y="190" fill="#c9d1d9">aws-node-llhtq                                 2/2     Running   0          2m17s</text>
+<text x="20" y="211" fill="#c9d1d9">coredns-64c67cd954-gp4jm                       1/1     Running   0          83s</text>
+<text x="20" y="232" fill="#c9d1d9">coredns-64c67cd954-n5m5d                       1/1     Running   0          83s</text>
+<text x="20" y="253" fill="#c9d1d9">ebs-csi-controller-7d4d87d57c-78shg            6/6     Running   0          77s</text>
+<text x="20" y="274" fill="#c9d1d9">ebs-csi-controller-7d4d87d57c-95zq7            6/6     Running   0          77s</text>
+<text x="20" y="295" fill="#c9d1d9">ebs-csi-node-ncdzw                             3/3     Running   0          78s</text>
+<text x="20" y="316" fill="#c9d1d9">ebs-csi-node-tdg7s                             3/3     Running   0          78s</text>
+<text x="20" y="337" fill="#c9d1d9">eks-pod-identity-agent-klmql                   1/1     Running   0          2m17s</text>
+<text x="20" y="358" fill="#c9d1d9">eks-pod-identity-agent-r5cn7                   1/1     Running   0          2m17s</text>
+<text x="20" y="379" fill="#c9d1d9">kube-proxy-5vlhl                               1/1     Running   0          84s</text>
+<text x="20" y="400" fill="#c9d1d9">kube-proxy-g6hrf                               1/1     Running   0          84s</text>
+<text x="20" y="421" fill="#c9d1d9">metrics-server-d8c969cfb-5twtx                 1/1     Running   0          82s</text>
+<text x="20" y="442" fill="#c9d1d9">metrics-server-d8c969cfb-t6pwg                 1/1     Running   0          82s</text>
+</g></svg>

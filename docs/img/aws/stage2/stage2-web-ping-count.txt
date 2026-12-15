@@ -1,0 +1,6 @@
+# Ping count after the simulator run
+# GET http://<alb-dns-name>/api/v1/pings/count  (HTTP 200)
+# fetched through the ALB, pretty-printed, 2026-12-15 12:21:09 UTC
+{
+  "count": 1201
+}

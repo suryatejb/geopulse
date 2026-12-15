@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="997" height="284" viewBox="0 0 997 284">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">EBS volumes behind the Citus volume claims  ·  rendered from real terminal output  ·  captured 2026-12-15 12:17 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">aws ec2 describe-volumes --region us-east-1 --filters Name=tag:kubernetes.io/created-for/pvc/namespace,</tspan></text>
+<text x="53.0" y="90" font-weight="bold" fill="#e6edf3">  Values=geopulse --query &#x27;Volumes[].[Tags[?Key==`kubernetes.io/created-for/pvc/name`]|[0].Value,VolumeType,</text>
+<text x="53.0" y="111" font-weight="bold" fill="#e6edf3">  Size,AvailabilityZone,Encrypted,Tags[?Key==`project`]|[0].Value]&#x27; --output table</text>
+<text x="20" y="132" fill="#c9d1d9">--------------------------------------------------------------------------------------</text>
+<text x="20" y="153" fill="#c9d1d9">|                                   DescribeVolumes                                  |</text>
+<text x="20" y="174" fill="#c9d1d9">+------------------------------------+------+-----+-------------+-------+------------+</text>
+<text x="20" y="195" fill="#c9d1d9">|  data-geopulse-citus-workers-0     |  gp3 |  20 |  us-east-1a |  True |  geopulse  |</text>
+<text x="20" y="216" fill="#c9d1d9">|  data-geopulse-citus-workers-1     |  gp3 |  20 |  us-east-1a |  True |  geopulse  |</text>
+<text x="20" y="237" fill="#c9d1d9">|  data-geopulse-citus-coordinator-0 |  gp3 |  20 |  us-east-1a |  True |  geopulse  |</text>
+<text x="20" y="258" fill="#c9d1d9">+------------------------------------+------+-----+-------------+-------+------------+</text>
+</g></svg>

@@ -1,0 +1,26 @@
+# App removed before the destroy (ALB and EBS volumes gone)
+# rendered from real terminal output, recorded 2026-12-15 12:24 UTC
+PS> .\infra\kubernetes\eks\remove.ps1
+[showing only the script's text output, without PowerShell's serialized copy of it (22 of 24)]
+ingress.networking.k8s.io "geopulse-api" deleted from geopulse namespace
+service "geopulse-api" deleted from geopulse namespace
+deployment.apps "geopulse-api" deleted from geopulse namespace
+configmap "geopulse-citus-bootstrap" deleted from geopulse namespace
+job.batch "geopulse-citus-bootstrap" deleted from geopulse namespace
+service "geopulse-citus-coordinator" deleted from geopulse namespace
+service "geopulse-citus-coordinator-headless" deleted from geopulse namespace
+service "geopulse-citus-workers" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-coordinator" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-workers" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-coordinator-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-1" deleted from geopulse namespace
+--- Ingresses (expect none)
+No resources found
+--- LoadBalancer Services (expect none)
+--- PersistentVolumeClaims (expect none)
+No resources found
+--- PersistentVolumes (expect none)
+No resources found
+
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

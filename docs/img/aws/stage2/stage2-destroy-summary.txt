@@ -1,0 +1,5 @@
+# Stage 2 session: everything the session created is destroyed
+# rendered from real terminal output, recorded 2026-12-15 12:40 UTC
+$   terraform apply -input=false -no-color tfplan-destroy
+[showing only the final summary line (1 of 224)]
+Apply complete! Resources: 0 added, 0 changed, 74 destroyed.

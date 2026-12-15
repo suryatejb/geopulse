@@ -1,0 +1,6 @@
+# Storage classes (gp3 is the default)
+# rendered from real terminal output, captured 2026-12-15 12:13 UTC
+PS> kubectl get storageclass
+NAME            PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+gp2             kubernetes.io/aws-ebs   Delete          WaitForFirstConsumer   false                  7m16s
+gp3 (default)   ebs.csi.aws.com         Delete          WaitForFirstConsumer   true                   41s

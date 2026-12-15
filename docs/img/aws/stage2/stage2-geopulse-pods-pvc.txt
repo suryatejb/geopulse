@@ -1,0 +1,17 @@
+# GeoPulse pods (spread over both nodes) and their gp3 volumes
+# rendered from real terminal output, captured 2026-12-15 12:21 UTC
+PS> kubectl get pods -n geopulse -o custom-columns='POD:.metadata.name,STATUS:.status.phase,RESTARTS:.status.containerStatuses[0].restartCount,NODE:.spec.nodeName'
+>>  ""
+>>  kubectl get pvc -n geopulse -o custom-columns='VOLUME CLAIM:.metadata.name,STATUS:.status.phase,SIZE:.status.capacity.storage,STORAGECLASS:.spec.storageClassName'
+POD                              STATUS      RESTARTS   NODE
+geopulse-api-7f44bd875d-4lppv    Running     0          <node-1>
+geopulse-api-7f44bd875d-xfxbk    Running     0          <node-2>
+geopulse-citus-bootstrap-lngz9   Succeeded   0          <node-2>
+geopulse-citus-coordinator-0     Running     0          <node-1>
+geopulse-citus-workers-0         Running     0          <node-2>
+geopulse-citus-workers-1         Running     0          <node-1>
+
+VOLUME CLAIM                        STATUS   SIZE   STORAGECLASS
+data-geopulse-citus-coordinator-0   Bound    20Gi   gp3
+data-geopulse-citus-workers-0       Bound    20Gi   gp3
+data-geopulse-citus-workers-1       Bound    20Gi   gp3

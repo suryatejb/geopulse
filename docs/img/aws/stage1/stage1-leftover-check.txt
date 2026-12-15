@@ -1,0 +1,42 @@
+# Session 2: destroy result and leftover checks (empty sections = nothing found)
+# rendered from real terminal output, recorded 2026-12-15 02:38 UTC
+$   cat "<temp-dir>"; S=<temp-dir>; grep -E "^Apply complete|Error" $S/destroy-apply-2.txt
+>   export PATH="$PATH:/c/Users/<user>/AppData/Local/Microsoft/WinGet/Packages/Hashicorp.Terraform_Microsoft.Winget.Source_8wekyb3d8bbwe"; cd "c:/Users/<user>/Desktop/Github/geopulse/infra/terraform/aws" && rm -f tfplan-destroy tfplan && echo "--- state list"; terraform state list
+>   export MSYS_NO_PATHCONV=1; R=us-east-1
+>   echo "--- 1 eks clusters"; aws eks list-clusters --region $R --output text
+>   echo "--- 2 instances running/pending"; aws ec2 describe-instances --region $R --filters Name=instance-state-name,Values=running,pending --query "Reservations[].Instances[].InstanceId" --output text
+>   echo "--- 3 available volumes"; aws ec2 describe-volumes --region $R --filters Name=status,Values=available --query "Volumes[].VolumeId" --output text
+>   echo "--- 4 volumes tagged project=geopulse"; aws ec2 describe-volumes --region $R --filters Name=tag:project,Values=geopulse --query "Volumes[].VolumeId" --output text
+>   echo "--- 5a ALB/NLB"; aws elbv2 describe-load-balancers --region $R --query "LoadBalancers[].LoadBalancerName" --output text
+>   echo "--- 5b classic ELB"; aws elb describe-load-balancers --region $R --query "LoadBalancerDescriptions[].LoadBalancerName" --output text
+>   echo "--- 6 NAT gateways pending/available"; aws ec2 describe-nat-gateways --region $R --filter Name=state,Values=pending,available --query "NatGateways[].NatGatewayId" --output text
+>   echo "--- 7 elastic IPs"; aws ec2 describe-addresses --region $R --query "Addresses[].PublicIp" --output text
+>   echo "--- 8 /aws/eks log groups"; aws logs describe-log-groups --region $R --log-group-name-prefix /aws/eks --query "logGroups[].logGroupName" --output text
+>   echo "--- 9 VPCs tagged project=geopulse"; aws ec2 describe-vpcs --region $R --filters Name=tag:project,Values=geopulse --query "Vpcs[].VpcId" --output text
+>   echo "--- 10 ECR repos"; aws ecr describe-repositories --region $R --query "repositories[].repositoryName" --output text
+>   echo "--- quota requests"; for id in <request-id> <request-id>; do aws service-quotas get-requested-service-quota-change --region $R --request-id $id --query "RequestedQuota.[QuotaName,DesiredValue,Status]" --output text; done
+>   echo "--- git status"; git status --short
+<arn>
+2026-12-15T02:26:38Z
+exit=0
+2026-12-15T02:38:16Z
+
+[exited with code 0]
+Apply complete! Resources: 0 added, 0 changed, 72 destroyed.
+--- state list
+--- 1 eks clusters
+--- 2 instances running/pending
+--- 3 available volumes
+--- 4 volumes tagged project=geopulse
+--- 5a ALB/NLB
+--- 5b classic ELB
+--- 6 NAT gateways pending/available
+--- 7 elastic IPs
+--- 8 /aws/eks log groups
+--- 9 VPCs tagged project=geopulse
+--- 10 ECR repos
+--- quota requests
+Running On-Demand Standard (A, C, D, H, I, M, R, T, Z) instances	20.0	CASE_CLOSED
+All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests	8.0	CASE_CLOSED
+--- git status
+?? ../../../geopulse-learning-pack.zip

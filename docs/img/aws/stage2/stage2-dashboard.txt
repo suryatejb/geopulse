@@ -1,0 +1,14 @@
+# Dashboard through the ALB (live stats need Redis, added in Stage 5)
+# headless browser capture (Microsoft Edge), 2026-12-15 12:18:35 UTC
+# GET http://<alb-dns-name>/dashboard
+GeoPulse live area statistics
+Live area statistics
+Choose a location. GeoPulse shows stats for its H3 area in the latest completed UTC minute.
+Latitude
+Longitude
+Refresh
+Request failed (503).
+H3 cell  —
+UTC minute  —
+Vehicles  —
+Average speed  —

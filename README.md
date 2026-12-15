@@ -52,17 +52,20 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 
 ## AWS deployment
 
-**Status:** Stage 1 (EKS foundation) is done. Stage 2 (core app on EKS) is next.
-No GeoPulse workloads run on AWS yet; all results above are from the local kind
-cluster.
+**Status:** Stages 1 (EKS foundation) and 2 (core app) are done. Stage 3 (Kafka)
+is next. Results above this section are from the local kind cluster.
 
-- Terraform builds an EKS 1.36 cluster in us-east-1 with nodes and disks in a single
-  Availability Zone. The cluster is created and destroyed each session.
-- The successful test session built the cluster in about 15 minutes, passed a gp3
-  EBS disk test, and destroyed 72 resources in about 12 minutes. Leftover checks
-  found nothing left running.
-- The first attempt failed because the account was on the AWS Free plan. A
-  later check found a 5-vCPU quota before it could cause a second failure.
+- Terraform builds an EKS 1.36 cluster in us-east-1, with nodes and disks in one
+  Availability Zone. It is created and destroyed each session.
+- Stage 2 ran the API and Citus (coordinator and two workers on gp3 volumes)
+  behind an ALB open only to my IP. A 2-minute simulator run sent 1,200 pings
+  through the ALB: all 1,200 were accepted and stored.
+- The 42-minute session cost an estimated $0.40. After the destroy, the leftover
+  checks found nothing running except the kept image registries.
+
+![Simulator through the ALB: 1,200 of 1,200 pings accepted](docs/img/aws/stage2/stage2-simulator-run.png)
+
+*Rendered from real terminal output (PowerShell), December 15, 2026.*
 
 Details: [AWS results](docs/aws-results.md) ·
 [AWS lessons learned](docs/aws-lessons-learned.md) ·

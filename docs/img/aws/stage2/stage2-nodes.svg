@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="158" viewBox="0 0 848 158">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Two core nodes, both in us-east-1a  ·  rendered from real terminal output  ·  captured 2026-12-15 12:22 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl get nodes -L topology.kubernetes.io/zone,geopulse.io/pool</tspan></text>
+<text x="20" y="90" fill="#c9d1d9">NAME                           STATUS   ROLES    AGE   VERSION               ZONE         POOL</text>
+<text x="20" y="111" fill="#c9d1d9">&lt;node-1&gt;                       Ready    &lt;none&gt;   11m   v1.36.7-eks-ea69a9e   us-east-1a   core</text>
+<text x="20" y="132" fill="#c9d1d9">&lt;node-2&gt;                       Ready    &lt;none&gt;   11m   v1.36.7-eks-ea69a9e   us-east-1a   core</text>
+</g></svg>

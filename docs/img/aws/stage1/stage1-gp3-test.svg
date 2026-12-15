@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="922" height="1182" viewBox="0 0 922 1182">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Session 2: gp3 disk test (volume claim, pod writes and reads, EBS volume)  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-15 02:20 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">@&#x27;</tspan></text>
+<text x="20" y="106" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">apiVersion: v1</tspan></text>
+<text x="20" y="127" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">kind: PersistentVolumeClaim</tspan></text>
+<text x="20" y="148" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">metadata:</tspan></text>
+<text x="20" y="169" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  name: gp3-test</tspan></text>
+<text x="20" y="190" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">spec:</tspan></text>
+<text x="20" y="211" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  accessModes: [ReadWriteOnce]</tspan></text>
+<text x="20" y="232" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  resources:</tspan></text>
+<text x="20" y="253" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">    requests:</tspan></text>
+<text x="20" y="274" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">      storage: 1Gi</tspan></text>
+<text x="20" y="295" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">---</tspan></text>
+<text x="20" y="316" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">apiVersion: v1</tspan></text>
+<text x="20" y="337" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">kind: Pod</tspan></text>
+<text x="20" y="358" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">metadata:</tspan></text>
+<text x="20" y="379" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  name: gp3-test</tspan></text>
+<text x="20" y="400" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">spec:</tspan></text>
+<text x="20" y="421" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  containers:</tspan></text>
+<text x="20" y="442" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">    - name: test</tspan></text>
+<text x="20" y="463" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">      image: public.ecr.aws/docker/library/busybox:1.37</tspan></text>
+<text x="20" y="484" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">      command: [&quot;sh&quot;, &quot;-c&quot;, &quot;echo ok &gt; /data/ok &amp;&amp; cat /data/ok &amp;&amp; sleep 3600&quot;]</tspan></text>
+<text x="20" y="505" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">      volumeMounts:</tspan></text>
+<text x="20" y="526" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">        - name: data</tspan></text>
+<text x="20" y="547" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">          mountPath: /data</tspan></text>
+<text x="20" y="568" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">  volumes:</tspan></text>
+<text x="20" y="589" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">    - name: data</tspan></text>
+<text x="20" y="610" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">      persistentVolumeClaim:</tspan></text>
+<text x="20" y="631" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">        claimName: gp3-test</tspan></text>
+<text x="20" y="652" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&#x27;@ | kubectl apply -f -</tspan></text>
+<text x="20" y="673" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">kubectl wait --for=condition=Ready pod/gp3-test --timeout=180s</tspan></text>
+<text x="20" y="694" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;--- pvc&quot;; kubectl get pvc gp3-test</tspan></text>
+<text x="20" y="715" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;--- pod logs&quot;; kubectl logs gp3-test</tspan></text>
+<text x="20" y="736" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;--- EBS volume behind it&quot;</tspan></text>
+<text x="20" y="757" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">$pv = kubectl get pvc gp3-test -o jsonpath=&#x27;{.spec.volumeName}&#x27;</tspan></text>
+<text x="20" y="778" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">$vol = kubectl get pv $pv -o jsonpath=&#x27;{.spec.csi.volumeHandle}&#x27;</tspan></text>
+<text x="20" y="799" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">aws ec2 describe-volumes --region us-east-1 --volume-ids $vol --query</tspan></text>
+<text x="53.0" y="820" font-weight="bold" fill="#e6edf3">  &quot;Volumes[].[VolumeId,VolumeType,Size,AvailabilityZone,Encrypted,State]&quot; --output table</text>
+<text x="20" y="841" fill="#c9d1d9">persistentvolumeclaim/gp3-test created</text>
+<text x="20" y="862" fill="#c9d1d9">pod/gp3-test created</text>
+<text x="20" y="883" fill="#c9d1d9">pod/gp3-test condition met</text>
+<text x="20" y="904" fill="#c9d1d9">--- pvc</text>
+<text x="20" y="925" fill="#c9d1d9">NAME       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS  </text>
+<text x="20" y="946" fill="#c9d1d9">  VOLUMEATTRIBUTESCLASS   AGE</text>
+<text x="20" y="967" fill="#c9d1d9">gp3-test   Bound    pvc-&lt;uuid-1&gt;                               1Gi        RWO            gp3           </text>
+<text x="20" y="988" fill="#c9d1d9">  &lt;unset&gt;                 7s</text>
+<text x="20" y="1009" fill="#c9d1d9">--- pod logs</text>
+<text x="20" y="1030" fill="#c9d1d9">ok</text>
+<text x="20" y="1051" fill="#c9d1d9">--- EBS volume behind it</text>
+<text x="20" y="1072" fill="#c9d1d9">-----------------------------------------------------------------------</text>
+<text x="20" y="1093" fill="#c9d1d9">|                           DescribeVolumes                           |</text>
+<text x="20" y="1114" fill="#c9d1d9">+------------------------+------+----+-------------+-------+----------+</text>
+<text x="20" y="1135" fill="#c9d1d9">|  &lt;volume-id-1&gt;         |  gp3 |  1 |  us-east-1a |  True |  in-use  |</text>
+<text x="20" y="1156" fill="#c9d1d9">+------------------------+------+----+-------------+-------+----------+</text>
+</g></svg>

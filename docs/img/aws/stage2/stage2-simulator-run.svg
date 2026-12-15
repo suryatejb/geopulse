@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="997" height="494" viewBox="0 0 997 494">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Simulator on the laptop: 10 vehicles for 120 s through the ALB  ·  rendered from real terminal output  ·  captured 2026-12-15 12:18 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$alb = kubectl get ingress -n geopulse geopulse-api -o jsonpath=&#x27;{.status.loadBalancer.ingress[0].hostname}&#x27;</tspan></text>
+<text x="20" y="90" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;count before: &quot; + (curl.exe -s &quot;http://$alb/api/v1/pings/count&quot;)</tspan></text>
+<text x="20" y="111" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">.\.venv\Scripts\python.exe -m simulator.vehicle_simulator --vehicles 10 --duration 120 --api-url</tspan></text>
+<text x="53.0" y="132" font-weight="bold" fill="#e6edf3">  &quot;http://$alb/api/v1/pings&quot;</text>
+<text x="20" y="153" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">&quot;count after:  &quot; + (curl.exe -s &quot;http://$alb/api/v1/pings/count&quot;)</tspan></text>
+<text x="20" y="174" fill="#c9d1d9">count before: {&quot;count&quot;:1}</text>
+<text x="20" y="195" fill="#c9d1d9">Expected pings: 1200</text>
+<text x="20" y="216" fill="#c9d1d9">Accepted pings: 1200</text>
+<text x="20" y="237" fill="#c9d1d9">Failed pings:  0</text>
+<text x="20" y="258" fill="#c9d1d9">Request workers: 10</text>
+<text x="20" y="279" fill="#c9d1d9">Elapsed:       120.43 seconds</text>
+<text x="20" y="300" fill="#c9d1d9">Throughput:    10.0 accepted pings/second</text>
+<text x="20" y="321" fill="#c9d1d9">Client latency: median 34.5 ms, p95 71.4 ms (n=1200)</text>
+<text x="20" y="342" fill="#c9d1d9">Simulator worker queue: median 1.5 ms, p95 7.8 ms (n=1200)</text>
+<text x="20" y="363" fill="#c9d1d9">API time: median 7.9 ms, p95 12.3 ms (n=1200)</text>
+<text x="20" y="384" fill="#c9d1d9">Kafka publish: unavailable</text>
+<text x="20" y="405" fill="#c9d1d9">DB connection-pool wait: median 0.0 ms, p95 0.0 ms (n=1200)</text>
+<text x="20" y="426" fill="#c9d1d9">DB execute: median 2.4 ms, p95 4.8 ms (n=1200)</text>
+<text x="20" y="447" fill="#c9d1d9">DB transaction: median 4.8 ms, p95 7.4 ms (n=1200)</text>
+<text x="20" y="468" fill="#c9d1d9">count after:  {&quot;count&quot;:1201}</text>
+</g></svg>

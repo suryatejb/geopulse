@@ -1,0 +1,7 @@
+# Internal endpoints are not routed by the ALB
+# rendered from real terminal output, captured 2026-12-15 12:17 UTC
+PS> $alb = kubectl get ingress -n geopulse geopulse-api -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+>>  curl.exe -s -o NUL -w "GET  /metrics          -> HTTP %{http_code}`n" "http://$alb/metrics"
+>>  curl.exe -s -o NUL -w "POST /internal/alerts  -> HTTP %{http_code}`n" -X POST "http://$alb/internal/alerts"
+GET  /metrics          -> HTTP 404
+POST /internal/alerts  -> HTTP 404

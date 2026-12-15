@@ -1,0 +1,51 @@
+# Session 2: gp3 disk test (volume claim, pod writes and reads, EBS volume)
+# rendered from real terminal output, recorded 2026-12-15 02:20 UTC
+PS> @'
+>>  apiVersion: v1
+>>  kind: PersistentVolumeClaim
+>>  metadata:
+>>    name: gp3-test
+>>  spec:
+>>    accessModes: [ReadWriteOnce]
+>>    resources:
+>>      requests:
+>>        storage: 1Gi
+>>  ---
+>>  apiVersion: v1
+>>  kind: Pod
+>>  metadata:
+>>    name: gp3-test
+>>  spec:
+>>    containers:
+>>      - name: test
+>>        image: public.ecr.aws/docker/library/busybox:1.37
+>>        command: ["sh", "-c", "echo ok > /data/ok && cat /data/ok && sleep 3600"]
+>>        volumeMounts:
+>>          - name: data
+>>            mountPath: /data
+>>    volumes:
+>>      - name: data
+>>        persistentVolumeClaim:
+>>          claimName: gp3-test
+>>  '@ | kubectl apply -f -
+>>  kubectl wait --for=condition=Ready pod/gp3-test --timeout=180s
+>>  "--- pvc"; kubectl get pvc gp3-test
+>>  "--- pod logs"; kubectl logs gp3-test
+>>  "--- EBS volume behind it"
+>>  $pv = kubectl get pvc gp3-test -o jsonpath='{.spec.volumeName}'
+>>  $vol = kubectl get pv $pv -o jsonpath='{.spec.csi.volumeHandle}'
+>>  aws ec2 describe-volumes --region us-east-1 --volume-ids $vol --query "Volumes[].[VolumeId,VolumeType,Size,AvailabilityZone,Encrypted,State]" --output table
+persistentvolumeclaim/gp3-test created
+pod/gp3-test created
+pod/gp3-test condition met
+--- pvc
+NAME       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+gp3-test   Bound    pvc-<uuid-1>                               1Gi        RWO            gp3            <unset>                 7s
+--- pod logs
+ok
+--- EBS volume behind it
+-----------------------------------------------------------------------
+|                           DescribeVolumes                           |
++------------------------+------+----+-------------+-------+----------+
+|  <volume-id-1>         |  gp3 |  1 |  us-east-1a |  True |  in-use  |
++------------------------+------+----+-------------+-------+----------+

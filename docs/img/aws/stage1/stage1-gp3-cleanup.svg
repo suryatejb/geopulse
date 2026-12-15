@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1013" height="410" viewBox="0 0 1013 410">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Session 2: deleting the claim deletes the EBS volume  ·  rendered from real terminal output  ·  recorded 2026-12-15 02:21 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">echo &quot;--- tags on test volume&quot;; aws ec2 describe-volumes --region us-east-1 --volume-ids &lt;volume-id-1&gt; --query</tspan></text>
+<text x="53.0" y="90" font-weight="bold" fill="#e6edf3">  &quot;Volumes[].Tags[?Key==&#x27;project&#x27;]&quot; --output text; echo &quot;--- delete&quot;; kubectl delete pod gp3-test --wait=true;</text>
+<text x="53.0" y="111" font-weight="bold" fill="#e6edf3">  kubectl delete pvc gp3-test --wait=true; for i in $(seq 1 30); do n=$(kubectl get pv --no-headers</text>
+<text x="53.0" y="132" font-weight="bold" fill="#e6edf3">  2&gt;/dev/null | wc -l); [ &quot;$n&quot; -eq 0 ] &amp;&amp; break; sleep 5; done; echo &quot;PVs left: $n&quot;; echo &quot;--- AWS volume</text>
+<text x="53.0" y="153" font-weight="bold" fill="#e6edf3">  after delete&quot;; aws ec2 describe-volumes --region us-east-1 --volume-ids &lt;volume-id-1&gt; --query</text>
+<text x="53.0" y="174" font-weight="bold" fill="#e6edf3">  &quot;Volumes[].State&quot; --output text 2&gt;&amp;1</text>
+<text x="20" y="195" fill="#c9d1d9">--- tags on test volume</text>
+<text x="20" y="216" fill="#c9d1d9">project geopulse</text>
+<text x="20" y="237" fill="#c9d1d9">--- delete</text>
+<text x="20" y="258" fill="#c9d1d9">pod &quot;gp3-test&quot; deleted from default namespace</text>
+<text x="20" y="279" fill="#c9d1d9">persistentvolumeclaim &quot;gp3-test&quot; deleted from default namespace</text>
+<text x="20" y="300" fill="#c9d1d9">PVs left: 0</text>
+<text x="20" y="321" fill="#c9d1d9">--- AWS volume after delete</text>
+<text x="20" y="342" fill="#c9d1d9"></text>
+<text x="20" y="363" fill="#c9d1d9">aws: [ERROR]: An error occurred (InvalidVolume.NotFound) when calling the DescribeVolumes operation: The</text>
+<text x="20" y="384" fill="#c9d1d9">  volume &#x27;&lt;volume-id-1&gt;&#x27; does not exist.</text>
+</g></svg>

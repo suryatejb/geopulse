@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="997" height="305" viewBox="0 0 997 305">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">API through the ALB: health, one ping, count  ·  rendered from real terminal output  ·  captured 2026-12-15 12:17 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$alb = kubectl get ingress -n geopulse geopulse-api -o jsonpath=&#x27;{.status.loadBalancer.ingress[0].hostname}&#x27;</tspan></text>
+<text x="20" y="90" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">curl.exe -s -w &quot;  [HTTP %{http_code}]`n&quot; &quot;http://$alb/health&quot;</tspan></text>
+<text x="20" y="111" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">$ping = @{ vehicle_id = &#x27;docs-check-1&#x27;; sequence_number = 1; latitude = 40.7484; longitude = -73.9857;</tspan></text>
+<text x="53.0" y="132" font-weight="bold" fill="#e6edf3">  speed_kmh = 42.5; recorded_at = (Get-Date).ToUniversalTime().ToString(&#x27;o&#x27;) } | ConvertTo-Json -Compress</text>
+<text x="20" y="153" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">Invoke-RestMethod -Method Post -Uri &quot;http://$alb/api/v1/pings&quot; -ContentType &#x27;application/json&#x27; -Body $ping |</tspan></text>
+<text x="53.0" y="174" font-weight="bold" fill="#e6edf3">  ConvertTo-Json -Compress</text>
+<text x="20" y="195" font-weight="bold"><tspan fill="#3fb950">&gt;&gt;  </tspan><tspan fill="#e6edf3">curl.exe -s -w &quot;  [HTTP %{http_code}]`n&quot; &quot;http://$alb/api/v1/pings/count&quot;</tspan></text>
+<text x="20" y="216" fill="#c9d1d9">{&quot;status&quot;:&quot;ok&quot;,&quot;database&quot;:&quot;ok&quot;}  [HTTP 200]</text>
+<text x="20" y="237" fill="#c9d1d9">{&quot;id&quot;:1,&quot;vehicle_id&quot;:&quot;docs-check-1&quot;,&quot;sequence_number&quot;:1,&quot;latitude&quot;:40.7484,&quot;longitude&quot;:-73.9857,</text>
+<text x="20" y="258" fill="#c9d1d9">  &quot;speed_kmh&quot;:42.5,&quot;recorded_at&quot;:&quot;2026-12-15T12:17:31.493388Z&quot;,&quot;received_at&quot;:&quot;2026-12-15T12:17:30.671050Z&quot;}</text>
+<text x="20" y="279" fill="#c9d1d9">{&quot;count&quot;:1}  [HTTP 200]</text>
+</g></svg>

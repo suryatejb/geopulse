@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="594" viewBox="0 0 848 594">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">App removed before the destroy (ALB and EBS volumes gone)  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-15 12:24 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\remove.ps1</tspan></text>
+<text x="20" y="106" fill="#d29922">[showing only the script&#x27;s text output, without PowerShell&#x27;s serialized copy of it (22 of 24)]</text>
+<text x="20" y="127" fill="#c9d1d9">ingress.networking.k8s.io &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="148" fill="#c9d1d9">service &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="169" fill="#c9d1d9">deployment.apps &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="190" fill="#c9d1d9">configmap &quot;geopulse-citus-bootstrap&quot; deleted from geopulse namespace</text>
+<text x="20" y="211" fill="#c9d1d9">job.batch &quot;geopulse-citus-bootstrap&quot; deleted from geopulse namespace</text>
+<text x="20" y="232" fill="#c9d1d9">service &quot;geopulse-citus-coordinator&quot; deleted from geopulse namespace</text>
+<text x="20" y="253" fill="#c9d1d9">service &quot;geopulse-citus-coordinator-headless&quot; deleted from geopulse namespace</text>
+<text x="20" y="274" fill="#c9d1d9">service &quot;geopulse-citus-workers&quot; deleted from geopulse namespace</text>
+<text x="20" y="295" fill="#c9d1d9">statefulset.apps &quot;geopulse-citus-coordinator&quot; deleted from geopulse namespace</text>
+<text x="20" y="316" fill="#c9d1d9">statefulset.apps &quot;geopulse-citus-workers&quot; deleted from geopulse namespace</text>
+<text x="20" y="337" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-coordinator-0&quot; deleted from geopulse namespace</text>
+<text x="20" y="358" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-workers-0&quot; deleted from geopulse namespace</text>
+<text x="20" y="379" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-workers-1&quot; deleted from geopulse namespace</text>
+<text x="20" y="400" fill="#c9d1d9">--- Ingresses (expect none)</text>
+<text x="20" y="421" fill="#c9d1d9">No resources found</text>
+<text x="20" y="442" fill="#c9d1d9">--- LoadBalancer Services (expect none)</text>
+<text x="20" y="463" fill="#c9d1d9">--- PersistentVolumeClaims (expect none)</text>
+<text x="20" y="484" fill="#c9d1d9">No resources found</text>
+<text x="20" y="505" fill="#c9d1d9">--- PersistentVolumes (expect none)</text>
+<text x="20" y="526" fill="#c9d1d9">No resources found</text>
+<text x="20" y="547" fill="#c9d1d9"></text>
+<text x="20" y="568" fill="#c9d1d9">App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy</text>
+</g></svg>

@@ -1,0 +1,5 @@
+# Stage 2 session: cluster, controller and app basics created
+# rendered from real terminal output, recorded 2026-12-15 12:12 UTC
+$   terraform apply -input=false -no-color tfplan
+[showing only the final summary line (1 of 277)]
+Apply complete! Resources: 74 added, 0 changed, 0 destroyed.
