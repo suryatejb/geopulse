@@ -1250,6 +1250,16 @@ tests in step b-11, and `remove.ps1` before destroy).
 The Pod Identity check runs before the job starts. It uses a pod with the job's
 own image and service account. That pod writes, lists, reads and deletes a file
 under the session prefix, and must be refused when it lists the folder above it.
+It ran in `deploy.ps1` and again as a recorded test at 04:53 UTC; both passed.
+
+| Check (as the Spark service account) | Result |
+|---|---|
+| Credentials | from Pod Identity (credentials endpoint and token file set); no access keys in the pod |
+| Write a file in its own folder, `checkpoints/live-stats/session-cb229cfc/` | allowed |
+| List its own folder | allowed (1 object: the test file) |
+| Read the file back | allowed, content matches |
+| Delete the file | allowed; gone afterwards |
+| List the parent folder, `checkpoints/` | **refused (access denied)**, as intended: the role can see only its own session's folder |
 
 ![Pod Identity check: write, list, read and delete work inside the session prefix; listing the parent folder is denied](img/aws/stage5/stage5-s3-access.png)
 

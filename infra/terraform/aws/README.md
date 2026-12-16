@@ -84,6 +84,8 @@ bucket is protected by `prevent_destroy`, so Terraform refuses to delete it.
 
 ## b) Start of a session (about 40–45 minutes)
 
+**Always run `deploy.ps1` and `remove.ps1` with output redirected outside PowerShell, as in Stage 5**, e.g. `cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File ..\..\kubernetes\eks\deploy.ps1 > %TEMP%\geopulse-deploy.txt 2>&1"` (the same for `remove.ps1`), so that a kubectl warning on stderr cannot stop them (lessons learned, entry 37); the file stays outside the repository because it contains the account ID.
+
 ```powershell
 cd infra\terraform\aws
 aws sts get-caller-identity       # if this fails, run: aws login
