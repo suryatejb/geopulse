@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="426" viewBox="0 0 898 426">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Checked in AWS directly after remove.ps1, before terraform destroy  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 05:30 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">&#x27;ALBs (k8s-*)              : &#x27; + (aws elbv2 describe-load-balancers --region us-east-1 --query</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  &#x27;length(LoadBalancers[?starts_with(LoadBalancerName,`k8s-`)])&#x27; --output text); &#x27;Target groups</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  (k8s-*)     : &#x27; + (aws elbv2 describe-target-groups --region us-east-1 --query</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  &#x27;length(TargetGroups[?starts_with(TargetGroupName,`k8s-`)])&#x27; --output text); &#x27;EBS volumes from</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  PVCs     : &#x27; + (aws ec2 describe-volumes --region us-east-1 --filters</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query &#x27;length(Volumes)&#x27; --output</text>
+<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  text); &#x27;Unattached EBS volumes    : &#x27; + (aws ec2 describe-volumes --region us-east-1 --filters</text>
+<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &#x27;length(Volumes)&#x27; --output text); &#x27;Objects under</text>
+<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  checkpoints/: &#x27; + (aws s3api list-objects-v2 --bucket (terraform -chdir=infra\terraform\aws</text>
+<text x="53.0" y="274" font-weight="bold" fill="#e6edf3">  output -raw data_bucket_name) --prefix checkpoints/ --no-paginate --query KeyCount --output</text>
+<text x="53.0" y="295" font-weight="bold" fill="#e6edf3">  text)</text>
+<text x="20" y="316" fill="#c9d1d9">ALBs (k8s-*)              : 0</text>
+<text x="20" y="337" fill="#c9d1d9">Target groups (k8s-*)     : 0</text>
+<text x="20" y="358" fill="#c9d1d9">EBS volumes from PVCs     : 0</text>
+<text x="20" y="379" fill="#c9d1d9">Unattached EBS volumes    : 0</text>
+<text x="20" y="400" fill="#c9d1d9">Objects under checkpoints/: 0</text>
+</g></svg>

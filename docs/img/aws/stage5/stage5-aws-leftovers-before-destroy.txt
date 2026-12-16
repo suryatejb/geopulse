@@ -1,0 +1,8 @@
+# Checked in AWS directly after remove.ps1, before terraform destroy
+# rendered from real terminal output, captured 2026-12-16 05:30 UTC
+PS> 'ALBs (k8s-*)              : ' + (aws elbv2 describe-load-balancers --region us-east-1 --query 'length(LoadBalancers[?starts_with(LoadBalancerName,`k8s-`)])' --output text); 'Target groups (k8s-*)     : ' + (aws elbv2 describe-target-groups --region us-east-1 --query 'length(TargetGroups[?starts_with(TargetGroupName,`k8s-`)])' --output text); 'EBS volumes from PVCs     : ' + (aws ec2 describe-volumes --region us-east-1 --filters Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query 'length(Volumes)' --output text); 'Unattached EBS volumes    : ' + (aws ec2 describe-volumes --region us-east-1 --filters Name=status,Values=available --query 'length(Volumes)' --output text); 'Objects under checkpoints/: ' + (aws s3api list-objects-v2 --bucket (terraform -chdir=infra\terraform\aws output -raw data_bucket_name) --prefix checkpoints/ --no-paginate --query KeyCount --output text)
+ALBs (k8s-*)              : 0
+Target groups (k8s-*)     : 0
+EBS volumes from PVCs     : 0
+Unattached EBS volumes    : 0
+Objects under checkpoints/: 0

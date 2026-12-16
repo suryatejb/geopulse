@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="405" viewBox="0 0 898 405">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Spark live-statistics job on EKS, after the driver-restart test  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 05:22 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl -n geopulse get sparkapplication geopulse-live-statistics -o</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  custom-columns=&#x27;NAME:.metadata.name,STATE:.status.applicationState.state,</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  ATTEMPTS:.status.executionAttempts,DRIVER:.status.driverInfo.podName&#x27;; kubectl -n geopulse get</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  pods -l sparkoperator.k8s.io/app-name=geopulse-live-statistics -o</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  custom-columns=&#x27;POD:.metadata.name,ROLE:.metadata.labels.spark-role,STATUS:.status.phase,</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  NODE-ZONE:.metadata.labels.topology\.kubernetes\.io/zone&#x27;; kubectl -n spark-operator get</text>
+<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  deploy</text>
+<text x="20" y="232" fill="#c9d1d9">NAME                       STATE     ATTEMPTS   DRIVER</text>
+<text x="20" y="253" fill="#c9d1d9">geopulse-live-statistics   RUNNING   3          geopulse-live-statistics-driver</text>
+<text x="20" y="274" fill="#c9d1d9">POD                                                ROLE       STATUS    NODE-ZONE</text>
+<text x="20" y="295" fill="#c9d1d9">geopulse-live-statistics-7b2733a27d47b75d-exec-1   executor   Running   us-east-1a</text>
+<text x="20" y="316" fill="#c9d1d9">geopulse-live-statistics-driver                    driver     Running   us-east-1a</text>
+<text x="20" y="337" fill="#c9d1d9">NAME                                 READY   UP-TO-DATE   AVAILABLE   AGE</text>
+<text x="20" y="358" fill="#c9d1d9">geopulse-spark-operator-controller   1/1     1            1           46m</text>
+<text x="20" y="379" fill="#c9d1d9">geopulse-spark-operator-webhook      1/1     1            1           46m</text>
+</g></svg>

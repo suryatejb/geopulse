@@ -63,6 +63,14 @@ are UTC.
   - [32. One request in 6,000 got an HTTP 502 from the ALB](#32-one-request-in-6000-got-an-http-502-from-the-alb)
   - [33. Grafana stays private, with no password in any command](#33-grafana-stays-private-with-no-password-in-any-command)
   - [34. Smaller observations from Stage 4](#34-smaller-observations-from-stage-4)
+- Stage 5 (streaming)
+  - [35. The restart test looked for a checkpoint file Spark had already deleted](#35-the-restart-test-looked-for-a-checkpoint-file-spark-had-already-deleted)
+  - [36. The restart test passed before the restart had happened](#36-the-restart-test-passed-before-the-restart-had-happened)
+  - [37. A kubectl warning stopped `deploy.ps1`](#37-a-kubectl-warning-stopped-deployps1)
+  - [38. The placeholder check matched Python's `__name__`](#38-the-placeholder-check-matched-pythons-__name__)
+  - [39. The Spark checkpoint moved from a shared disk to S3](#39-the-spark-checkpoint-moved-from-a-shared-disk-to-s3)
+  - [40. Spark's jars are in the image, and its pods reserve half a CPU](#40-sparks-jars-are-in-the-image-and-its-pods-reserve-half-a-cpu)
+  - [41. Smaller observations from Stage 5](#41-smaller-observations-from-stage-5)
 - [Anticipated, not yet encountered](#anticipated-not-yet-encountered-from-the-readiness-review)
 - [Common questions](#common-questions)
 
@@ -904,7 +912,7 @@ limit from entry 30.
 ## 32. One request in 6,000 got an HTTP 502 from the ALB
 
 **Status:** Encountered (December 16, 2026, Stage 4 session, alert test). Cause
-likely, not proven.
+likely, not proven. Fix applied in Stage 5; no 502 since (63,836 requests).
 
 **Problem:** in the alert test, 5,999 of 6,000 requests were accepted and one got
 HTTP 502 from the ALB. It was never accepted, so the "0 lost" check is not
@@ -923,6 +931,14 @@ recorded.
 `--timeout-keep-alive` above 60 seconds in the `Dockerfile`'s `CMD`. That needs a
 new API image, and this stage changed no application code, so it is recorded as a
 follow-up for the next stage that rebuilds the image.
+
+**Update (Stage 5):** the API image is now built with `--timeout-keep-alive 75`,
+longer than the ALB's 60 seconds. In the Stage 5 session, CloudWatch counted
+63,836 requests through the ALB, with 0 502s and no other 5xx. That fits the
+explanation but does not prove it: before the fix, the rate was about one 502 in
+55,000 requests across the Stage 4 session, so one clean session of similar size
+could also be luck. Access logs would be the proof, and they stay off for cost
+and simplicity.
 
 **Takeaway:** one failure in tens of thousands is still worth explaining, and the
 explanation should say how sure it is.
@@ -992,6 +1008,229 @@ password.
 
 ---
 
+## 35. The restart test looked for a checkpoint file Spark had already deleted
+
+**Status:** Encountered (December 16, 2026, Stage 5 session, driver-restart
+test).
+
+**Problem:** to prove that a restarted Spark job continues from its checkpoint
+instead of starting over, Claude Code's test read the time of the checkpoint's
+first file, `offsets/0`. It expected the time to stay the same after the
+restart. But Spark keeps the files of only the last 100 batches. By then the
+session was past batch 108, so `offsets/0` was gone and the test stopped:
+reading it returned "Not Found". The offline test had run only 11 batches, so it
+never got that far. The test stopped before it deleted the driver, so the
+cluster was not affected. Its simulator had been started as separate processes,
+so it kept sending pings. Claude Code stopped those two processes before the
+next run.
+
+**Fix:** the test now reads the checkpoint's `metadata` file. Spark writes it
+once, when the query first starts, and never rewrites or deletes it. If the job
+continues the checkpoint, its time stays the same; if the job started over, it
+would be new.
+
+**Takeaway:** a test of "the same as before" needs something that is known to
+last. Batch files rotate; the query's metadata does not.
+
+---
+
+## 36. The restart test passed before the restart had happened
+
+**Status:** Encountered (December 16, 2026, Stage 5 session, driver-restart
+test, second run).
+
+**Problem:** after the fix in entry 35, the test deleted the driver and waited
+for two things: a batch newer than the last one before the deletion, and the
+application state RUNNING. It finished at once and reported:
+
+```text
+Execution attempts (Spark Operator)       : 1 before, 1 after
+Statistics resumed (first new batch) after: 0 s
+```
+
+Zero seconds is not believable for starting a new Java process. Claude Code
+noticed this and checked the cluster instead of reporting a pass. The restart
+had really happened: the operator had moved to attempt 2, the new driver pod
+appeared 32 seconds after the deletion, and all 5 minutes still matched Citus.
+But the test had measured the wrong moment. The old driver finished one more
+batch (136) while it was shutting down, and the operator had not yet noticed the
+driver was gone, so the state still said RUNNING.
+
+**Fix:** the test now waits for three things together:
+
+- a new execution attempt;
+- a driver pod created after the deletion;
+- a batch whose commit file on S3 is newer than that pod.
+
+It reports the old driver's last batch, the new driver's first batch, and both
+times. Three cases were added to the offline harness, which checks the scripts
+with fake `aws` and `kubectl` commands and now has 18. The third run showed
+RUNNING → PENDING_RERUN → RUNNING, attempt 2 → 3, batch 205 → 206, a new driver
+pod after 31 s and its first batch after 76 s. Those are the numbers in
+[the results](aws-results.md#test-b-driver-restart).
+
+**Takeaway:** "it worked" and "the test measured it" are separate claims. A
+result that is too good, like 0 seconds, is a reason to look closer.
+
+---
+
+## 37. A kubectl warning stopped `deploy.ps1`
+
+**Status:** Encountered (December 16, 2026, Stage 5 session, deploy).
+
+**Problem:** to save a copy of its output, the first run of `deploy.ps1` was
+started with PowerShell's `*>&1`, which sends every output stream to one file.
+At step 8, kubectl printed KEDA's harmless `PollingInterval` warning (entry 31)
+on its error stream. Windows PowerShell 5.1 turns each such line into an error
+record when the stream is redirected this way. The script stops on any error, so
+it stopped, before any of the Stage 5 steps (Redis, Spark) had run.
+
+**Fix:** no change to the script. Following the session rules, Claude Code
+stopped and asked, and I approved running it again in a way that redirects
+outside PowerShell:
+`cmd /c "powershell -File deploy.ps1 > file 2>&1"`. kubectl's error stream then
+goes straight to the file. The steps already done were applied again with no
+changes. Every later script run in the session was started this way.
+
+**Takeaway:** in Windows PowerShell 5.1, how you capture a script's output can
+change whether it fails. Capture outside the shell that runs the script.
+
+---
+
+## 38. The placeholder check matched Python's `__name__`
+
+**Status:** Encountered (December 16, 2026, Stage 5 session, deploy, second
+run).
+
+**Problem:** the scripts fill in values such as `__ECR_REGISTRY__` before
+applying a manifest. Then they stop if any `__WORD__` is left, so that a missing
+value can never reach the cluster. The new Pod Identity check puts a small
+Python script into a ConfigMap, and that script ends with
+`if __name__ == "__main__":`. The check failed with:
+
+```text
+A placeholder was not filled in: __name__
+```
+
+The pattern looked only for capital letters. But PowerShell's `-match` ignores
+case, so it matched `__name__` too. The offline checks rendered every overlay but
+did not run this guard on the rendered Pod Identity check, so this was missed.
+
+**Fix:** Claude Code stopped and explained, and I approved changing `-match` to
+`-cmatch` (the case-sensitive version) in `spark-s3-check.ps1` and
+`deploy.ps1`. The third deploy run succeeded.
+
+**Takeaway:** in PowerShell, `-match`, `-eq` and `-like` ignore case unless you
+use the `c` versions. A check that is meant to be strict should say so.
+
+---
+
+## 39. The Spark checkpoint moved from a shared disk to S3
+
+**Status:** Anticipated, handled in advance (readiness review must-fix 3;
+checked in the Stage 5 session).
+
+**Problem:** on kind, the Spark driver and executor shared one ReadWriteOnce
+volume for the checkpoint. On EBS, a volume can be attached to only one node at
+a time. If the two pods land on different nodes, the second fails with a
+"Multi-Attach" error.
+
+**How it was handled:** Claude Code proposed this design and I approved it:
+
+- **The checkpoint is on S3.** It lives under a new prefix for each session,
+  `checkpoints/live-stats/session-<random id>/`, in a data bucket that stays
+  between sessions. Kafka is new in every session, so an old checkpoint's Kafka
+  positions would mean nothing. A fresh prefix avoids reading one by mistake.
+- **No access keys.** The Spark service account gets AWS credentials through
+  Pod Identity. Hadoop's S3 client reads them from the pod's credentials
+  endpoint.
+- **Least privilege.** The role may list only inside its session's prefix, and
+  read, write and delete only there. A first draft also allowed listing the
+  folders above it. A run against a local S3 emulator showed Spark does not need
+  that, so it was removed.
+- **No half-written files.** S3 has no rename. So Spark uses the checkpoint
+  writer from `spark-hadoop-cloud`, which either finishes a file or abandons it,
+  instead of writing a temporary file and renaming it.
+- **Cleanup.** `remove.ps1` deletes the session's prefix and checks that 0
+  objects are left. A 3-day lifecycle rule deletes anything left by mistake.
+
+**Checked:**
+
+- **Before the session,** inside the built Spark image against a local Kafka,
+  Redis and S3 emulator, the job matched 8 of 8 cell-minutes. It then continued
+  from its checkpoint after being killed (batches 0 to 10, no gap). The MinIO
+  images could not be pulled, so the emulator was moto. moto does not enforce
+  IAM, so the "access denied" half could only be shown on AWS.
+- **In the session,** the Pod Identity check passed, including the denial, and
+  the restart test continued from S3 (entry 36).
+
+**Takeaway:** state that must survive a pod restart does not have to live on a
+disk. Here object storage removed the disk problem and the cleanup step at the
+same time.
+
+---
+
+## 40. Spark's jars are in the image, and its pods reserve half a CPU
+
+**Status:** Anticipated, handled in advance (readiness review should-fix 4 and
+6; checked in the Stage 5 session).
+
+**Problem:** on kind, every start of the Spark job downloaded its Kafka and S3
+libraries (jars) from Maven Central. A restart then depends on the internet and
+on Maven being up. And each Spark pod reserved a full CPU, which on 3 nodes
+leaves little room next to Kafka, Citus and monitoring.
+
+**How it was handled:**
+
+- **Jars.** `Dockerfile.streaming` downloads the 7 jars once, at build time,
+  and checks each against a pinned SHA-256. The build fails if any file
+  differs. The image runs as a non-root user (uid 185) on a Java 21 runtime
+  image, not a full JDK. Before the session, Claude Code ran the offline test
+  inside this image. I asked for that, to check permissions as the non-root
+  user. The image rebuilt from the commit had the same 16 file layers as the
+  tested one.
+- **CPU.** The driver and the executor each reserve 0.5 CPU but still run 1
+  Spark core, and can use more CPU when the node has it spare. All requests
+  together come to about 9.5 of the 11.8 CPUs on 3 nodes (an estimate from the
+  manifests). The plan was to add a fourth node only if a Spark pod could not
+  be placed. It was not needed.
+
+**Cost of the choice:** the Spark image is about 1.07 GB compressed. Pushing it
+took 102 s, once, before the apply. After that, the nodes pull it from ECR, not
+from my computer.
+
+**Takeaway:** download at build time and check the checksums. A restart should
+need nothing from the internet.
+
+---
+
+## 41. Smaller observations from Stage 5
+
+- **`--query KeyCount` printed "None".** For a prefix with many objects, the AWS
+  CLI fetches several pages, and `KeyCount` then came out as "None" instead of a
+  number. Claude Code found this while preparing the teardown, before
+  `remove.ps1` ran. `remove.ps1` and the runbook now count with
+  `aws s3 ls --recursive --summarize` ("Total Objects"). That command exits with
+  code 1 when the prefix is empty, which the scripts accept.
+- **`aws s3 ls` prints local time.** The first checkpoint image showed the
+  computer's time zone. It was captured again with `TZ=UTC`, so every time in
+  the docs is UTC.
+- **The browser capture works only from PowerShell.** Headless Edge exited at
+  once when started from Git Bash. Running the capture tools from PowerShell
+  fixed it.
+- **A wide word shifted a table row.** In the restart image, `PENDING_RERUN` is
+  wider than its column, so those rows are shifted. The image shows the real
+  output; the script's column is now wider.
+- **Double quotes did not survive the capture tool.** The capture tool runs a
+  command in a new PowerShell. A command with double quotes inside it failed
+  there twice and rendered nothing. Single quotes, with backticks around the
+  JSON query's text values, fixed it.
+- **The Spark Operator was used one Kubernetes version beyond its tests.**
+  Version 2.6.0 is tested on Kubernetes 1.32 to 1.35; here it ran on 1.36. Its
+  webhook, the job's submissions and both restarts worked.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
 These were predicted before any AWS work. Items marked "handled" were solved in
@@ -1002,7 +1241,8 @@ the stage named; the rest belong to later stages and have not been tested yet.
 - Manifests use the kind `standard` StorageClass; PVCs without a class relied on
   a default. *Handled in Stage 2 for Citus: the overlay sets `gp3`.*
 - Spark driver and executors share one ReadWriteOnce checkpoint volume, which
-  fails with Multi-Attach on EBS when they land on different nodes.
+  fails with Multi-Attach on EBS when they land on different nodes. *Handled in
+  Stage 5: the checkpoint is on S3, with no volume (entry 39).*
 - The final configuration (Kafka mode, Citus secret) is reached by kubectl
   patches in scripts, not manifests. *Handled in Stage 3: the API in Kafka mode
   and the writer on the Citus Secret are plain manifests (kustomize overlays).*

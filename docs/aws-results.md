@@ -11,7 +11,8 @@ not billed amounts, unless a row says otherwise.
   nodes and EBS volumes are in one zone, us-east-1a, to keep costs down.
 - The cluster is created at the start of each working session and destroyed at
   the end. Only a small bootstrap stack stays: an S3 bucket for Terraform state,
-  two monthly budget alerts and the ECR image repositories.
+  two monthly budget alerts, the ECR image repositories and (since Stage 5) an S3
+  data bucket for Spark's checkpoints and, later, the data lake.
 - Infrastructure is Terraform in [infra/terraform/aws/](../infra/terraform/aws/).
   Its [README](../infra/terraform/aws/README.md) is the step-by-step runbook.
 
@@ -39,7 +40,8 @@ Problems hit along the way, and how they were handled, are in
 | 2. Core app | API and Citus on EKS behind an ALB open only to one IP | 1,200 of 1,200 pings accepted and stored through the ALB; 42-minute session, about $0.40 | [Stage 2](#stage-2-core-app-citus-api-alb) |
 | 3. Kafka | 3-broker Kafka, API in Kafka mode; a writer outage and a broker loss lose no pings | Writer outage: 600 of 600 stored, backlog 600 drained in 21 s, 0 lost, 0 duplicates. Broker loss: back in 28.8 s on the same disk, 900 of 900 stored, no failed request. 58-minute session, about $0.75 | [Stage 3](#stage-3-kafka) |
 | 4. Autoscaling and monitoring | KEDA scales the Kafka writer on backlog; Prometheus, Grafana and alerts on EKS | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, back to 1 writer after 5 min, 0 lost, 0 duplicates. Both Kafka alerts fired, reached the API and resolved. 81-minute session, about $1.05 | [Stage 4](#stage-4-scaling-and-observability) |
-| 5 to 7 | Streaming, data lake, load testing | Not started | [Stage 5](#stage-5-streaming) |
+| 5. Streaming | Redis and the Spark live-statistics job, with its checkpoint on S3 through Pod Identity; the dashboard shows live data through the ALB | Spark vs Citus: 14 of 14 minutes, 2,437 cells, 0 differences. Driver deleted: new driver continued at the next batch (205 → 206), first new batch 76 s after the deletion, nothing counted twice. 3-minute-old ping dropped, 20-second-old ping counted. 63,836 requests through the ALB, 0 HTTP 502s. 88-minute session, about $1.20 | [Stage 5](#stage-5-streaming) |
+| 6 and 7 | Data lake, load testing | Not started | [Stage 6](#stage-6-data-lake-phase-7) |
 
 **Contents:** [Stage 1](#stage-1-foundation-eks-network-storage-registries) ·
 [Stage 2](#stage-2-core-app-citus-api-alb) ·
@@ -49,7 +51,10 @@ Problems hit along the way, and how they were handled, are in
 [Stage 4](#stage-4-scaling-and-observability) ([KEDA and monitoring](#keda-and-monitoring),
 [test a](#test-a-end-to-end-1), [webhook check](#webhook-check-readiness-review-item-17),
 [test b](#test-b-autoscaling), [Grafana](#grafana), [test c](#test-c-alert-delivery)) ·
-[Stages 5 to 7](#stage-5-streaming)
+[Stage 5](#stage-5-streaming) ([Spark job and checkpoint](#spark-job-and-checkpoint),
+[test a](#test-a-live-statistics-vs-citus), [test b](#test-b-driver-restart),
+[test c](#test-c-late-data)) ·
+[Stages 6 and 7](#stage-6-data-lake-phase-7)
 
 ---
 
@@ -1155,7 +1160,225 @@ Problems found in this stage and their fixes are in
 
 ## Stage 5: Streaming
 
-Not started.
+**Status:** done (December 16, 2026).
+
+**Headline result:** the live-statistics job (Spark) ran on EKS with its
+checkpoint on S3, and the dashboard showed live data through the ALB. For every
+full minute of the comparison tests, each map cell's vehicle count and average
+speed from Spark matched the same numbers recomputed from the pings in Citus:
+14 minutes, 2,437 cells, **0 differences**. When the Spark driver was deleted during traffic,
+the operator started a new one. The new driver carried on from the checkpoint
+(batch 205, then 206), and its first batch was stored 76 seconds after the
+deletion. Nothing was counted twice or missed. Through the ALB, 63,836 requests
+got **0 HTTP 502s**.
+
+![The GeoPulse dashboard through the ALB, updating while the simulator runs (sped up, frames 5 s apart)](img/aws/stage5/stage5-dashboard-live.gif)
+
+*Headless browser capture through the ALB, December 16, 04:56 to 05:00 UTC: 36
+frames taken 5 s apart, each shown for 0.5 s (sped up). The ALB's address is
+replaced with a placeholder.*
+
+**Scope:** the kind Phase 3 work (Redis, the Spark Operator, the live-statistics
+job and its restart test), on EKS:
+
+- **Redis:** the kind Redis, unchanged except for a 5 GiB gp3 volume and
+  requests of 0.1 CPU and 128 MiB. The API has its `REDIS_URL` back, so
+  `/api/v1/stats/area` and the dashboard work.
+- **Spark Operator 2.6.0:** installed by Terraform with Helm. It is tested on
+  Kubernetes 1.32 to 1.35; here it was used one version beyond, on 1.36, with
+  no problem seen. Its pod webhook applies only to pods the operator starts, in
+  the `geopulse` namespace.
+- **The job:** the kind SparkApplication through a kustomize overlay. It
+  aggregates per H3 cell and UTC minute, with a 1-minute watermark, and writes to
+  Redis. It runs as one driver and one executor.
+- **Checkpoint on S3:** Spark records which Kafka messages it has finished in a
+  checkpoint. On kind that was a disk shared by the driver and the executor.
+  Here it is an S3 prefix, one per session:
+  `checkpoints/live-stats/session-<random id>/`. Spark reaches it with Pod
+  Identity (no access keys). Its role may read, write and delete under that
+  prefix only.
+- **Data bucket for Stages 5 and 6:** `geopulse-data-<account-id>` is in the
+  bootstrap stack, so it stays between sessions like the state bucket. It
+  blocks public access, accepts only HTTPS, uses S3-managed encryption, and has
+  no versioning. A lifecycle rule deletes anything under `checkpoints/` after 3
+  days, as a safety net in case `remove.ps1` is skipped. Stage 6's lake can use
+  `lake/` in the same bucket.
+- **Spark image:** built from `Dockerfile.streaming` on a Java 21 runtime
+  (`eclipse-temurin:21-jre-noble`). It runs as a non-root user (uid 185) and has
+  the 7 Kafka and S3 jars inside it, each checked against a pinned SHA-256.
+- **API image:** rebuilt with uvicorn's `--timeout-keep-alive 75`, the follow-up
+  from Stage 4's single 502 (see
+  [lessons learned, entry 32](aws-lessons-learned.md#32-one-request-in-6000-got-an-http-502-from-the-alb)).
+- **Scripts:** `deploy.ps1` and `remove.ps1` handle Redis, Spark and the
+  checkpoint. `remove.ps1` deletes the session's S3 prefix and checks that 0
+  objects are left. `push-image.ps1` builds either image, and
+  `streaming-tests.ps1` has the four tests below.
+
+It also closes three items from the readiness review:
+
+| Item | What was wrong | Now |
+|---|---|---|
+| Must-fix 3 | The Spark driver and executor shared one ReadWriteOnce checkpoint volume. On EBS this fails ("Multi-Attach") when they are on different nodes | There is no checkpoint volume: the checkpoint is on S3. The restart test continued from it |
+| Should-fix 4 | Each Spark pod reserved a full CPU | Each reserves 0.5 CPU (still 1 Spark core each). All requests add up to about 9.5 of the 11.8 CPUs on 3 nodes (an estimate from the manifests); no pod waited for room |
+| Should-fix 6 | Spark downloaded its Kafka and S3 jars from Maven at every start | The jars are in the image, checked against pinned SHA-256 checksums; nothing is downloaded at start |
+
+The data lake (Phase 7), Airflow and load testing are not part of this stage.
+
+**How to run it:** [infra/terraform/aws/README.md](../infra/terraform/aws/README.md)
+(bootstrap apply for the data bucket, then apply, `deploy.ps1`, the streaming
+tests in step b-11, and `remove.ps1` before destroy).
+
+### Session (December 16, 2026)
+
+| Step | Result |
+|---|---|
+| Preflight | AWS sign-in OK; IP matches the allow-list; vCPU quota 20 (3 × m5.xlarge use 12); Docker running |
+| Images | built and pushed before the apply: `geopulse-api:6b7ca4a7d67c` (the keep-alive change) and `geopulse-spark:6b7ca4a7d67c`, about 1.07 GB compressed, pushed in 102 s |
+| Bootstrap | 6 added (the data bucket and its settings), finished 03:49:42; checked: public access blocked, encryption on, both lifecycle rules enabled |
+| Plan | 89 to add (Stage 4's 82, plus the `spark-operator` namespace, the operator's Helm release, the session's random ID, and the Spark role with its policy, attachment and Pod Identity association) |
+| Apply | 04:17:04 to 04:37:31 (20m27s), 89 added, 0 errors |
+| `deploy.ps1` | the third run succeeded, 04:49:01 to 04:51:19 (2m18s). The first two stopped on bugs in our scripts, not in the cluster (entries 37 and 38). The script applies the same manifests again, so running it again is safe |
+| Tests | 04:53 to 05:27: Pod Identity check, live statistics with the 502 count (tests a and d), driver restart (b), late data (c); all passed. The restart test needed two fixes to the test itself first (entries 35 and 36) |
+| `remove.ps1` | 05:28:02 to 05:29:44 (1m42s), including the S3 checkpoint |
+| Destroy plan | 89 to destroy |
+| Destroy | 05:32:22 to 05:44:38 (12m16s), 89 destroyed, 0 errors |
+| Time the cluster existed | 88 minutes (04:17 to 05:45) |
+| Estimated cost | about $1.20 (about $0.80/h: Stage 4's cluster plus the Redis volume; S3 requests and storage for one session cost well under a cent) |
+
+### Spark job and checkpoint
+
+The Pod Identity check runs before the job starts. It uses a pod with the job's
+own image and service account. That pod writes, lists, reads and deletes a file
+under the session prefix, and must be refused when it lists the folder above it.
+
+![Pod Identity check: write, list, read and delete work inside the session prefix; listing the parent folder is denied](img/aws/stage5/stage5-s3-access.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 04:53 UTC. The bucket name is replaced with a placeholder.*
+
+The job started at 04:50:19 and wrote its first checkpoint files at 04:51:15.
+It finished a batch about every 3 to 4 seconds. Spark keeps the files of only
+the last 100 batches, so the checkpoint stays small.
+
+![The SparkApplication RUNNING on its third attempt after the restart tests, its driver and executor in us-east-1a, and the operator's two deployments](img/aws/stage5/stage5-spark-status.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 05:22 UTC.*
+
+![The session's checkpoint prefix on S3: commits, offsets, sources, state and the metadata file; 469 objects, about 1.6 MB](img/aws/stage5/stage5-s3-checkpoint.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 05:27 UTC, with `TZ=UTC` so that `aws s3 ls` prints UTC times. The bucket name comes from Terraform and is not printed.*
+
+### Test a: live statistics vs Citus
+
+50 vehicles sent one ping per second for 300 s through the ALB (15,000 pings,
+all accepted). For each full minute, the test read Spark's numbers for every
+cell through the ALB from `/api/v1/stats/area`, as the dashboard does. It then
+recomputed the same numbers from the pings stored in Citus, using Spark's rule:
+each vehicle's latest ping in the cell and minute.
+
+| Minute (UTC) | Pings | Cells | Same vehicle count | Same average speed | Largest speed difference |
+|---|---|---|---|---|---|
+| 04:55 | 3,000 | 175 | 175 | 175 | 0.000000 |
+| 04:56 | 3,000 | 176 | 176 | 176 | 0.000000 |
+| 04:57 | 3,000 | 173 | 173 | 173 | 0.000000 |
+| 04:58 | 3,000 | 174 | 174 | 174 | 0.000000 |
+
+All 698 statistics requests answered HTTP 200.
+
+**Test d, HTTP 502s:** 0 failed pings, 0 statistics requests answered with 502,
+and 0 502s in the ALB's own CloudWatch count. That count was checked again
+14 minutes later, because CloudWatch can lag, and was still 0. For the whole
+session, CloudWatch counted 63,836 requests through the ALB, with 0 5xx
+responses from the ALB and 0 from the API. One clean session does not prove the
+cause of Stage 4's single 502 in 6,000 requests, but it did not come back.
+
+![Test a: four full minutes, every cell's vehicle count and average speed identical in Spark and Citus; 0 HTTP 502s](img/aws/stage5/stage5-test-a-live-stats.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 05:00 UTC.*
+
+### Test b: driver restart
+
+50 vehicles sent pings for 360 s. After 90 s the test deleted the Spark driver
+pod, then checked every few seconds until a batch had been finished by a new
+driver.
+
+| Measure | Result |
+|---|---|
+| Operator | the state went RUNNING → PENDING_RERUN → RUNNING; execution attempt 2 → 3 |
+| New driver pod created | 31 s after the deletion |
+| First batch stored on S3 by the new driver | 76 s after the deletion |
+| Batches | the old driver's last was 205, the new driver's first was 206. A fresh start would have begun again at 0 |
+| Checkpoint metadata | still written at 04:51:15, so it is the same query, continued, not a new one |
+| Spark vs Citus, the 5 full minutes around the restart (05:15 to 05:19) | 15,000 pings, 871 cells, 0 differences, 0 missing; nothing counted twice |
+
+The new driver needed about 45 seconds after its pod was created to start Spark,
+get an executor and read the checkpoint. Meanwhile pings waited in Kafka, and the
+first batch caught them up.
+
+![Test b: the driver is deleted, the operator starts attempt 3, the new driver continues at batch 206, and every minute still matches Citus](img/aws/stage5/stage5-test-b-driver-restart.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 05:21 UTC. While the state is PENDING_RERUN, the rows are shifted because that word is wider than its column; the script's column is now wider.*
+
+This is the third run. The first stopped before it deleted anything (entry 35).
+The second deleted the driver, and the restart worked: attempt 1 → 2, a new
+driver pod 32 s later, and 5 minutes with 0 differences. But the test reported
+the wrong moment as the restart, so its timing is not used here (entry 36).
+
+### Test c: late data
+
+While 20 vehicles kept the stream moving, the test sent two pings for one test
+vehicle far from the others: one recorded 20 seconds earlier and one recorded
+3 minutes earlier. Spark's watermark (`streaming/aggregation.py`,
+`withWatermark("recorded_at", "1 minute")`) lets Spark ignore pings more than
+1 minute older than the newest it has seen.
+
+| Ping | Minute | In Citus | Spark (through the API) |
+|---|---|---|---|
+| 20 s old, 42 km/h | 05:23 | yes | 1 vehicle, 42.0 km/h: counted |
+| 3 min old, 77 km/h | 05:20 | yes | no statistics (HTTP 404): dropped |
+
+![Test c: the 20-second-old ping is counted, the 3-minute-old ping is dropped by Spark and kept by Citus](img/aws/stage5/stage5-test-c-late-data.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 05:27 UTC.*
+
+### Teardown
+
+| Item | Result |
+|---|---|
+| `remove.ps1` | as in Stage 4, plus the SparkApplication (and its pods), the Pod Identity check's leftovers, Redis and its volume claim; then it deleted the session's checkpoint objects on S3 (469 at the last count, at 05:27) and counted 0 left (1m42s) |
+| Check before destroy | in AWS: 0 ALBs, 0 target groups, 0 volumes made for claims, 0 unattached volumes, 0 objects under `checkpoints/` |
+| Destroy | 89 destroyed (05:32:22 to 05:44:38) |
+| Leftover check (us-east-1) | 0 clusters, instances, volumes, load balancers, target groups, NAT gateways, Elastic IPs, EKS log groups, project VPCs and `geopulse` IAM roles; 0 checkpoint objects |
+| Kept on purpose | ECR repositories; state bucket; data bucket (empty under `checkpoints/`); budgets |
+
+![remove.ps1's final checks: nothing left in the cluster and 0 objects in the session's checkpoint](img/aws/stage5/stage5-remove.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 05:29 UTC. Only the final checks are shown; the lines above them are the "deleted" lines.*
+
+![Before the destroy, checked in AWS directly: 0 ALBs, target groups, claim volumes, unattached volumes and checkpoint objects](img/aws/stage5/stage5-aws-leftovers-before-destroy.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 05:30 UTC.*
+
+![terraform apply of the destroy plan: 89 destroyed](img/aws/stage5/stage5-destroy.png)
+
+*Rendered from real terminal output, recorded December 16, 05:44 UTC. Only the last lines are shown.*
+
+![After the destroy, every leftover check is empty and the checkpoint folder holds 0 objects](img/aws/stage5/stage5-leftovers-after-destroy.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 05:45 UTC. `aws s3 ls` ends with exit code 1 when a folder is empty; that is expected here.*
+
+### Stage 5 totals
+
+| Item | Value |
+|---|---|
+| Sessions | 1 (successful) |
+| Cluster time | 88 minutes |
+| Estimated cost | about $1.20 (list prices; actual bill not yet checked) |
+| Build time (apply + deploy) | about 34 minutes, including the two stopped deploy runs (apply 20m27s; the successful deploy 2m18s) |
+| Teardown time (remove + destroy) | about 17 minutes |
+| Tests | 5 of 5 passed (Pod Identity, live statistics and 502s, driver restart, late data). Spark matched Citus in 14 of 14 minutes, across 2,437 cells (test a and both restart runs that deleted the driver); Citus stored 61,252 pings; 63,836 requests through the ALB with 0 HTTP 5xx |
+
+Problems found in this stage and their fixes are in
+[aws-lessons-learned.md](aws-lessons-learned.md), entries 35 to 41.
 
 ## Stage 6: Data lake (Phase 7)
 

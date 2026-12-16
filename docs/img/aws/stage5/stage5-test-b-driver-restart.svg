@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="865" height="1119" viewBox="0 0 865 1119">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test b: Spark driver deleted during traffic, job continues from its S3 checkpoint</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-16 05:21 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\streaming-tests.ps1 -Test DriverRestart</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">Test DriverRestart, 05:14:04 UTC</text>
+<text x="20" y="127" fill="#c9d1d9">[05:14:08] Simulator: 50 vehicles x 360 s through the ALB</text>
+<text x="20" y="148" fill="#c9d1d9">[05:15:42] Checkpoint: batches 105 to 204 finished; deleting the driver pod (attempt 2)</text>
+<text x="20" y="169" fill="#c9d1d9">TIME       AFTER  APP STATE   ATTEMPT  DRIVER       EXECUTORS  LAST FINISHED BATCH</text>
+<text x="20" y="190" fill="#c9d1d9">05:15:46      1s  RUNNING           2  -                    0  205</text>
+<text x="20" y="211" fill="#c9d1d9">05:15:54      9s  PENDING_RERUN        2  -                    0  205</text>
+<text x="20" y="232" fill="#c9d1d9">05:16:03     17s  PENDING_RERUN        2  -                    0  205</text>
+<text x="20" y="253" fill="#c9d1d9">05:16:11     26s  PENDING_RERUN        2  -                    0  205</text>
+<text x="20" y="274" fill="#c9d1d9">05:16:19     34s  RUNNING           3  Running              0  205</text>
+<text x="20" y="295" fill="#c9d1d9">05:16:28     43s  RUNNING           3  Running              1  205</text>
+<text x="20" y="316" fill="#c9d1d9">05:16:36     51s  RUNNING           3  Running              1  205</text>
+<text x="20" y="337" fill="#c9d1d9">05:16:45     60s  RUNNING           3  Running              1  205</text>
+<text x="20" y="358" fill="#c9d1d9">05:16:53     68s  RUNNING           3  Running              1  205</text>
+<text x="20" y="379" fill="#c9d1d9">05:17:02     77s  RUNNING           3  Running              1  206</text>
+<text x="20" y="400" fill="#c9d1d9">  simulator: Expected pings: 18000</text>
+<text x="20" y="421" fill="#c9d1d9">  simulator: Accepted pings: 18000</text>
+<text x="20" y="442" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="463" fill="#c9d1d9">  simulator: Elapsed:       360.38 seconds</text>
+<text x="20" y="484" fill="#c9d1d9">[05:20:17] Citus holds 56450 pings; waiting 45 s for Spark&#x27;s last batch</text>
+<text x="20" y="505" fill="#c9d1d9"></text>
+<text x="20" y="526" fill="#c9d1d9">Execution attempts (Spark Operator)        : 2 before, 3 after</text>
+<text x="20" y="547" fill="#c9d1d9">Last batch finished by the old driver      : 205</text>
+<text x="20" y="568" fill="#c9d1d9">First batch finished by the new driver     : 206 (a fresh start would begin again at 0)</text>
+<text x="20" y="589" fill="#c9d1d9">Checkpoint metadata written (before/after) : 2026-12-16T04:51:15+00:00 /</text>
+<text x="20" y="610" fill="#c9d1d9">  2026-12-16T04:51:15+00:00</text>
+<text x="20" y="631" fill="#c9d1d9">New driver pod created after the deletion  : 31 s</text>
+<text x="20" y="652" fill="#c9d1d9">First new batch stored on S3 after         : 76 s</text>
+<text x="20" y="673" fill="#c9d1d9">[05:21:02] Comparing 5 full minutes (05:15 to 05:19 UTC), restart included: Spark (API) vs Citus</text>
+<text x="20" y="694" fill="#c9d1d9">MINUTE   PINGS  CELLS REDIS KEYS SAME COUNT SAME AVG MISSING MAX AVG DIFF</text>
+<text x="20" y="715" fill="#c9d1d9">05:15     3000    175        175        175      175       0     0.000000</text>
+<text x="20" y="736" fill="#c9d1d9">05:16     3000    173        173        173      173       0     0.000000</text>
+<text x="20" y="757" fill="#c9d1d9">05:17     3000    176        176        176      176       0     0.000000</text>
+<text x="20" y="778" fill="#c9d1d9">05:18     3000    173        173        173      173       0     0.000000</text>
+<text x="20" y="799" fill="#c9d1d9">05:19     3000    174        174        174      174       0     0.000000</text>
+<text x="20" y="820" fill="#c9d1d9"></text>
+<text x="20" y="841" fill="#c9d1d9">Busiest cells (Citus recomputed vs Spark via the API):</text>
+<text x="20" y="862" fill="#c9d1d9">MINUTE  H3 CELL          VEHICLES C/S      AVG KM/H C/S</text>
+<text x="20" y="883" fill="#c9d1d9">05:15   882a100debfffff     24 / 24      48.45 / 48.45</text>
+<text x="20" y="904" fill="#c9d1d9">05:16   882a100d39fffff     25 / 25      40.69 / 40.69</text>
+<text x="20" y="925" fill="#c9d1d9">05:17   882a100c67fffff     26 / 26      41.82 / 41.82</text>
+<text x="20" y="946" fill="#c9d1d9">05:18   882a100d21fffff     25 / 25      36.75 / 36.75</text>
+<text x="20" y="967" fill="#c9d1d9">05:18   882a100d2dfffff     25 / 25      51.44 / 51.44</text>
+<text x="20" y="988" fill="#c9d1d9">05:19   882a100d01fffff     24 / 24      43.34 / 43.34</text>
+<text x="20" y="1009" fill="#c9d1d9"></text>
+<text x="20" y="1030" fill="#c9d1d9">API requests: 871 (200: 871)</text>
+<text x="20" y="1051" fill="#c9d1d9">RESULT: PASS differences=0 http_502=0 cells=871</text>
+<text x="20" y="1072" fill="#c9d1d9">PASS: the job continued from its S3 checkpoint, and every minute still matches Citus (nothing</text>
+<text x="20" y="1093" fill="#c9d1d9">  counted twice).</text>
+</g></svg>

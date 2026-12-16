@@ -1,0 +1,23 @@
+# Test c: a 20 s old ping is counted, a 3 min old ping is dropped by Spark's watermark
+# rendered from real terminal output, recorded 2026-12-16 05:27 UTC
+PS> .\infra\kubernetes\eks\streaming-tests.ps1 -Test LateData
+Test LateData, 05:22:14 UTC
+[05:22:16] Simulator: 20 vehicles x 240 s through the ALB (keeps the watermark moving)
+[05:23:46] Sending two pings for late-check-052346 (outside the simulator's area, so alone in its cell)
+Sent on time (20 s old)   recorded_at 05:23:26 (minute 05:23) speed 42 at 05:23:46: HTTP 202
+Sent late (3 min old)     recorded_at 05:20:46 (minute 05:20) speed 77 at 05:23:46: HTTP 202
+  simulator: Expected pings: 4800
+  simulator: Accepted pings: 4800
+  simulator: Failed pings:  0
+  simulator: Elapsed:       240.33 seconds
+[05:26:24] Citus holds 61252 pings; waiting 45 s for Spark's last batch
+[05:27:11] What Citus and Spark hold for the two pings
+PING                 MINUTE  IN CITUS SPARK (API)              EXPECTED
+on time (20 s old)   05:23   yes      1 vehicle, 42.0 km/h     counted by Spark
+late (3 min old)     05:20   yes      no statistics (404)      dropped by Spark
+RESULT: PASS
+
+Why: Spark keeps a watermark 1 minute behind the newest ping time it has seen. The
+3-minute-old ping was older than that when it arrived, so Spark dropped it; the
+20-second-old one was newer and was counted. Citus stores every ping.
+PASS: the on-time ping was counted, the late one was dropped by Spark and kept by Citus.

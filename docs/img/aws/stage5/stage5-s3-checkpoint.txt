@@ -1,0 +1,13 @@
+# This session's Spark checkpoint on S3 (per-session prefix in the data bucket, times in UTC)
+# rendered from real terminal output, captured 2026-12-16 05:27 UTC
+PS> $env:TZ = 'UTC'; Push-Location infra\terraform\aws; $bucket = terraform output -raw data_bucket_name; $prefix = terraform output -raw spark_checkpoint_prefix; Pop-Location; $prefix; aws s3 ls s3://$bucket/$prefix/; aws s3 ls s3://$bucket/$prefix/ --recursive --summarize | Select-String 'Total Objects|Total Size'
+checkpoints/live-stats/session-cb229cfc
+                           PRE commits/
+                           PRE offsets/
+                           PRE sources/
+                           PRE state/
+2026-12-16 04:50:09          0 
+2026-12-16 04:51:15         45 metadata
+
+Total Objects: 469
+   Total Size: 1590061

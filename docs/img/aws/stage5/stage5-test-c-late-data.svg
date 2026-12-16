@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="552" viewBox="0 0 840 552">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test c: a 20 s old ping is counted, a 3 min old ping is dropped by Spark&#x27;s watermark</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-16 05:27 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\streaming-tests.ps1 -Test LateData</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">Test LateData, 05:22:14 UTC</text>
+<text x="20" y="127" fill="#c9d1d9">[05:22:16] Simulator: 20 vehicles x 240 s through the ALB (keeps the watermark moving)</text>
+<text x="20" y="148" fill="#c9d1d9">[05:23:46] Sending two pings for late-check-052346 (outside the simulator&#x27;s area, so alone in</text>
+<text x="20" y="169" fill="#c9d1d9">  its cell)</text>
+<text x="20" y="190" fill="#c9d1d9">Sent on time (20 s old)   recorded_at 05:23:26 (minute 05:23) speed 42 at 05:23:46: HTTP 202</text>
+<text x="20" y="211" fill="#c9d1d9">Sent late (3 min old)     recorded_at 05:20:46 (minute 05:20) speed 77 at 05:23:46: HTTP 202</text>
+<text x="20" y="232" fill="#c9d1d9">  simulator: Expected pings: 4800</text>
+<text x="20" y="253" fill="#c9d1d9">  simulator: Accepted pings: 4800</text>
+<text x="20" y="274" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="295" fill="#c9d1d9">  simulator: Elapsed:       240.33 seconds</text>
+<text x="20" y="316" fill="#c9d1d9">[05:26:24] Citus holds 61252 pings; waiting 45 s for Spark&#x27;s last batch</text>
+<text x="20" y="337" fill="#c9d1d9">[05:27:11] What Citus and Spark hold for the two pings</text>
+<text x="20" y="358" fill="#c9d1d9">PING                 MINUTE  IN CITUS SPARK (API)              EXPECTED</text>
+<text x="20" y="379" fill="#c9d1d9">on time (20 s old)   05:23   yes      1 vehicle, 42.0 km/h     counted by Spark</text>
+<text x="20" y="400" fill="#c9d1d9">late (3 min old)     05:20   yes      no statistics (404)      dropped by Spark</text>
+<text x="20" y="421" fill="#c9d1d9">RESULT: PASS</text>
+<text x="20" y="442" fill="#c9d1d9"></text>
+<text x="20" y="463" fill="#c9d1d9">Why: Spark keeps a watermark 1 minute behind the newest ping time it has seen. The</text>
+<text x="20" y="484" fill="#c9d1d9">3-minute-old ping was older than that when it arrived, so Spark dropped it; the</text>
+<text x="20" y="505" fill="#c9d1d9">20-second-old one was newer and was counted. Citus stores every ping.</text>
+<text x="20" y="526" fill="#c9d1d9">PASS: the on-time ping was counted, the late one was dropped by Spark and kept by Citus.</text>
+</g></svg>

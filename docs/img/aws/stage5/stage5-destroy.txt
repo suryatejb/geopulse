@@ -1,0 +1,10 @@
+# terraform apply tfplan-destroy: Stage 5 cluster removed
+# rendered from real terminal output, recorded 2026-12-16 05:44 UTC
+PS> terraform apply tfplan-destroy
+[showing only the last 6 lines (6 of 262)]
+module.eks.aws_security_group.node[0]: Destruction complete after 1s
+module.eks.aws_security_group.cluster[0]: Destruction complete after 1s
+module.vpc.aws_vpc.this[0]: Destroying... [id=<vpc-id-1>]
+module.vpc.aws_vpc.this[0]: Destruction complete after 1s
+
+Apply complete! Resources: 0 added, 0 changed, 89 destroyed.

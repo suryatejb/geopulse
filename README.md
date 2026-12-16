@@ -31,9 +31,15 @@ See the [Kafka](docs/engineering-notes.md#phase-2-kafka) and
 
 ## AWS deployment
 
-**Status:** Stages 1 (EKS foundation), 2 (core app), 3 (Kafka) and 4 (KEDA
-autoscaling and monitoring) are done. The sections after this one (Key results
-onward) are from the local kind cluster.
+**Status:** Stages 1 (EKS foundation), 2 (core app), 3 (Kafka), 4 (KEDA
+autoscaling and monitoring) and 5 (streaming: Redis and Spark) are done. The
+sections after this one (Key results onward) are from the local kind cluster.
+
+![The GeoPulse dashboard on EKS through the ALB, updating while the simulator runs (sped up, frames 5 s apart)](docs/img/aws/stage5/stage5-dashboard-live.gif)
+
+*The dashboard on EKS, through the ALB, December 16, 2026: live per-cell statistics
+from Spark, read from Redis. Headless browser capture, sped up: frames 5 s apart,
+each shown for 0.5 s.*
 
 **Writer outage on EKS:** with the database writer stopped, the API kept
 accepting pings into Kafka. 600 of 600 were accepted, the Kafka backlog grew to
@@ -51,8 +57,14 @@ were stored, each exactly once: 0 lost, 0 duplicates.
 - Stage 4 added KEDA autoscaling, Prometheus, Grafana and alerts. With 36,000
   pings waiting, the writer scaled from 1 to 6 pods, stored them all in 67 seconds
   (0 lost, 0 duplicates) and went back to 1 pod 5 minutes later.
-- The 81-minute Stage 4 session cost an estimated $1.05. After the destroy, the
-  leftover checks found nothing running except the kept image registries.
+- Stage 5 added Redis and the Spark live-statistics job (Spark Operator), with its
+  checkpoint on S3 through Pod Identity instead of a shared disk. In 14 of 14
+  minutes compared, every cell's vehicle count and average speed matched the
+  pings in Citus. After the driver was deleted, a new one continued at the next
+  batch, and its first batch was stored 76 seconds after the deletion. Nothing
+  was counted twice.
+- The 88-minute Stage 5 session cost an estimated $1.20. After the destroy, the
+  leftover checks found nothing running except the kept registries and buckets.
 
 ![Writer outage: backlog grows to 600 while the writer is stopped, then drains to 0 with 600 of 600 stored](docs/img/aws/stage3/stage3-test-b-writer-outage.png)
 

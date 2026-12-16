@@ -1,0 +1,11 @@
+# Spark live-statistics job on EKS, after the driver-restart test
+# rendered from real terminal output, captured 2026-12-16 05:22 UTC
+PS> kubectl -n geopulse get sparkapplication geopulse-live-statistics -o custom-columns='NAME:.metadata.name,STATE:.status.applicationState.state,ATTEMPTS:.status.executionAttempts,DRIVER:.status.driverInfo.podName'; kubectl -n geopulse get pods -l sparkoperator.k8s.io/app-name=geopulse-live-statistics -o custom-columns='POD:.metadata.name,ROLE:.metadata.labels.spark-role,STATUS:.status.phase,NODE-ZONE:.metadata.labels.topology\.kubernetes\.io/zone'; kubectl -n spark-operator get deploy
+NAME                       STATE     ATTEMPTS   DRIVER
+geopulse-live-statistics   RUNNING   3          geopulse-live-statistics-driver
+POD                                                ROLE       STATUS    NODE-ZONE
+geopulse-live-statistics-7b2733a27d47b75d-exec-1   executor   Running   us-east-1a
+geopulse-live-statistics-driver                    driver     Running   us-east-1a
+NAME                                 READY   UP-TO-DATE   AVAILABLE   AGE
+geopulse-spark-operator-controller   1/1     1            1           46m
+geopulse-spark-operator-webhook      1/1     1            1           46m

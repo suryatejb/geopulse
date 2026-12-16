@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="384" viewBox="0 0 848 384">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">This session&#x27;s Spark checkpoint on S3 (per-session prefix in the data bucket, times in UTC)</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-16 05:27 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$env:TZ = &#x27;UTC&#x27;; Push-Location infra\terraform\aws; $bucket = terraform output -raw</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  data_bucket_name; $prefix = terraform output -raw spark_checkpoint_prefix; Pop-Location;</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  $prefix; aws s3 ls s3://$bucket/$prefix/; aws s3 ls s3://$bucket/$prefix/ --recursive</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  --summarize | Select-String &#x27;Total Objects|Total Size&#x27;</text>
+<text x="20" y="169" fill="#c9d1d9">checkpoints/live-stats/session-cb229cfc</text>
+<text x="20" y="190" fill="#c9d1d9">                           PRE commits/</text>
+<text x="20" y="211" fill="#c9d1d9">                           PRE offsets/</text>
+<text x="20" y="232" fill="#c9d1d9">                           PRE sources/</text>
+<text x="20" y="253" fill="#c9d1d9">                           PRE state/</text>
+<text x="20" y="274" fill="#c9d1d9">2026-12-16 04:50:09          0</text>
+<text x="20" y="295" fill="#c9d1d9">2026-12-16 04:51:15         45 metadata</text>
+<text x="20" y="316" fill="#c9d1d9"></text>
+<text x="20" y="337" fill="#c9d1d9">Total Objects: 469</text>
+<text x="20" y="358" fill="#c9d1d9">   Total Size: 1590061</text>
+</g></svg>

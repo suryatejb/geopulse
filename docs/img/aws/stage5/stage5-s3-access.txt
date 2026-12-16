@@ -1,0 +1,16 @@
+# Pod Identity check: the Spark service account and this session's checkpoint prefix
+# rendered from real terminal output, recorded 2026-12-16 04:53 UTC
+PS> .\infra\kubernetes\eks\streaming-tests.ps1 -Test S3Access
+Test S3Access, 04:53:24 UTC
+Image geopulse-spark:6b7ca4a7d67c is already in ECR; not rebuilding.
+Pod Identity credentials endpoint: set
+Pod Identity token file: set
+Access keys in the environment: none
+Session prefix: <data-bucket>/checkpoints/live-stats/session-cb229cfc/
+Write  inside the session prefix: OK
+List   inside the session prefix: OK (1 object: check.txt)
+Read   inside the session prefix: OK (content matches)
+Delete inside the session prefix: OK, exists afterwards: False
+List   of the parent folder checkpoints/: access denied, as expected
+RESULT: PASS
+PASS: Pod Identity credentials reach this session's checkpoint prefix, and only that prefix.

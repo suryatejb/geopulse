@@ -1,0 +1,24 @@
+# remove.ps1: app, Spark job, Redis and this session's S3 checkpoint removed
+# rendered from real terminal output, recorded 2026-12-16 05:29 UTC
+PS> .\infra\kubernetes\eks\remove.ps1
+[showing only the last 20 lines (20 of 52)]
+--- Ingresses (expect none)
+No resources found
+--- LoadBalancer Services (expect none)
+--- KEDA ScaledObjects (expect none)
+No resources found
+--- GeoPulse monitoring objects (expect none)
+--- Kafka resources (expect none)
+No resources found
+--- SparkApplications and Spark pods (expect none)
+No resources found
+No resources found in geopulse namespace.
+--- Redis (expect none)
+--- Objects in this session's Spark checkpoint on S3 (expect 0)
+0
+--- PersistentVolumeClaims (expect none)
+No resources found
+--- PersistentVolumes (expect none)
+No resources found
+
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

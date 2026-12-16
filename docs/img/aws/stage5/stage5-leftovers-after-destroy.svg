@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="1056" viewBox="0 0 898 1056">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">After terraform destroy: nothing left that costs money (us-east-1)  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 05:45 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">$env:AWS_DEFAULT_REGION = &#x27;us-east-1&#x27;; &#x27;--- EKS clusters&#x27;; aws eks list-clusters --query</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  &#x27;clusters&#x27; --output json; &#x27;--- Running EC2 instances&#x27;; aws ec2 describe-instances --filters</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  Name=instance-state-name,Values=pending,running --query &#x27;Reservations[].Instances[].InstanceId</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  &#x27;; &#x27;--- Unattached EBS volumes&#x27;; aws ec2 describe-volumes --filters</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  Name=status,Values=available --query &#x27;Volumes[].VolumeId&#x27;; &#x27;--- EBS volumes tagged</text>
+<text x="53.0" y="190" font-weight="bold" fill="#e6edf3">  project=geopulse&#x27;; aws ec2 describe-volumes --filters Name=tag:project,Values=geopulse --query</text>
+<text x="53.0" y="211" font-weight="bold" fill="#e6edf3">  &#x27;Volumes[].VolumeId&#x27;; &#x27;--- Load balancers (ALB/NLB, classic)&#x27;; aws elbv2</text>
+<text x="53.0" y="232" font-weight="bold" fill="#e6edf3">  describe-load-balancers --query &#x27;LoadBalancers[].LoadBalancerName&#x27;; aws elb</text>
+<text x="53.0" y="253" font-weight="bold" fill="#e6edf3">  describe-load-balancers --query &#x27;LoadBalancerDescriptions[].LoadBalancerName&#x27;; &#x27;--- Target</text>
+<text x="53.0" y="274" font-weight="bold" fill="#e6edf3">  groups&#x27;; aws elbv2 describe-target-groups --query &#x27;TargetGroups[].TargetGroupName&#x27;; &#x27;--- NAT</text>
+<text x="53.0" y="295" font-weight="bold" fill="#e6edf3">  gateways (pending/available)&#x27;; aws ec2 describe-nat-gateways --filter</text>
+<text x="53.0" y="316" font-weight="bold" fill="#e6edf3">  Name=state,Values=pending,available --query &#x27;NatGateways[].NatGatewayId&#x27;; &#x27;--- Elastic IPs&#x27;;</text>
+<text x="53.0" y="337" font-weight="bold" fill="#e6edf3">  aws ec2 describe-addresses --query &#x27;Addresses[].AllocationId&#x27;; &#x27;--- EKS log groups&#x27;; aws logs</text>
+<text x="53.0" y="358" font-weight="bold" fill="#e6edf3">  describe-log-groups --log-group-name-prefix /aws/eks --query &#x27;logGroups[].logGroupName&#x27;; &#x27;---</text>
+<text x="53.0" y="379" font-weight="bold" fill="#e6edf3">  VPCs tagged project=geopulse&#x27;; aws ec2 describe-vpcs --filters</text>
+<text x="53.0" y="400" font-weight="bold" fill="#e6edf3">  Name=tag:project,Values=geopulse --query &#x27;Vpcs[].VpcId&#x27;; &#x27;--- IAM roles named geopulse*&#x27;; aws</text>
+<text x="53.0" y="421" font-weight="bold" fill="#e6edf3">  iam list-roles --query &#x27;Roles[?starts_with(RoleName, `geopulse`)].RoleName&#x27;; &#x27;--- Spark</text>
+<text x="53.0" y="442" font-weight="bold" fill="#e6edf3">  checkpoint objects in the data bucket (expect 0)&#x27;; $env:TZ = &#x27;UTC&#x27;; $bucket = terraform</text>
+<text x="53.0" y="463" font-weight="bold" fill="#e6edf3">  -chdir=infra\terraform\aws\bootstrap output -raw data_bucket_name; aws s3 ls</text>
+<text x="53.0" y="484" font-weight="bold" fill="#e6edf3">  s3://$bucket/checkpoints/ --recursive --summarize | Select-String &#x27;Total Objects&#x27;</text>
+<text x="20" y="505" fill="#c9d1d9">--- EKS clusters</text>
+<text x="20" y="526" fill="#c9d1d9">[]</text>
+<text x="20" y="547" fill="#c9d1d9">--- Running EC2 instances</text>
+<text x="20" y="568" fill="#c9d1d9">[]</text>
+<text x="20" y="589" fill="#c9d1d9">--- Unattached EBS volumes</text>
+<text x="20" y="610" fill="#c9d1d9">[]</text>
+<text x="20" y="631" fill="#c9d1d9">--- EBS volumes tagged project=geopulse</text>
+<text x="20" y="652" fill="#c9d1d9">[]</text>
+<text x="20" y="673" fill="#c9d1d9">--- Load balancers (ALB/NLB, classic)</text>
+<text x="20" y="694" fill="#c9d1d9">[]</text>
+<text x="20" y="715" fill="#c9d1d9">[]</text>
+<text x="20" y="736" fill="#c9d1d9">--- Target groups</text>
+<text x="20" y="757" fill="#c9d1d9">[]</text>
+<text x="20" y="778" fill="#c9d1d9">--- NAT gateways (pending/available)</text>
+<text x="20" y="799" fill="#c9d1d9">[]</text>
+<text x="20" y="820" fill="#c9d1d9">--- Elastic IPs</text>
+<text x="20" y="841" fill="#c9d1d9">[]</text>
+<text x="20" y="862" fill="#c9d1d9">--- EKS log groups</text>
+<text x="20" y="883" fill="#c9d1d9">[]</text>
+<text x="20" y="904" fill="#c9d1d9">--- VPCs tagged project=geopulse</text>
+<text x="20" y="925" fill="#c9d1d9">[]</text>
+<text x="20" y="946" fill="#c9d1d9">--- IAM roles named geopulse*</text>
+<text x="20" y="967" fill="#c9d1d9">[]</text>
+<text x="20" y="988" fill="#c9d1d9">--- Spark checkpoint objects in the data bucket (expect 0)</text>
+<text x="20" y="1009" fill="#c9d1d9"></text>
+<text x="20" y="1030" fill="#c9d1d9">Total Objects: 0</text>
+</g></svg>
