@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="832" height="510" viewBox="0 0 832 510">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Lake permissions on EKS: Pod Identity, Glue and S3, allowed only for this session</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-16 20:19 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\lake-tests.ps1 -Test Permissions</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[20:19:33] Lake permission check (Glue and S3, Pod Identity)</text>
+<text x="20" y="127" fill="#c9d1d9">Pod Identity credentials endpoint: set</text>
+<text x="20" y="148" fill="#c9d1d9">Pod Identity token file: set</text>
+<text x="20" y="169" fill="#c9d1d9">Access keys in the environment: none</text>
+<text x="20" y="190" fill="#c9d1d9">Catalog: glue, database: geopulse_analytics</text>
+<text x="20" y="211" fill="#c9d1d9">Lake prefix: &lt;data-bucket&gt;/lake/session-35fe2ed8/</text>
+<text x="20" y="232" fill="#c9d1d9">Checkpoint prefix: &lt;data-bucket&gt;/checkpoints/archiver/session-35fe2ed8/</text>
+<text x="20" y="253" fill="#c9d1d9">ALLOWED  Glue: read this session&#x27;s database: OK</text>
+<text x="20" y="274" fill="#c9d1d9">ALLOWED  Iceberg table in this database, files in the lake prefix: OK (created, wrote 1 row,</text>
+<text x="20" y="295" fill="#c9d1d9">  read it back, dropped; 5</text>
+<text x="20" y="316" fill="#c9d1d9">files -&gt; 0)</text>
+<text x="20" y="337" fill="#c9d1d9">ALLOWED  S3: the archiver&#x27;s checkpoint prefix: OK (wrote, listed 1 object, deleted)</text>
+<text x="20" y="358" fill="#c9d1d9">REFUSED  Glue: list the tables of another database (default): OK (access denied)</text>
+<text x="20" y="379" fill="#c9d1d9">REFUSED  Glue: create a database: OK (access denied)</text>
+<text x="20" y="400" fill="#c9d1d9">REFUSED  S3: list lake/ (above this session&#x27;s prefix): OK (access denied)</text>
+<text x="20" y="421" fill="#c9d1d9">REFUSED  S3: write under lake/ outside this session: OK (access denied)</text>
+<text x="20" y="442" fill="#c9d1d9">REFUSED  S3: list the live-statistics checkpoints: OK (access denied)</text>
+<text x="20" y="463" fill="#c9d1d9">RESULT: PASS</text>
+<text x="20" y="484" fill="#c9d1d9">PASS: Permissions</text>
+</g></svg>

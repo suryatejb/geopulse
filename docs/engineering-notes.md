@@ -1225,9 +1225,24 @@ projection and Iceberg sink, a bounded deterministic backfill generator, and
 tested batch transformations for busiest H3 cells and hourly traffic counts.
 The MinIO and archiver manifests plus a guarded deployment script are also in
 place, as are a bounded-backfill SparkApplication and a standalone Airflow
-deployment with a nightly DAG. They have not been run. The analytics and
+deployment with a nightly DAG. They have not been run on kind. The analytics and
 generated backfill are tested against local Spark data, not against an Iceberg
 table.
+
+**Update for the AWS migration (Stage 6).** The lake code now picks its catalog by
+configuration: `LAKE_CATALOG=hadoop` (kind: MinIO through `LAKE_S3_ENDPOINT`) or
+`glue` (EKS: the AWS Glue Data Catalog and S3 through Pod Identity, with no keys). The
+Iceberg runtime and the full AWS SDK bundle are now in the Spark image, pinned and
+checksummed, so the kind manifests no longer download them. The archiver, backfill and
+batch jobs and snapshot expiry ran end to end first in the Spark image against local
+Kafka and an S3/Glue emulator, then on EKS on December 16, 2026: every ping reached the
+lake once across an archiver restart, the batch matched Citus in every cell-minute, and
+Airflow ran the batch and the expiry through the Spark Operator. Details are in
+[aws-results.md](aws-results.md#stage-6-data-lake-phase-7). Not updated on kind: the
+standalone Airflow deployment (`infra/kubernetes/phase7/airflow.yaml`,
+`deploy-airflow.ps1`) still uses the old executor setup, while the DAG now reads its
+SparkApplication files from a ConfigMap, so it would need that ConfigMap before it
+can run there. None of the Phase 7 kind manifests have been run.
 
 The archiver retains the Kafka topic, partition, offset, timestamp, key, and
 original binary message value. Parsed ping fields are additional columns, not

@@ -71,6 +71,16 @@ are UTC.
   - [39. The Spark checkpoint moved from a shared disk to S3](#39-the-spark-checkpoint-moved-from-a-shared-disk-to-s3)
   - [40. Spark's jars are in the image, and its pods reserve half a CPU](#40-sparks-jars-are-in-the-image-and-its-pods-reserve-half-a-cpu)
   - [41. Smaller observations from Stage 5](#41-smaller-observations-from-stage-5)
+- Stage 6 (data lake)
+  - [42. Spark's executors started without their JVM options](#42-sparks-executors-started-without-their-jvm-options)
+  - [43. Changing a running pod's image killed the permission check](#43-changing-a-running-pods-image-killed-the-permission-check)
+  - [44. Input piped into `kubectl exec` arrived empty](#44-input-piped-into-kubectl-exec-arrived-empty)
+  - [45. Switching on a scheduled DAG starts a run at once](#45-switching-on-a-scheduled-dag-starts-a-run-at-once)
+  - [46. Comments in job templates are not just comments](#46-comments-in-job-templates-are-not-just-comments)
+  - [47. The emulator could not prove the refusals](#47-the-emulator-could-not-prove-the-refusals)
+  - [48. The lake moved from MinIO keys to Glue and Pod Identity](#48-the-lake-moved-from-minio-keys-to-glue-and-pod-identity)
+  - [49. Airflow, the archiver's trigger and snapshot expiry](#49-airflow-the-archivers-trigger-and-snapshot-expiry)
+  - [50. Smaller observations from Stage 6](#50-smaller-observations-from-stage-6)
 - [Anticipated, not yet encountered](#anticipated-not-yet-encountered-from-the-readiness-review)
 - [Common questions](#common-questions)
 
@@ -1159,8 +1169,9 @@ a time. If the two pods land on different nodes, the second fails with a
 - **Before the session,** inside the built Spark image against a local Kafka,
   Redis and S3 emulator, the job matched 8 of 8 cell-minutes. It then continued
   from its checkpoint after being killed (batches 0 to 10, no gap). The MinIO
-  images could not be pulled, so the emulator was moto. moto does not enforce
-  IAM, so the "access denied" half could only be shown on AWS.
+  images could not be pulled, so the emulator was moto. moto does not evaluate
+  the `s3:prefix` condition the refusal relies on, so the "access denied" half
+  could only be shown on AWS (corrected in entry 47).
 - **In the session,** the Pod Identity check passed, including the denial, and
   the restart test continued from S3 (entry 36).
 
@@ -1231,6 +1242,285 @@ need nothing from the internet.
 
 ---
 
+## 42. Spark's executors started without their JVM options
+
+**Status:** Encountered (December 16, 2026, Stage 6 session, test b, first run).
+
+**Problem:** the backfill job failed on AWS. Its executors stopped with
+`java.lang.reflect.InaccessibleObjectException`, thrown by Arrow's memory code.
+Iceberg's fast (vectorized) Parquet reader uses Arrow, and on Java 21 Arrow needs
+the JVM option `--add-opens=java.base/java.nio=ALL-UNNAMED`. Spark sets that option
+for the executors, but it hands executor JVM options to the executor pod as
+environment variables (`SPARK_JAVA_OPT_0`, `_1`, ...). Spark's own image has a
+start script that adds them to the `java` command. Ours, `streaming/entrypoint.sh`,
+did not. The driver was fine, because its options reach it another way.
+
+**Why it was not found before:** the offline run started Spark with
+`--master local[2]`, where the executors run inside the driver's JVM, so no
+separate executor was ever started. Stage 5's live-statistics job did run
+separate executors on EKS, but it never reads Iceberg, so the missing option made
+no difference there.
+
+**Fix:** Claude Code stopped, showed the error and the cause, and I approved the
+fix. The entrypoint now reads every `SPARK_JAVA_OPT_<n>` in numeric order and passes
+them to `java` before the memory settings, as Spark's own image does. It was
+tested locally with a stand-in `java` (order, a value with spaces, no options), then
+committed, rebuilt, pushed and deployed. On the cluster, the executors' command
+lines then showed the option, and test b passed.
+
+**Takeaway:** a custom container entrypoint takes over every job of the one it
+replaces, including ones nobody wrote down. Test the jobs in the layout they will
+run in, with separate executors.
+
+---
+
+## 43. Changing a running pod's image killed the permission check
+
+**Status:** Encountered (December 16, 2026, Stage 6 session, deploy, second run).
+
+**Problem:** after the new Spark image (entry 42), `deploy.ps1` ran again. Its step 4
+applies the lake-query pod, a helper pod with the Spark image, and runs the
+permission check inside it. The pod already existed, so applying it with the new
+image changed the running pod in place: Kubernetes restarted its container with the
+new image, and the check running inside was killed (exit code 137). The script then
+reported:
+
+```text
+The lake permission check failed (see above). Nothing else was deployed
+```
+
+That message was misleading: the permissions were fine, the check had simply been
+stopped.
+
+**Fix:** Claude Code stopped and explained, and I approved two changes to
+`deploy.ps1`. Step 4 now deletes the lake-query pod first and waits until it is
+gone. And it tells the two cases apart: if the check prints no `RESULT:` line, the
+script says the check did not finish (with its exit code), not that permissions
+failed. The third run passed.
+
+**Takeaway:** for a pod you run commands in, recreate it rather than change it. And
+an error message should say what was seen, not what it probably means.
+
+---
+
+## 44. Input piped into `kubectl exec` arrived empty
+
+**Status:** Encountered (December 16, 2026, Stage 6 session, test c three times,
+test d once).
+
+**Problem:** test c stopped three times with:
+
+```text
+No busy cells found for the late pings.
+```
+
+To pick the cells for its late pings, the test reads the live statistics from Redis.
+It sent a small Lua script to `redis-cli` by piping it into `kubectl exec -i`.
+Checked by hand, Redis held the statistics and the live job was fully caught up,
+yet inside the test the export returned no rows: the script had arrived empty. Test
+d then failed the same way: the trigger's settings, also piped into
+`kubectl exec -i`, arrived empty and `airflow dags trigger` exited with code 1.
+The test's other piped command (SQL into `psql`) worked throughout. Why the input
+arrived empty only in these runs, in Windows PowerShell 5.1, was not pinned down.
+
+**Fix:** the input no longer goes through standard input. The scripts encode it as
+base64 and pass it as an argument; the pod decodes it (`base64 -d`). Test c passed
+on the next run, and test d too. While finding this, Claude Code started the DAG
+once by hand to check the trigger; that run also succeeded and is the extra run in
+the Airflow image.
+
+**Takeaway:** in Windows PowerShell 5.1, piping text into a native command is
+fragile. For small inputs, an argument is simpler and can be checked.
+
+---
+
+## 45. Switching on a scheduled DAG starts a run at once
+
+**Status:** Caught before it happened (December 16, 2026, offline Airflow run
+before the session).
+
+**Problem:** the nightly DAG has the schedule `0 2 * * *` and `catchup=False`. In
+the offline run, switching the DAG on started a run immediately, for the most recent
+02:00. `catchup=False` stops Airflow from running every missed night, but it still
+runs the latest one. On EKS that would have started an unplanned batch at deploy
+time. And the cluster lives about two hours a session, so a real 02:00 run would
+never come.
+
+**Fix:** Claude Code proposed and I approved making the DAG manual-only on EKS: the
+DAG reads `GEOPULSE_BATCH_SCHEDULE` and has no schedule when it is `none`, which
+`airflow.yaml` sets. Elsewhere the default is still `0 2 * * *`. On EKS the DAG is
+on from the start and runs only when triggered (test d).
+
+**Takeaway:** "no catch-up" does not mean "nothing runs when switched on". Decide
+what a schedule should do on a cluster that is never up at that time.
+
+---
+
+## 46. Comments in job templates are not just comments
+
+**Status:** Caught before it happened (December 16, 2026, offline checks before the
+session).
+
+**Problem:** two comments would have broken a job:
+
+- **Jinja reads comments.** Airflow fills in the batch job's SparkApplication file
+  with Jinja before submitting it. A YAML comment in it showed an example with
+  `{{ ... }}`. YAML ignores comments, but Jinja runs first and does not, so the
+  offline Airflow run failed to render the file.
+- **The placeholder check reads comments.** `deploy.ps1` stops if any
+  `__WORD__` is left after it fills in values (entry 38). A comment in a job file
+  mentioned the placeholder style with such a word, which would have stopped the
+  deploy. A reference check Claude Code ran over all Stage 6 files found it.
+
+**Fix:** both comments were reworded. The files now contain `{{ ... }}` only where
+Airflow is meant to fill in a value.
+
+**Takeaway:** a file that is a template for some tool is code for that tool,
+comments included.
+
+---
+
+## 47. The emulator could not prove the refusals
+
+**Status:** Caught before it happened (December 16, 2026, offline run before the
+session; proven on AWS in the session).
+
+**Problem:** offline, the lake ran against moto, an emulator of S3, Glue and IAM.
+moto does apply IAM policies, so it refused creating a Glue database and writing
+outside the session's lake. But it does not evaluate everything AWS does:
+
+- it ignores `s3:prefix` conditions, so it allowed listing `lake/` and the live
+  job's checkpoints;
+- it ignores Glue resource ARNs, so it allowed listing another database's tables;
+- it checks bulk deletes (`DeleteObjects`) against the bucket, not against each
+  key as AWS does. So with the real policy, Iceberg's deletes were refused and,
+  without an error, nothing was deleted: snapshot expiry and `DROP TABLE ... PURGE`
+  reported success and left every file.
+
+**Fix:**
+
+- For the offline run only, the emulator's policy was adjusted for the bulk-delete
+  difference; the real policy is unchanged.
+- The permission check now counts the files left at the table's location after
+  `DROP TABLE ... PURGE` and fails if any remain, so a refused delete can no longer
+  pass silently. On AWS it went from 5 files to 0.
+- The three refusals moto could not show were proven on AWS: all 5 refusals in the
+  permission check were "access denied".
+
+**Correction to Stage 5:** entry 39 first said moto "does not enforce IAM". More
+exactly, it does enforce IAM policies, but not the `s3:prefix` condition that Stage
+5's refusal relies on, so only AWS could show it. The conclusion was right; the
+reason was not precise. Entry 39 now says this.
+
+**Takeaway:** an emulator shows what works, much less what is refused. Make each
+check count its result (files left, objects listed), and prove the refusals on the
+real service.
+
+---
+
+## 48. The lake moved from MinIO keys to Glue and Pod Identity
+
+**Status:** Anticipated, handled in advance (readiness review must-fix 4, 5, 6 and
+7; checked in the Stage 6 session).
+
+**Problem:** the kind lake code had never run, and it was written for MinIO:
+
+- `lake_session.py` always set a MinIO endpoint, path-style access and static keys
+  (must-fix 4);
+- Iceberg used its file-based (Hadoop) catalog, which needs an atomic rename to
+  commit safely; S3 has no rename (must-fix 5);
+- the jobs read static MinIO credentials (must-fix 6);
+- the bucket name `geopulse` was written into the manifests (must-fix 7).
+
+**How it was handled:** Claude Code proposed this design and I approved it:
+
+- **Catalog by configuration.** `LAKE_CATALOG=glue` on EKS: the AWS Glue Data
+  Catalog, with Iceberg's own S3 file client, no endpoint and no keys. `hadoop`
+  with a MinIO endpoint stays for kind.
+- **One Glue database,** `geopulse_analytics`, created and destroyed by Terraform.
+- **Pod Identity.** The lake's service account may use that database and its
+  tables, and read, write and delete only under `lake/session-<random id>/` and the
+  archiver's checkpoint prefix.
+- **A fresh lake every session.** Kafka is new each session, so an old lake's Kafka
+  offsets would not match it. `remove.ps1` deletes the files, the destroy deletes the
+  database, and a 3-day lifecycle rule catches anything missed.
+- **No fixed names.** The bucket and prefixes come from Terraform outputs and are
+  filled in by `deploy.ps1`.
+- **Libraries in the image.** Iceberg 1.12.0 and the AWS SDK bundle are pinned and
+  checksummed in the Spark image, as in entry 40.
+
+**Checked:** offline, all jobs ran end to end against the emulator (with entry
+47's limits). On AWS, the permission check passed (3 allowed checks, 5 refusals), the
+archiver lost nothing across a driver restart, and the batch matched Citus in 867 of
+867 cell-minutes.
+
+**Cost of the choice:** the Spark image grew from about 1.07 to 1.25 GB compressed.
+
+**Takeaway:** "works with MinIO" is not "works with S3". The catalog, the
+credentials and the names each had to change.
+
+---
+
+## 49. Airflow, the archiver's trigger and snapshot expiry
+
+**Status:** Anticipated, handled in advance (readiness review must-fix 12 and
+should-fix 7 and 9; checked in the Stage 6 session).
+
+**Problem:**
+
+- Airflow was set to the SequentialExecutor, which Airflow 3 no longer has
+  (must-fix 12).
+- The DAG read a SparkApplication file baked into the Airflow image, so every job
+  change meant a new image; and nothing said how Airflow should be updated without
+  two copies running (should-fix 9).
+- The archiver had no trigger, so it committed as fast as it could, each commit
+  adding small files and a snapshot; and nothing ever expired old snapshots
+  (should-fix 7).
+
+**How it was handled:** Claude Code proposed and I approved:
+
+- **Airflow 3.1.3, one pod:** the API server, the scheduler and the DAG processor
+  as three containers, LocalExecutor, and SQLite on a 2 GiB gp3 volume. Not a
+  production layout (that would be PostgreSQL and separate deployments), but the
+  smallest that runs Airflow 3 properly. SQLite allows one writer at a time, so
+  parallelism is 2, one replica, and the Recreate strategy, so an update never runs
+  two schedulers on one file.
+- **Job templates in a ConfigMap,** rendered by `deploy.ps1` with the session's
+  image and names. The Airflow image holds only the DAG and the web server settings.
+- **The archiver commits once a minute.**
+- **A maintenance job expires snapshots** older than a cut-off, keeping at least
+  the newest 5, and the nightly DAG runs it after the batch.
+- **No password anywhere:** Terraform generates the Airflow secrets. The UI image
+  was taken through `kubectl port-forward` on 127.0.0.1 as a read-only user.
+
+**Checked:** in the session, the DAG run succeeded (batch, then expiry) in 202 s,
+and the expiry test took `raw_pings` from 39 snapshots to 5 with the rows unchanged.
+
+**Takeaway:** a scheduler on one SQLite file is fine for one user, as long as there
+is never a second scheduler.
+
+---
+
+## 50. Smaller observations from Stage 6
+
+- **A fourth node.** The lake jobs and Airflow run next to Stage 5's workload, so
+  the cluster had 4 nodes (16 of the 20 on-demand vCPUs in the quota).
+- **Two display bugs in the test script.** Test b's snapshot list printed
+  "System.Object[]" (PowerShell turned a list into text the wrong way), and test e
+  read only the last 400 lines of the job's log, which missed the `raw_pings`
+  line. Both are fixed, and both tests were run again for the images; they passed
+  again.
+- **Airflow's UI showed local time.** A trial capture before the session showed the
+  computer's time zone. The capture tool now sets the UI to UTC while it takes the image.
+- **A failed capture left nothing to read.** The capture tool now keeps the full
+  output of a failing command, outside the repository and not printed, so the
+  failure can be read without running it again.
+- **The late-ping step waits.** The live statistics for a minute can still be
+  arriving when test c picks its cells, so the step now tries up to 4 times, 15 s
+  apart.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
 These were predicted before any AWS work. Items marked "handled" were solved in
@@ -1288,7 +1578,11 @@ balancers, NAT gateways, IPs, log groups, VPCs, registries) and I review the
 results. The Stage 1 test session cost an estimated $0.19; the Stage 2 session
 with the app running (42 minutes) about $0.40; the Stage 3 session with Kafka
 and four tests (58 minutes) about $0.75; the Stage 4 session with autoscaling,
-monitoring and five tests (81 minutes) about $1.05.
+monitoring and five tests (81 minutes) about $1.05; the Stage 5 streaming session
+(88 minutes) about $1.20; the Stage 6 data-lake session with 4 nodes (133 minutes)
+about $2.30. Cost Explorer's figures for December 14 and 15 (Stages 1 to 3) came to
+$1.53 of usage against about $1.90 estimated, all of it covered by credits (see
+[aws-results.md](aws-results.md#billed-cost)).
 
 **Tell me about a mistake.**
 A failed cluster stayed up for almost three hours. The destroy plan was ready
@@ -1306,7 +1600,8 @@ zone outage stops everything.
 The readiness review recommended it and I chose it: it needs no per-cluster OIDC
 provider, which suits a cluster recreated every session. It is used by the EBS
 CSI driver and, since Stage 2, the AWS Load Balancer Controller. Both worked:
-volumes were created and the ALB came up.
+volumes were created and the ALB came up. Since Stages 5 and 6 the Spark jobs use
+it too, to reach S3 and Glue without any access keys.
 
 **Why Kubernetes 1.36?**
 Claude Code proposed it when writing the Terraform and I approved it: KEDA
@@ -1353,3 +1648,13 @@ backlog was nearly gone by the next check (entry 30). I asked for a run with
 36,000 pings and a written prediction of each step first. It went 1 → 5 → 6 as
 predicted, stored all 36,000 in 67 seconds with 0 lost, and went back to 1 writer
 5 minutes later.
+
+**How do you know the data lake has every ping?**
+The test compares keys, not totals. Each ping is identified by its vehicle and
+sequence number, in Citus and in the lake. Every lake row also keeps the Kafka
+partition and offset it came from, so a message stored twice would show up. In the
+Stage 6 test, 18,000 pings went in, and the comparison found 0 missing, 0 extra and
+0 stored twice, even though the archiver's driver was deleted in the middle. Then
+the batch job, run over the lake, matched Citus in 867 of 867 cell-minutes. The live
+statistics differed from it in exactly 3, the cells where the test had sent late
+pings on purpose, by exactly those pings.

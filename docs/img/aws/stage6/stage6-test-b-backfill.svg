@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="898" height="573" viewBox="0 0 898 573">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test b: the backfill run twice with the same run ID still gives 10,000 rows  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 21:38 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\lake-tests.ps1 -Test Backfill</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[21:38:32] Backfill run 1 (run ID eks-20261216, 10,000 pings, 7 days ending 2026-12-15)</text>
+<text x="20" y="127" fill="#c9d1d9">[21:38:37] Started SparkApplication geopulse-lake-backfill; waiting for it to finish</text>
+<text x="20" y="148" fill="#c9d1d9">[21:39:11]   geopulse-lake-backfill: RUNNING</text>
+<text x="20" y="169" fill="#c9d1d9">[21:39:55]   geopulse-lake-backfill: COMPLETED</text>
+<text x="20" y="190" fill="#c9d1d9">[21:39:56] geopulse-lake-backfill completed in 79 s</text>
+<text x="20" y="211" fill="#c9d1d9">  driver: Backfill merged: records=10000 days=7 vehicles=100 run_id=eks-20261216 end_date=2026-12-15</text>
+<text x="20" y="232" fill="#c9d1d9">  ROWS  DISTINCT_OFFSETS        VEHICLES        FIRST_DAY       LAST_DAY</text>
+<text x="20" y="253" fill="#c9d1d9">  10000 10000   100     2026-12-09      2026-12-15</text>
+<text x="20" y="274" fill="#c9d1d9">[21:40:13] Backfill run 2 (run ID eks-20261216, 10,000 pings, 7 days ending 2026-12-15)</text>
+<text x="20" y="295" fill="#c9d1d9">[21:40:23] Started SparkApplication geopulse-lake-backfill; waiting for it to finish</text>
+<text x="20" y="316" fill="#c9d1d9">[21:40:59]   geopulse-lake-backfill: RUNNING</text>
+<text x="20" y="337" fill="#c9d1d9">[21:41:45]   geopulse-lake-backfill: COMPLETED</text>
+<text x="20" y="358" fill="#c9d1d9">[21:41:46] geopulse-lake-backfill completed in 83 s</text>
+<text x="20" y="379" fill="#c9d1d9">  driver: Backfill merged: records=10000 days=7 vehicles=100 run_id=eks-20261216 end_date=2026-12-15</text>
+<text x="20" y="400" fill="#c9d1d9">  ROWS  DISTINCT_OFFSETS        VEHICLES        FIRST_DAY       LAST_DAY</text>
+<text x="20" y="421" fill="#c9d1d9">  10000 10000   100     2026-12-09      2026-12-15</text>
+<text x="20" y="442" fill="#c9d1d9">raw_pings snapshots (newest last):</text>
+<text x="20" y="463" fill="#c9d1d9">  21:20:02  append         2999 rows added</text>
+<text x="20" y="484" fill="#c9d1d9">  21:21:03  append         1303 rows added</text>
+<text x="20" y="505" fill="#c9d1d9">  21:39:51  overwrite     10000 rows added</text>
+<text x="20" y="526" fill="#c9d1d9">  21:41:38  overwrite     10000 rows added</text>
+<text x="20" y="547" fill="#c9d1d9">PASS: Backfill (10,000 rows after the first run, still 10,000 after the second)</text>
+</g></svg>

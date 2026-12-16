@@ -1,0 +1,33 @@
+# After terraform destroy: nothing left that costs money, and the lake and Glue database are gone (us-east-1)
+# rendered from real terminal output, captured 2026-12-16 22:01 UTC
+PS> $env:AWS_DEFAULT_REGION = 'us-east-1'; '--- EKS clusters'; aws eks list-clusters --query 'clusters' --output json; '--- Running EC2 instances'; aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running --query 'Reservations[].Instances[].InstanceId'; '--- Unattached EBS volumes'; aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes[].VolumeId'; '--- EBS volumes tagged project=geopulse'; aws ec2 describe-volumes --filters Name=tag:project,Values=geopulse --query 'Volumes[].VolumeId'; '--- Load balancers (ALB/NLB, classic)'; aws elbv2 describe-load-balancers --query 'LoadBalancers[].LoadBalancerName'; aws elb describe-load-balancers --query 'LoadBalancerDescriptions[].LoadBalancerName'; '--- Target groups'; aws elbv2 describe-target-groups --query 'TargetGroups[].TargetGroupName'; '--- NAT gateways (pending/available)'; aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available --query 'NatGateways[].NatGatewayId'; '--- Elastic IPs'; aws ec2 describe-addresses --query 'Addresses[].AllocationId'; '--- EKS log groups'; aws logs describe-log-groups --log-group-name-prefix /aws/eks --query 'logGroups[].logGroupName'; '--- VPCs tagged project=geopulse'; aws ec2 describe-vpcs --filters Name=tag:project,Values=geopulse --query 'Vpcs[].VpcId'; '--- IAM roles named geopulse*'; aws iam list-roles --query 'Roles[?starts_with(RoleName, `geopulse`)].RoleName'; '--- Glue databases named geopulse*'; aws glue get-databases --query 'DatabaseList[?starts_with(Name, `geopulse`)].Name'; $env:TZ = 'UTC'; $bucket = terraform -chdir=infra\terraform\aws\bootstrap output -raw data_bucket_name; '--- Objects under checkpoints/ in the data bucket (expect 0)'; aws s3 ls s3://$bucket/checkpoints/ --recursive --summarize | Select-String 'Total Objects'; '--- Objects under lake/ in the data bucket (expect 0)'; aws s3 ls s3://$bucket/lake/ --recursive --summarize | Select-String 'Total Objects'
+--- EKS clusters
+[]
+--- Running EC2 instances
+[]
+--- Unattached EBS volumes
+[]
+--- EBS volumes tagged project=geopulse
+[]
+--- Load balancers (ALB/NLB, classic)
+[]
+[]
+--- Target groups
+[]
+--- NAT gateways (pending/available)
+[]
+--- Elastic IPs
+[]
+--- EKS log groups
+[]
+--- VPCs tagged project=geopulse
+[]
+--- IAM roles named geopulse*
+[]
+--- Glue databases named geopulse*
+[]
+--- Objects under checkpoints/ in the data bucket (expect 0)
+
+Total Objects: 0
+--- Objects under lake/ in the data bucket (expect 0)
+Total Objects: 0

@@ -32,8 +32,9 @@ See the [Kafka](docs/engineering-notes.md#phase-2-kafka) and
 ## AWS deployment
 
 **Status:** Stages 1 (EKS foundation), 2 (core app), 3 (Kafka), 4 (KEDA
-autoscaling and monitoring) and 5 (streaming: Redis and Spark) are done. The
-sections after this one (Key results onward) are from the local kind cluster.
+autoscaling and monitoring), 5 (streaming: Redis and Spark) and 6 (data lake:
+Iceberg, Glue and Airflow) are done. The sections after this one (Key results
+onward) are from the local kind cluster.
 
 ![The GeoPulse dashboard on EKS through the ALB, updating while the simulator runs (sped up, frames 5 s apart)](docs/img/aws/stage5/stage5-dashboard-live.gif)
 
@@ -46,8 +47,14 @@ accepting pings into Kafka. 600 of 600 were accepted, the Kafka backlog grew to
 600 while Citus stayed flat, and 21 seconds after the writer came back all 600
 were stored, each exactly once: 0 lost, 0 duplicates.
 
-- Terraform builds an EKS 1.36 cluster in us-east-1 with 3 nodes, nodes and disks
-  in one Availability Zone. It is created and destroyed each session.
+**Live vs batch on EKS:** the nightly batch job, run over the data lake, matched
+the pings in Citus in 867 of 867 map-cell minutes. The live statistics matched the
+batch everywhere except 3 cells, the ones where the test had sent pings 138 seconds
+late on purpose: the live job drops late pings, the batch counts them.
+
+- Terraform builds an EKS 1.36 cluster in us-east-1 (3 nodes, 4 since Stage 6),
+  nodes and disks in one Availability Zone. It is created and destroyed each
+  session.
 - Stage 2 ran the API and Citus (coordinator and two workers on gp3 volumes)
   behind an ALB open only to my IP.
 - Stage 3 added a 3-broker Kafka cluster (Strimzi, each message on 3 brokers) and
@@ -63,7 +70,13 @@ were stored, each exactly once: 0 lost, 0 duplicates.
   pings in Citus. After the driver was deleted, a new one continued at the next
   batch, and its first batch was stored 76 seconds after the deletion. Nothing
   was counted twice.
-- The 88-minute Stage 5 session cost an estimated $1.20. After the destroy, the
+- Stage 6 added the data lake: Iceberg tables on S3 cataloged in AWS Glue, an
+  archiver that copies every Kafka message into the lake once a minute, backfill,
+  batch and snapshot-expiry Spark jobs, and Airflow starting them through the
+  Spark Operator. The jobs use Pod Identity with no access keys, limited to the
+  session's lake. All 18,000 pings of a run reached the lake once (0 lost, 0
+  duplicates), across a deleted archiver driver.
+- The 133-minute Stage 6 session cost an estimated $2.30. After the destroy, the
   leftover checks found nothing running except the kept registries and buckets.
 
 ![Writer outage: backlog grows to 600 while the writer is stopped, then drains to 0 with 600 of 600 stored](docs/img/aws/stage3/stage3-test-b-writer-outage.png)
@@ -110,8 +123,8 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 4 | Citus sharding and migration | Done |
 | 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
 | 6 | Alerts, tracing, and failure testing | Complete for the bounded local scope |
-| 7 | Data lake and batch analytics | In progress (archiver foundation; not deployed) |
-| AWS | EKS migration with Terraform: foundation, core app, Kafka, KEDA autoscaling and monitoring (Stages 1 to 4) | Done; streaming next |
+| 7 | Data lake and batch analytics | Done on EKS (AWS Stage 6); the kind manifests are not run |
+| AWS | EKS migration with Terraform: foundation, core app, Kafka, KEDA autoscaling and monitoring, streaming, data lake (Stages 1 to 6) | Done; load testing (Stage 7) next |
 
 ## Quickstart
 
@@ -232,18 +245,21 @@ for the remaining validation.
 
 ### Phase 7: data lake and batch analytics
 
-**Status:** In progress. The archiver, bounded deterministic backfill
-generator, and H3/hourly batch transformations have local tests; the
-MinIO, Spark, and standalone Airflow deployment configuration is checked in
-but has not been run. Live lake verification remains.
+**Status:** Done on EKS. Phase 7 was first deployed as AWS Stage 6: Iceberg on
+S3 with the Glue catalog, Pod Identity, and Airflow starting the batch through the
+Spark Operator. The archive, backfill, live-vs-batch, snapshot-expiry and Airflow
+tests passed there ([results](docs/aws-results.md#stage-6-data-lake-phase-7)). The
+kind manifests (MinIO, standalone Airflow) are checked in but have not been run,
+and the kind Airflow is not yet updated for the DAG's new job templates.
 
 The archiver is designed to preserve each Kafka record's original bytes and
 topic/partition/offset, including records that cannot be parsed as pings. It
 also extracts ping fields for later analytics and writes by event day to an
-Iceberg table in MinIO. The batch job calculates busiest H3 cells and hourly
+Iceberg table (in MinIO on kind, in S3 on EKS). The batch job calculates busiest H3 cells and hourly
 traffic counts from valid pings and writes them to an Iceberg report table.
 The backfill generator defaults to 10,000 records across seven days and caps a
-run at 100,000 records; it has not yet written to a live lake. The Spark
+run at 100,000 records; on EKS it wrote 10,000 records to the lake twice with
+the same run ID and still had 10,000 rows. The Spark
 checkpoint is required for restart-safe streaming; losing or replacing it is
 not covered by an exactly-once claim.
 The 30-day and billion-ping figures in the project plan are examples, not the

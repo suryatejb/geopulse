@@ -1,0 +1,36 @@
+# Test e: snapshot expiry removes old Iceberg snapshots and their files; rows unchanged
+# rendered from real terminal output, captured 2026-12-16 21:42 UTC
+PS> .\infra\kubernetes\eks\lake-tests.ps1 -Test Expiry
+[21:42:22] Lake tables before expiry
+  TABLE	ROWS	SNAPSHOTS	DATA_FILES
+  batch_reports	369	3	1
+  cell_minute_stats	6021	3	1
+  raw_pings	100007	7	42
+  
+  SOURCE	ROWS
+  backfill-eks-20261216	10000
+  pings	90007
+[21:42:50] Started SparkApplication geopulse-lake-maintenance; waiting for it to finish
+[21:43:25]   geopulse-lake-maintenance: RUNNING
+[21:44:20]   geopulse-lake-maintenance: COMPLETED
+[21:44:21] geopulse-lake-maintenance completed in 91 s
+  driver: Expiring snapshots older than 2026-12-16 21:33:27 UTC, keeping at least the newest 5
+  driver: raw_pings: snapshots 7 -> 5, files deleted 2 ({'deleted_data_files_count': 0, 
+'deleted_position_delete_files_count': 0, 'deleted_equality_delete_files_count': 0, 'deleted_manifest_files_count': 0, 
+'deleted_manifest_lists_count': 2, 'deleted_statistics_files_count': 0})
+  driver: batch_reports: snapshots 3 -> 3, files deleted 0 ({'deleted_data_files_count': 0, 
+'deleted_position_delete_files_count': 0, 'deleted_equality_delete_files_count': 0, 'deleted_manifest_files_count': 0, 
+'deleted_manifest_lists_count': 0, 'deleted_statistics_files_count': 0})
+  driver: cell_minute_stats: snapshots 3 -> 3, files deleted 0 ({'deleted_data_files_count': 0, 
+'deleted_position_delete_files_count': 0, 'deleted_equality_delete_files_count': 0, 'deleted_manifest_files_count': 0, 
+'deleted_manifest_lists_count': 0, 'deleted_statistics_files_count': 0})
+[21:44:23] Lake tables after expiry
+  TABLE	ROWS	SNAPSHOTS	DATA_FILES
+  batch_reports	369	3	1
+  cell_minute_stats	6021	3	1
+  raw_pings	100007	5	42
+  
+  SOURCE	ROWS
+  backfill-eks-20261216	10000
+  pings	90007
+PASS: Expiry (raw_pings snapshots 7 -> 5, rows unchanged at 100007)

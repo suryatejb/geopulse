@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1046" height="804" viewBox="0 0 1046 804">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test e: snapshot expiry removes old Iceberg snapshots and their files; rows unchanged  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 21:42 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\lake-tests.ps1 -Test Expiry</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[21:42:22] Lake tables before expiry</text>
+<text x="20" y="127" fill="#c9d1d9">  TABLE ROWS    SNAPSHOTS       DATA_FILES</text>
+<text x="20" y="148" fill="#c9d1d9">  batch_reports 369     3       1</text>
+<text x="20" y="169" fill="#c9d1d9">  cell_minute_stats     6021    3       1</text>
+<text x="20" y="190" fill="#c9d1d9">  raw_pings     100007  7       42</text>
+<text x="20" y="211" fill="#c9d1d9"></text>
+<text x="20" y="232" fill="#c9d1d9">  SOURCE        ROWS</text>
+<text x="20" y="253" fill="#c9d1d9">  backfill-eks-20261216 10000</text>
+<text x="20" y="274" fill="#c9d1d9">  pings 90007</text>
+<text x="20" y="295" fill="#c9d1d9">[21:42:50] Started SparkApplication geopulse-lake-maintenance; waiting for it to finish</text>
+<text x="20" y="316" fill="#c9d1d9">[21:43:25]   geopulse-lake-maintenance: RUNNING</text>
+<text x="20" y="337" fill="#c9d1d9">[21:44:20]   geopulse-lake-maintenance: COMPLETED</text>
+<text x="20" y="358" fill="#c9d1d9">[21:44:21] geopulse-lake-maintenance completed in 91 s</text>
+<text x="20" y="379" fill="#c9d1d9">  driver: Expiring snapshots older than 2026-12-16 21:33:27 UTC, keeping at least the newest 5</text>
+<text x="20" y="400" fill="#c9d1d9">  driver: raw_pings: snapshots 7 -&gt; 5, files deleted 2 ({&#x27;deleted_data_files_count&#x27;: 0,</text>
+<text x="20" y="421" fill="#c9d1d9">&#x27;deleted_position_delete_files_count&#x27;: 0, &#x27;deleted_equality_delete_files_count&#x27;: 0, &#x27;deleted_manifest_files_count&#x27;: 0,</text>
+<text x="20" y="442" fill="#c9d1d9">&#x27;deleted_manifest_lists_count&#x27;: 2, &#x27;deleted_statistics_files_count&#x27;: 0})</text>
+<text x="20" y="463" fill="#c9d1d9">  driver: batch_reports: snapshots 3 -&gt; 3, files deleted 0 ({&#x27;deleted_data_files_count&#x27;: 0,</text>
+<text x="20" y="484" fill="#c9d1d9">&#x27;deleted_position_delete_files_count&#x27;: 0, &#x27;deleted_equality_delete_files_count&#x27;: 0, &#x27;deleted_manifest_files_count&#x27;: 0,</text>
+<text x="20" y="505" fill="#c9d1d9">&#x27;deleted_manifest_lists_count&#x27;: 0, &#x27;deleted_statistics_files_count&#x27;: 0})</text>
+<text x="20" y="526" fill="#c9d1d9">  driver: cell_minute_stats: snapshots 3 -&gt; 3, files deleted 0 ({&#x27;deleted_data_files_count&#x27;: 0,</text>
+<text x="20" y="547" fill="#c9d1d9">&#x27;deleted_position_delete_files_count&#x27;: 0, &#x27;deleted_equality_delete_files_count&#x27;: 0, &#x27;deleted_manifest_files_count&#x27;: 0,</text>
+<text x="20" y="568" fill="#c9d1d9">&#x27;deleted_manifest_lists_count&#x27;: 0, &#x27;deleted_statistics_files_count&#x27;: 0})</text>
+<text x="20" y="589" fill="#c9d1d9">[21:44:23] Lake tables after expiry</text>
+<text x="20" y="610" fill="#c9d1d9">  TABLE ROWS    SNAPSHOTS       DATA_FILES</text>
+<text x="20" y="631" fill="#c9d1d9">  batch_reports 369     3       1</text>
+<text x="20" y="652" fill="#c9d1d9">  cell_minute_stats     6021    3       1</text>
+<text x="20" y="673" fill="#c9d1d9">  raw_pings     100007  5       42</text>
+<text x="20" y="694" fill="#c9d1d9"></text>
+<text x="20" y="715" fill="#c9d1d9">  SOURCE        ROWS</text>
+<text x="20" y="736" fill="#c9d1d9">  backfill-eks-20261216 10000</text>
+<text x="20" y="757" fill="#c9d1d9">  pings 90007</text>
+<text x="20" y="778" fill="#c9d1d9">PASS: Expiry (raw_pings snapshots 7 -&gt; 5, rows unchanged at 100007)</text>
+</g></svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1038" height="1119" viewBox="0 0 1038 1119">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test c: live statistics vs the nightly batch vs Citus, per H3 cell and minute, with late pings  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">captured 2026-12-16 21:14 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\lake-tests.ps1 -Test LiveVsBatch</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[21:14:26] Starting the simulator: 50 vehicles for 360 s</text>
+<text x="20" y="127" fill="#c9d1d9">[21:17:46] Sending late pings for minute 21:15 into its busiest cells</text>
+<text x="20" y="148" fill="#c9d1d9">  Sent late     ping into 882a100d37fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="169" fill="#c9d1d9">  Sent late     ping into 882a100d37fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="190" fill="#c9d1d9">  Sent late     ping into 882a107255fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="211" fill="#c9d1d9">  Sent late     ping into 882a107255fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="232" fill="#c9d1d9">  Sent late     ping into 882a1008b7fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="253" fill="#c9d1d9">  Sent late     ping into 882a1008b7fffff, recorded 21:15:30 (138 s before sending): HTTP 202</text>
+<text x="20" y="274" fill="#c9d1d9">  Sent on time  ping into 882a100d37fffff, recorded 21:17:43 (5 s before sending): HTTP 202</text>
+<text x="20" y="295" fill="#c9d1d9">  simulator: Expected pings: 18000</text>
+<text x="20" y="316" fill="#c9d1d9">  simulator: Accepted pings: 18000</text>
+<text x="20" y="337" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="358" fill="#c9d1d9">  simulator: Elapsed:       360.45 seconds</text>
+<text x="20" y="379" fill="#c9d1d9">[21:20:26] Waiting 45 s for the live job&#x27;s last batch</text>
+<text x="20" y="400" fill="#c9d1d9">[21:21:20] Citus holds 90007 pings; waiting for the archiver (it commits once a minute)</text>
+<text x="20" y="421" fill="#c9d1d9">[21:22:22]   the lake holds 90007 pings</text>
+<text x="20" y="442" fill="#c9d1d9">[21:23:22]   the lake holds 90007 pings</text>
+<text x="20" y="463" fill="#c9d1d9">[21:23:22] Running the batch job over 1 day(s) ending 2026-12-16</text>
+<text x="20" y="484" fill="#c9d1d9">[21:23:26] Started SparkApplication geopulse-lake-batch; waiting for it to finish</text>
+<text x="20" y="505" fill="#c9d1d9">[21:24:01]   geopulse-lake-batch: RUNNING</text>
+<text x="20" y="526" fill="#c9d1d9">[21:25:08]   geopulse-lake-batch: COMPLETED</text>
+<text x="20" y="547" fill="#c9d1d9">[21:25:09] geopulse-lake-batch completed in 103 s</text>
+<text x="20" y="568" fill="#c9d1d9">  driver: Batch report written: start_date=2026-12-16 end_date=2026-12-16 busiest_limit=10</text>
+<text x="20" y="589" fill="#c9d1d9">tables=batch_reports,cell_minute_stats</text>
+<text x="20" y="610" fill="#c9d1d9">[21:25:11] Comparing live, batch and Citus for minutes 21:15-21:19 UTC</text>
+<text x="20" y="631" fill="#c9d1d9">MINUTE   CELLS   PINGS BATCH=CITUS LIVE=BATCH LATE PINGS</text>
+<text x="20" y="652" fill="#c9d1d9">21:15      176    3006         176        173          6</text>
+<text x="20" y="673" fill="#c9d1d9">21:16      172    3000         172        172          0</text>
+<text x="20" y="694" fill="#c9d1d9">21:17      175    3001         175        175          0</text>
+<text x="20" y="715" fill="#c9d1d9">21:18      171    3000         171        171          0</text>
+<text x="20" y="736" fill="#c9d1d9">21:19      173    3000         173        173          0</text>
+<text x="20" y="757" fill="#c9d1d9"></text>
+<text x="20" y="778" fill="#c9d1d9">Cells where the live statistics and the batch differ:</text>
+<text x="20" y="799" fill="#c9d1d9">  MINUTE  H3 CELL                 CITUS         LIVE        BATCH BATCH ON-TIME  LATE  WHY</text>
+<text x="20" y="820" fill="#c9d1d9">  21:15   882a1008b7fffff     25 / 41.0    23 / 36.0    25 / 41.0     23 / 36.0     2  2 late pings: the batch counts</text>
+<text x="20" y="841" fill="#c9d1d9">them, the live job dropped them</text>
+<text x="20" y="862" fill="#c9d1d9">  21:15   882a100d37fffff     26 / 46.3    24 / 41.9    26 / 46.3     24 / 41.9     2  2 late pings: the batch counts</text>
+<text x="20" y="883" fill="#c9d1d9">them, the live job dropped them</text>
+<text x="20" y="904" fill="#c9d1d9">  21:15   882a107255fffff     25 / 48.4    23 / 44.0    25 / 48.4     23 / 44.0     2  2 late pings: the batch counts</text>
+<text x="20" y="925" fill="#c9d1d9">them, the live job dropped them</text>
+<text x="20" y="946" fill="#c9d1d9">  (vehicles / average km/h per cell and minute)</text>
+<text x="20" y="967" fill="#c9d1d9"></text>
+<text x="20" y="988" fill="#c9d1d9">Batch vs Citus (every ping):        0 cell-minutes differ</text>
+<text x="20" y="1009" fill="#c9d1d9">Live vs batch (on-time pings only): 0 cell-minutes differ</text>
+<text x="20" y="1030" fill="#c9d1d9">Live vs batch (every ping):         3 differ, 3 explained by late pings</text>
+<text x="20" y="1051" fill="#c9d1d9">Pings too close to the watermark to classify: 0</text>
+<text x="20" y="1072" fill="#c9d1d9">RESULT: PASS cells=867 batch_vs_citus=0 live_vs_batch=3 explained=3 late_pings=6 borderline=0</text>
+<text x="20" y="1093" fill="#c9d1d9">PASS: LiveVsBatch (batch = Citus everywhere; live = batch except where late pings explain it)</text>
+</g></svg>

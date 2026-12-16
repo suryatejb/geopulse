@@ -12,7 +12,7 @@ not billed amounts, unless a row says otherwise.
 - The cluster is created at the start of each working session and destroyed at
   the end. Only a small bootstrap stack stays: an S3 bucket for Terraform state,
   two monthly budget alerts, the ECR image repositories and (since Stage 5) an S3
-  data bucket for Spark's checkpoints and, later, the data lake.
+  data bucket for Spark's checkpoints and (since Stage 6) the data lake.
 - Infrastructure is Terraform in [infra/terraform/aws/](../infra/terraform/aws/).
   Its [README](../infra/terraform/aws/README.md) is the step-by-step runbook.
 
@@ -41,7 +41,8 @@ Problems hit along the way, and how they were handled, are in
 | 3. Kafka | 3-broker Kafka, API in Kafka mode; a writer outage and a broker loss lose no pings | Writer outage: 600 of 600 stored, backlog 600 drained in 21 s, 0 lost, 0 duplicates. Broker loss: back in 28.8 s on the same disk, 900 of 900 stored, no failed request. 58-minute session, about $0.75 | [Stage 3](#stage-3-kafka) |
 | 4. Autoscaling and monitoring | KEDA scales the Kafka writer on backlog; Prometheus, Grafana and alerts on EKS | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, back to 1 writer after 5 min, 0 lost, 0 duplicates. Both Kafka alerts fired, reached the API and resolved. 81-minute session, about $1.05 | [Stage 4](#stage-4-scaling-and-observability) |
 | 5. Streaming | Redis and the Spark live-statistics job, with its checkpoint on S3 through Pod Identity; the dashboard shows live data through the ALB | Spark vs Citus: 14 of 14 minutes, 2,437 cells, 0 differences. Driver deleted: new driver continued at the next batch (205 → 206), first new batch 76 s after the deletion, nothing counted twice. 3-minute-old ping dropped, 20-second-old ping counted. 63,836 requests through the ALB, 0 HTTP 502s. 88-minute session, about $1.20 | [Stage 5](#stage-5-streaming) |
-| 6 and 7 | Data lake, load testing | Not started | [Stage 6](#stage-6-data-lake-phase-7) |
+| 6. Data lake | Iceberg tables on S3 with the Glue catalog, the lake archiver, backfill, batch and snapshot-expiry jobs, Airflow; Pod Identity with no access keys | Archive: 18,000 of 18,000 pings in the lake, 0 lost, 0 extra, 0 duplicates, across a driver restart. Batch vs Citus: 867 of 867 cell-minutes equal; live vs batch differ only in the 3 cells given late pings on purpose. Backfill twice: still 10,000 rows. Expiry: 39 → 5 snapshots, rows unchanged. Airflow DAG run: success in 202 s. 133-minute session with 4 nodes, about $2.30 | [Stage 6](#stage-6-data-lake-phase-7) |
+| 7. Load testing | | Not started | [Stage 7](#stage-7-load-testing) |
 
 **Contents:** [Stage 1](#stage-1-foundation-eks-network-storage-registries) ·
 [Stage 2](#stage-2-core-app-citus-api-alb) ·
@@ -54,7 +55,11 @@ Problems hit along the way, and how they were handled, are in
 [Stage 5](#stage-5-streaming) ([Spark job and checkpoint](#spark-job-and-checkpoint),
 [test a](#test-a-live-statistics-vs-citus), [test b](#test-b-driver-restart),
 [test c](#test-c-late-data)) ·
-[Stages 6 and 7](#stage-6-data-lake-phase-7)
+[Stage 6](#stage-6-data-lake-phase-7) ([lake permissions](#lake-permissions),
+[test a](#test-a-archive), [test b](#test-b-backfill),
+[test c](#test-c-live-vs-batch-vs-citus), [test e](#test-e-snapshot-expiry),
+[test d](#test-d-airflow)) · [Stage 7](#stage-7-load-testing) ·
+[Billed cost](#billed-cost)
 
 ---
 
@@ -304,7 +309,7 @@ All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests	32.0
 | Resources left running after teardown | none, apart from the bootstrap stack |
 
 The billed cost per day comes from Cost Explorer once AWS has published the data
-(about a day later). It will be added here, with the Stage 2 session.
+(about a day later). See [Billed cost](#billed-cost).
 
 ---
 
@@ -1392,8 +1397,287 @@ Problems found in this stage and their fixes are in
 
 ## Stage 6: Data lake (Phase 7)
 
-Not started. Phase 7 is currently out of scope.
+**Status:** done (December 16, 2026).
+
+**Headline result:** the data lake ran on EKS for the first time anywhere (Phase 7
+had never been deployed, not even on kind). The archiver copied every ping Kafka
+received into an Iceberg table on S3: **18,000 of 18,000, 0 lost, 0 extra, 0
+duplicates**, across a deleted driver. The nightly batch job, run over the lake,
+matched Citus in **867 of 867 cell-minutes**. The live statistics matched the batch
+everywhere except 3 cells, and each of those 3 differences is exactly the 2 late pings
+the test sent there on purpose (the live job drops late pings, the batch counts them).
+Airflow started the batch and the snapshot expiry through the Spark Operator, and
+the run succeeded. No access keys exist anywhere: the jobs reach S3 and Glue through
+Pod Identity, and the permission check proved on AWS that they are refused outside
+this session's lake.
+
+![Test c: live statistics vs the nightly batch vs Citus, per H3 cell and minute; the only differences are the 3 cells that received late pings](img/aws/stage6/stage6-test-c-live-vs-batch.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 21:14 to
+21:25 UTC.*
+
+**Scope:** local Phase 7, on EKS:
+
+- **Iceberg tables in S3, cataloged in AWS Glue.** One Glue database,
+  `geopulse_analytics`, created by Terraform. Its tables keep their files under
+  `lake/session-<random id>/` in the data bucket. Iceberg 1.12.0 and the AWS SDK
+  bundle are in the Spark image, pinned and checksummed like the Kafka jars.
+- **The archiver:** a Spark streaming job that copies every Kafka message into the
+  `raw_pings` table once a minute, with the original bytes and the Kafka topic,
+  partition and offset. Its checkpoint is on S3, under its own session prefix.
+- **The backfill job:** writes 10,000 generated historical pings (100 vehicles,
+  7 days) with a MERGE on the Kafka coordinates, so running it again changes
+  nothing.
+- **The batch job:** recomputes per H3 cell and minute statistics from the lake
+  (`cell_minute_stats`) and a daily report (`batch_reports`).
+- **Snapshot expiry:** a maintenance job that expires old Iceberg snapshots and
+  deletes the files only they used.
+- **Airflow 3.1.3:** one pod with LocalExecutor and SQLite on a 2 GiB gp3 volume. Its
+  nightly DAG runs the batch, then the expiry, as SparkApplications through the
+  Spark Operator. On EKS the DAG runs only when started by hand (the cluster never
+  lives until 02:00 UTC).
+- **Pod Identity for the lake:** a role for the lake's service account. It may use
+  the one Glue database and its tables, read, write and delete only under this
+  session's lake prefix and the archiver's checkpoint prefix, and nothing else.
+- **The lake is reset every session.** `remove.ps1` deletes the session's lake and
+  checkpoint files and counts 0 left; `terraform destroy` deletes the Glue
+  database. A 3-day lifecycle rule on `lake/session-` is the safety net.
+- **4 core nodes** instead of 3, for the Spark jobs and Airflow next to Stage 5's
+  workload (on-demand vCPU quota 20; 4 × m5.xlarge use 16).
+- **Scripts:** `deploy.ps1` runs the permission check before anything else of the
+  lake is deployed and stops if it fails; `lake-tests.ps1` has the tests below.
+
+It also closes seven items from the readiness review:
+
+| Item | What was wrong | Now |
+|---|---|---|
+| Must-fix 4 | `lake_session.py` always set a MinIO endpoint, path-style access and static keys | The catalog is chosen by `LAKE_CATALOG`: `glue` on EKS (no endpoint, no keys), `hadoop` with a MinIO endpoint on kind. The check on AWS printed "Access keys in the environment: none" |
+| Must-fix 5 | Iceberg's file-based (Hadoop) catalog on S3, which needs an atomic rename that S3 does not have | The AWS Glue Data Catalog, with Iceberg's S3 file client. Commits go through Glue |
+| Must-fix 6 | Static MinIO credentials in the job manifests | Pod Identity, limited to the session's lake and checkpoint prefixes and one Glue database. 5 refusals were checked on AWS |
+| Must-fix 7 | The bucket name `geopulse` was written into the manifests | The bucket and prefixes come from Terraform outputs, filled in by `deploy.ps1`, which stops if any placeholder is left |
+| Must-fix 12 | Airflow used the SequentialExecutor, which Airflow 3 no longer has | LocalExecutor, with a parallelism of 2 because SQLite allows one writer at a time |
+| Should-fix 7 | The archiver had no trigger (a commit, and new small files, as fast as it could), and nothing expired old snapshots | A 1-minute trigger, and a maintenance job that expires snapshots; the nightly DAG runs it after the batch |
+| Should-fix 9 | The DAG read a SparkApplication file baked into the Airflow image | The job templates are a ConfigMap rendered by `deploy.ps1`, so the image only has the DAG; one replica with the Recreate strategy, so two schedulers never share the SQLite file |
+
+Load testing is not part of this stage.
+
+**How to run it:** [infra/terraform/aws/README.md](../infra/terraform/aws/README.md)
+(bootstrap apply for the lifecycle rule, then apply, `deploy.ps1`, the lake tests in
+section 12, and `remove.ps1` before destroy).
+
+### Session (December 16, 2026)
+
+| Step | Result |
+|---|---|
+| Preflight | AWS sign-in OK; IP matches the allow-list; no leftovers from earlier sessions (clusters, instances, NAT gateways, load balancers, volumes, Elastic IPs, Glue databases) |
+| Images | built and pushed before the apply: `geopulse-spark:ffe82041f0b2` (now with Iceberg, about 1.25 GB compressed) and `geopulse-airflow:ffe82041f0b2` (about 0.62 GB); the API image `6b7ca4a7d67c` was reused. After a fix (entry 42), `geopulse-spark:a15e0bea8e47` was pushed at 20:37 |
+| Bootstrap | 1 changed: the data bucket's lifecycle rules (`checkpoints/` and `lake/session-` after 3 days, incomplete uploads after 1 day), checked after the apply |
+| Plan | 101 to add (Stage 5's 89, plus the Glue database, the lake's role with its policy, attachment, Pod Identity association, service account and role binding, the `airflow` namespace, its Secret and three generated values) |
+| Apply | 19:48:11 to 20:09:15 (21m04s), 101 added, 0 errors; 4 nodes Ready in us-east-1a |
+| `deploy.ps1` | first run 20:10:14 to 20:19:02 (8m48s), permission check passed. After the image fix, the second run stopped on a bug in our script (entry 43); the third, 20:39:28 to 20:43:10 (3m42s), succeeded |
+| Tests | 20:19 to 21:36: permissions, archive (a), backfill (b), live vs batch (c), snapshot expiry (e), Airflow (d); all passed. Before passing, b failed once on the image bug (entry 42), c three times and d once on a test-script bug (entry 44). b and e were run again at 21:38 and 21:42 for cleaner images; both passed |
+| `remove.ps1` | 21:45:12 to 21:47:22 (2m10s), including the lake and both checkpoints on S3 |
+| Destroy plan | 101 to destroy |
+| Destroy | 21:49:41 to 22:01:33 (11m52s), 101 destroyed, 0 errors |
+| Time the cluster existed | 133 minutes (19:48 to 22:01) |
+| Estimated cost | about $2.30 (about $1.00 to $1.05/h: Stage 5's cluster plus a fourth node; S3 and Glue requests for one session cost well under a cent) |
+
+### Lake permissions
+
+`deploy.ps1` runs this check in a pod with the lake's own image and service account
+before the archiver starts. It ran there (20:19 UTC) and again as a recorded test.
+The "refused" half could not be shown before the session: the local emulator
+(moto) does not evaluate IAM conditions on S3 prefixes or Glue resources.
+
+| Check (as the lake's service account) | Result |
+|---|---|
+| Credentials | from Pod Identity; no access keys in the pod |
+| Read this session's Glue database | allowed |
+| Create an Iceberg table there, write 1 row, read it back, drop it with its files | allowed; 5 files written, 0 left after the drop |
+| Write, list and delete in the archiver's checkpoint prefix | allowed |
+| List the tables of another Glue database (`default`) | **refused** |
+| Create a Glue database | **refused** |
+| List `lake/` (above this session's prefix) | **refused** |
+| Write under `lake/` outside this session | **refused** |
+| List the live-statistics job's checkpoints | **refused** |
+
+![Lake permission check: allowed inside this session's lake, refused everywhere else](img/aws/stage6/stage6-permissions.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 20:19 UTC.
+The bucket name is replaced with a placeholder. The line break inside "5 files -> 0"
+is in the real output.*
+
+### Test a: archive
+
+50 vehicles sent one ping per second for 360 s through the ALB. After about 2
+minutes the test deleted the archiver's driver pod, as if its node had failed.
+It then looked up every ping in Citus (by vehicle and sequence number) in the lake,
+and checked that no Kafka message (partition and offset) was stored twice.
+
+| Measure | Result |
+|---|---|
+| Pings sent, accepted, in Citus | 18,000, 18,000, 18,000 |
+| In the lake | 18,000 |
+| Lost, extra, duplicates | 0, 0, 0 |
+| New driver running | 37 s after the deletion |
+| Archiver commits (Iceberg snapshots) | epochs 0 to 2 by the old driver, 3 to 7 by the new one; the same streaming query; 0 epochs committed twice |
+
+![Test a: 18,000 pings in Citus and in the lake, 0 lost, 0 extra, 0 duplicates, across a driver restart](img/aws/stage6/stage6-test-a-archive.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 20:20 to
+20:29 UTC. The streaming query's ID is replaced with a placeholder.*
+
+### Test b: backfill
+
+The backfill job ran twice with the same run ID. Both runs ended with 10,000 rows,
+10,000 distinct offsets, 100 vehicles, December 9 to 15. The second run replaced the
+first run's rows instead of adding to them. Each run took about 80 s.
+
+![Test b: 10,000 rows after the first run and still 10,000 after the second](img/aws/stage6/stage6-test-b-backfill.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 21:38 UTC.
+This is the second passing run. The first, at 20:43, also ended with 10,000 rows
+after each run, but its snapshot list printed "System.Object[]" instead of the
+values, a display bug in the test script that is now fixed.*
+
+### Test c: live vs batch vs Citus
+
+50 vehicles sent pings for 360 s. About 3 minutes in, the test sent 2 late pings into
+each of the 3 busiest cells of minute 21:15, recorded 138 s before they were sent.
+The live job's watermark is 1 minute, so it drops them. Citus and the lake keep
+them. After the archiver had committed every ping, the batch job ran over the lake.
+For every cell and minute from 21:15 to 21:19 the test then compared three sources:
+Citus (every ping), the batch job, and the live statistics in Redis.
+
+| Minute (UTC) | Cells | Pings | Batch = Citus | Live = batch | Late pings |
+|---|---|---|---|---|---|
+| 21:15 | 176 | 3,006 | 176 | 173 | 6 |
+| 21:16 | 172 | 3,000 | 172 | 172 | 0 |
+| 21:17 | 175 | 3,001 | 175 | 175 | 0 |
+| 21:18 | 171 | 3,000 | 171 | 171 | 0 |
+| 21:19 | 173 | 3,000 | 173 | 173 | 0 |
+
+- **Batch vs Citus:** 0 of 867 cell-minutes differ.
+- **Live vs batch, on-time pings only:** 0 differ.
+- **Live vs batch, every ping:** 3 differ, the 3 cells with the late pings. In each,
+  the batch has 2 more vehicles than the live job (for example 25 vehicles at
+  41.0 km/h vs 23 at 36.0), and the batch's on-time-only numbers equal the live ones.
+- Pings too close to the watermark to classify: 0.
+
+The batch job took 103 s. The image is at the top of this section.
+
+### Test e: snapshot expiry
+
+Every archiver commit and every backfill run adds an Iceberg snapshot. The
+maintenance job expires snapshots older than a cut-off, keeping at least the newest
+5, and deletes the files no remaining snapshot uses.
+
+| Run | `raw_pings` snapshots | Rows before and after |
+|---|---|---|
+| First, 21:25 to 21:28 | 39 → 5 | 100,007 (10,000 backfill + 90,007 from Kafka), unchanged |
+| Second, 21:42 to 21:45 (image) | 7 → 5; 2 old files deleted | 100,007, unchanged |
+
+Each run took 91 s. In the second run the other two tables had 3 snapshots each,
+fewer than the 5 kept, so nothing was expired there.
+
+![Test e, second run: raw_pings snapshots 7 → 5, rows unchanged at 100,007](img/aws/stage6/stage6-test-e-expiry.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 21:42 UTC.
+The first run's image is not used: it missed the `raw_pings` line because the test
+read only the last 400 lines of the job's log (now the whole log).*
+
+### Test d: Airflow
+
+The test started the nightly DAG by hand with a 1-day batch for December 16 and an
+expiry of snapshots older than a day, then followed it.
+
+| Measure | Result |
+|---|---|
+| DAG run | started 21:32:55, success after 202 s |
+| `run_spark_batch` (SparkApplication) | 21:32:56 to 21:34:38, success |
+| `expire_snapshots` (SparkApplication) | 21:34:38 to 21:36:03, success |
+
+![Test d: the DAG run triggered by hand, both SparkApplications running in turn, success in 202 s](img/aws/stage6/stage6-test-d-airflow.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 21:32 UTC.*
+
+![Airflow's page for the same run: both tasks succeeded, times in UTC](img/aws/stage6/stage6-airflow-dag-run.png)
+
+*Headless browser capture through `kubectl port-forward` on 127.0.0.1, signed in as
+a read-only user, December 16, 21:36 UTC. The grid on the left shows two runs: the
+earlier one, at 21:29, was started by hand while finding the test-script bug
+(entry 44), and also succeeded.*
+
+### Teardown
+
+| Item | Result |
+|---|---|
+| `remove.ps1` | as in Stage 5, plus Airflow and its volume claim, both lake SparkApplications and the lake-query pod; then it deleted the session's lake and checkpoint files on S3 and counted 0 left (2m10s). The Glue database still had its 3 tables, deleted with it by the destroy |
+| Check before destroy | in AWS: 0 load balancers, 0 unattached volumes; the 4 volumes in use were the nodes' own disks (checked but not captured as an image) |
+| Destroy | 101 destroyed (21:49:41 to 22:01:33) |
+| Leftover check (us-east-1) | 0 clusters, instances, volumes, load balancers, target groups, NAT gateways, Elastic IPs, EKS log groups, project VPCs, `geopulse` IAM roles and `geopulse` Glue databases; 0 objects under `checkpoints/` and `lake/` |
+| Kept on purpose | ECR repositories; state bucket; data bucket (empty under `checkpoints/` and `lake/`); budgets |
+
+![remove.ps1's final checks: nothing left in the cluster, 0 objects in the lake and both checkpoints](img/aws/stage6/stage6-remove.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 21:47 UTC.
+Only the final checks are shown; the lines above them are the "deleted" lines.*
+
+![terraform apply of the destroy plan: 101 destroyed](img/aws/stage6/stage6-destroy.png)
+
+*Rendered from real terminal output, recorded December 16, 22:01 UTC. Only the last
+lines are shown.*
+
+![After the destroy, every leftover check is empty, no Glue database is left and the lake holds 0 objects](img/aws/stage6/stage6-leftovers-after-destroy.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 22:01 UTC.*
+
+### Stage 6 totals
+
+| Item | Value |
+|---|---|
+| Sessions | 1 (successful) |
+| Cluster time | 133 minutes |
+| Estimated cost | about $2.30 (list prices; actual bill not yet checked) |
+| Build time (apply + deploy) | about 34 minutes for the apply and the first deploy (21m04s and 8m48s); a fix and two more deploy runs came later |
+| Teardown time (remove + destroy) | about 16 minutes |
+| Tests | 6 of 6 passed (permissions, archive, backfill, live vs batch, snapshot expiry, Airflow). The lake matched Citus ping for ping (18,000 of 18,000) and cell for cell (867 of 867); the live statistics differed only where late pings were sent on purpose |
+
+Problems found in this stage and their fixes are in
+[aws-lessons-learned.md](aws-lessons-learned.md), entries 42 to 50.
 
 ## Stage 7: Load testing
 
 Not started.
+
+## Billed cost
+
+The costs in each stage are estimates from list prices. Cost Explorer gives the
+billed usage per day, about a day later. It was queried on December 16 at about
+18:50 UTC, for the days that were complete: December 14 and 15. AWS still marked
+both days as estimated. Usage is shown before credits; the credits row is what the
+account's credits covered.
+
+| Service | December 14 | December 15 |
+|---|---|---|
+| EC2 instances (EC2-Compute) | none | $0.5351 |
+| EC2-Other (NAT gateway, EBS volumes, public IPv4) | $0.1350 | $0.2935 |
+| EKS (control plane) | $0.2155 | $0.2749 |
+| Load balancers (ELB) | none | $0.0450 |
+| VPC | $0.0121 | $0.0196 |
+| S3 | $0.0001 | $0.0005 |
+| Payment Cryptography | none | $0.0002 |
+| ECR | none | $0.0001 |
+| **Usage before credits** | **$0.3627** | **$1.1691** |
+| Credits | −$0.3627 | −$1.1691 |
+| **Billed** | **$0.00** | **$0.00** |
+
+- **December 14** was the first, failed Stage 1 apply (from 21:34; no node ever
+  ran, so there are no EC2 instance charges).
+- **December 15** was the rest of that session, until its destroy at 01:20, then
+  the successful Stage 1 session, Stage 2 and Stage 3.
+- Together, those sessions were estimated at about $1.90 (Stage 1 about $0.75,
+  Stage 2 about $0.40, Stage 3 about $0.75). Cost Explorer shows $1.53 of usage for
+  the two days, so the estimates were on the high side.
+- December 16 (Stages 4, 5 and 6) was not complete in billing yet; it will be
+  added here once it is.

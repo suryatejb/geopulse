@@ -1,0 +1,17 @@
+# Test d: Airflow runs the nightly DAG by hand; the batch and expiry SparkApplications succeed
+# rendered from real terminal output, captured 2026-12-16 21:32 UTC
+PS> .\infra\kubernetes\eks\lake-tests.ps1 -Test Airflow
+[21:32:49] Triggering geopulse_nightly_batch by hand: 
+{"days":1,"end_date":"2026-12-16","older_than_minutes":1440,"retain_last":10}
+[21:32:55] DAG run manual__2026-12-16T21:32:55.030846+00:00 queued
+[21:33:11]   SparkApplication geopulse-lake-batch-85cmewi8: <none>
+[21:33:17]   DAG run: running
+[21:33:33]   SparkApplication geopulse-lake-batch-85cmewi8: RUNNING
+[21:35:00]   SparkApplication geopulse-lake-maintenance-a02cnsb6: <none>
+[21:35:22]   SparkApplication geopulse-lake-maintenance-a02cnsb6: RUNNING
+[21:36:12]   DAG run: success
+Tasks:
+  run_spark_batch    success  2026-12-16T21:32:56.265248+00:00 -> 2026-12-16T21:34:38.290886+00:00
+  expire_snapshots   success  2026-12-16T21:34:38.764718+00:00 -> 2026-12-16T21:36:03.662713+00:00
+UI page for the capture: /dags/geopulse_nightly_batch/runs/manual__2026-12-16T21:32:55.030846+00:00
+PASS: Airflow (the DAG run succeeded in 202 s)

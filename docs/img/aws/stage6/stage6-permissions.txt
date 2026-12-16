@@ -1,0 +1,21 @@
+# Lake permissions on EKS: Pod Identity, Glue and S3, allowed only for this session
+# rendered from real terminal output, captured 2026-12-16 20:19 UTC
+PS> .\infra\kubernetes\eks\lake-tests.ps1 -Test Permissions
+[20:19:33] Lake permission check (Glue and S3, Pod Identity)
+Pod Identity credentials endpoint: set
+Pod Identity token file: set
+Access keys in the environment: none
+Catalog: glue, database: geopulse_analytics
+Lake prefix: <data-bucket>/lake/session-35fe2ed8/
+Checkpoint prefix: <data-bucket>/checkpoints/archiver/session-35fe2ed8/
+ALLOWED  Glue: read this session's database: OK
+ALLOWED  Iceberg table in this database, files in the lake prefix: OK (created, wrote 1 row, read it back, dropped; 5 
+files -> 0)
+ALLOWED  S3: the archiver's checkpoint prefix: OK (wrote, listed 1 object, deleted)
+REFUSED  Glue: list the tables of another database (default): OK (access denied)
+REFUSED  Glue: create a database: OK (access denied)
+REFUSED  S3: list lake/ (above this session's prefix): OK (access denied)
+REFUSED  S3: write under lake/ outside this session: OK (access denied)
+REFUSED  S3: list the live-statistics checkpoints: OK (access denied)
+RESULT: PASS
+PASS: Permissions

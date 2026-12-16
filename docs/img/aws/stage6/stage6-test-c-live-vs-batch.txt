@@ -1,0 +1,51 @@
+# Test c: live statistics vs the nightly batch vs Citus, per H3 cell and minute, with late pings
+# rendered from real terminal output, captured 2026-12-16 21:14 UTC
+PS> .\infra\kubernetes\eks\lake-tests.ps1 -Test LiveVsBatch
+[21:14:26] Starting the simulator: 50 vehicles for 360 s
+[21:17:46] Sending late pings for minute 21:15 into its busiest cells
+  Sent late     ping into 882a100d37fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent late     ping into 882a100d37fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent late     ping into 882a107255fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent late     ping into 882a107255fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent late     ping into 882a1008b7fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent late     ping into 882a1008b7fffff, recorded 21:15:30 (138 s before sending): HTTP 202
+  Sent on time  ping into 882a100d37fffff, recorded 21:17:43 (5 s before sending): HTTP 202
+  simulator: Expected pings: 18000
+  simulator: Accepted pings: 18000
+  simulator: Failed pings:  0
+  simulator: Elapsed:       360.45 seconds
+[21:20:26] Waiting 45 s for the live job's last batch
+[21:21:20] Citus holds 90007 pings; waiting for the archiver (it commits once a minute)
+[21:22:22]   the lake holds 90007 pings
+[21:23:22]   the lake holds 90007 pings
+[21:23:22] Running the batch job over 1 day(s) ending 2026-12-16
+[21:23:26] Started SparkApplication geopulse-lake-batch; waiting for it to finish
+[21:24:01]   geopulse-lake-batch: RUNNING
+[21:25:08]   geopulse-lake-batch: COMPLETED
+[21:25:09] geopulse-lake-batch completed in 103 s
+  driver: Batch report written: start_date=2026-12-16 end_date=2026-12-16 busiest_limit=10 
+tables=batch_reports,cell_minute_stats
+[21:25:11] Comparing live, batch and Citus for minutes 21:15-21:19 UTC
+MINUTE   CELLS   PINGS BATCH=CITUS LIVE=BATCH LATE PINGS
+21:15      176    3006         176        173          6
+21:16      172    3000         172        172          0
+21:17      175    3001         175        175          0
+21:18      171    3000         171        171          0
+21:19      173    3000         173        173          0
+
+Cells where the live statistics and the batch differ:
+  MINUTE  H3 CELL                 CITUS         LIVE        BATCH BATCH ON-TIME  LATE  WHY
+  21:15   882a1008b7fffff     25 / 41.0    23 / 36.0    25 / 41.0     23 / 36.0     2  2 late pings: the batch counts 
+them, the live job dropped them
+  21:15   882a100d37fffff     26 / 46.3    24 / 41.9    26 / 46.3     24 / 41.9     2  2 late pings: the batch counts 
+them, the live job dropped them
+  21:15   882a107255fffff     25 / 48.4    23 / 44.0    25 / 48.4     23 / 44.0     2  2 late pings: the batch counts 
+them, the live job dropped them
+  (vehicles / average km/h per cell and minute)
+
+Batch vs Citus (every ping):        0 cell-minutes differ
+Live vs batch (on-time pings only): 0 cell-minutes differ
+Live vs batch (every ping):         3 differ, 3 explained by late pings
+Pings too close to the watermark to classify: 0
+RESULT: PASS cells=867 batch_vs_citus=0 live_vs_batch=3 explained=3 late_pings=6 borderline=0
+PASS: LiveVsBatch (batch = Citus everywhere; live = batch except where late pings explain it)

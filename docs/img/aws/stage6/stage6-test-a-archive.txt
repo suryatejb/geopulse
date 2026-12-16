@@ -1,0 +1,35 @@
+# Test a: every ping Citus stored is in the lake once, across an archiver driver restart
+# rendered from real terminal output, captured 2026-12-16 20:20 UTC
+PS> .\infra\kubernetes\eks\lake-tests.ps1 -Test Archive
+[20:20:15] Starting the simulator: 50 vehicles for 360 s
+[20:22:31] Deleting the archiver driver pod (as if its node failed)
+[20:23:08] A new driver is running, 37 s after the deletion
+[20:24:20] The new driver's first commit: epoch 3 at 20:23:46 UTC
+  simulator: Expected pings: 18000
+  simulator: Accepted pings: 18000
+  simulator: Failed pings:  0
+  simulator: Elapsed:       360.46 seconds
+[20:26:23] Citus holds 18000 pings; waiting for the archiver (it commits once a minute)
+[20:27:22]   the lake holds 18000 pings
+[20:28:19]   the lake holds 18000 pings
+
+Archiver commits around the restart (one Iceberg snapshot each):
+  UTC       DRIVER       ROWS  EPOCH  STREAMING QUERY
+  20:17:33  old                    0  <uuid-1>
+  20:21:08  old          2200      1  <uuid-1>
+  20:22:03  old          3000      2  <uuid-1>
+  20:23:46  new          4750      3  <uuid-1>
+  20:24:04  new          1250      4  <uuid-1>
+  20:25:03  new          3000      5  <uuid-1>
+  20:26:02  new          3000      6  <uuid-1>
+  20:27:04  new           800      7  <uuid-1>
+Old driver's last epoch: 2; new driver's first: 3; streaming queries: 1; epochs committed twice: 0
+[20:28:45] Comparing every ping in Citus with the lake
+Pings in Citus                                  18000
+Messages in the lake (topic pings)              18000
+Lost (in Citus, not in the lake)                    0
+Extra (in the lake, not in Citus)                   0
+Duplicates (same Kafka message twice)               0
+Pings Kafka received twice (not an error)           0
+RESULT: PASS lost=0 extra=0 duplicates=0 citus=18000 lake=18000
+PASS: Archive (nothing lost, nothing stored twice, the restarted driver continued the same query)

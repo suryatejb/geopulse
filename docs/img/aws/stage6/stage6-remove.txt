@@ -1,0 +1,31 @@
+# Stage 6 teardown, step 1: remove.ps1 removes the app and this session's lake and checkpoint files
+# rendered from real terminal output, recorded 2026-12-16 21:47 UTC
+PS> .\infra\kubernetes\eks\remove.ps1
+[showing only the last 27 lines (27 of 70)]
+--- Ingresses (expect none)
+No resources found
+--- LoadBalancer Services (expect none)
+--- KEDA ScaledObjects (expect none)
+No resources found
+--- GeoPulse monitoring objects (expect none)
+--- Kafka resources (expect none)
+No resources found
+--- SparkApplications, Spark pods and the lake-query pod (expect none)
+No resources found
+No resources found in geopulse namespace.
+--- Airflow (expect none)
+--- Redis (expect none)
+--- Objects in this session's live-statistics checkpoint on S3 (expect 0)
+0
+--- Objects in this session's archiver checkpoint on S3 (expect 0)
+0
+--- Objects in this session's lake prefix on S3 (expect 0)
+0
+--- Tables in the Glue database geopulse_analytics (deleted with the database by terraform destroy)
+3
+--- PersistentVolumeClaims (expect none)
+No resources found
+--- PersistentVolumes (expect none)
+No resources found
+
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

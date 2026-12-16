@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="889" height="405" viewBox="0 0 889 405">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test d: Airflow runs the nightly DAG by hand; the batch and expiry SparkApplications succeed</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-16 21:32 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\lake-tests.ps1 -Test Airflow</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">[21:32:49] Triggering geopulse_nightly_batch by hand:</text>
+<text x="20" y="127" fill="#c9d1d9">{&quot;days&quot;:1,&quot;end_date&quot;:&quot;2026-12-16&quot;,&quot;older_than_minutes&quot;:1440,&quot;retain_last&quot;:10}</text>
+<text x="20" y="148" fill="#c9d1d9">[21:32:55] DAG run manual__2026-12-16T21:32:55.030846+00:00 queued</text>
+<text x="20" y="169" fill="#c9d1d9">[21:33:11]   SparkApplication geopulse-lake-batch-85cmewi8: &lt;none&gt;</text>
+<text x="20" y="190" fill="#c9d1d9">[21:33:17]   DAG run: running</text>
+<text x="20" y="211" fill="#c9d1d9">[21:33:33]   SparkApplication geopulse-lake-batch-85cmewi8: RUNNING</text>
+<text x="20" y="232" fill="#c9d1d9">[21:35:00]   SparkApplication geopulse-lake-maintenance-a02cnsb6: &lt;none&gt;</text>
+<text x="20" y="253" fill="#c9d1d9">[21:35:22]   SparkApplication geopulse-lake-maintenance-a02cnsb6: RUNNING</text>
+<text x="20" y="274" fill="#c9d1d9">[21:36:12]   DAG run: success</text>
+<text x="20" y="295" fill="#c9d1d9">Tasks:</text>
+<text x="20" y="316" fill="#c9d1d9">  run_spark_batch    success  2026-12-16T21:32:56.265248+00:00 -&gt; 2026-12-16T21:34:38.290886+00:00</text>
+<text x="20" y="337" fill="#c9d1d9">  expire_snapshots   success  2026-12-16T21:34:38.764718+00:00 -&gt; 2026-12-16T21:36:03.662713+00:00</text>
+<text x="20" y="358" fill="#c9d1d9">UI page for the capture: /dags/geopulse_nightly_batch/runs/manual__2026-12-16T21:32:55.030846+00:00</text>
+<text x="20" y="379" fill="#c9d1d9">PASS: Airflow (the DAG run succeeded in 202 s)</text>
+</g></svg>
