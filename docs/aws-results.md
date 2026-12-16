@@ -1100,9 +1100,10 @@ the lag was 0.
 The one failed request was an HTTP 502 from the ALB; it was never accepted, so it
 is not counted as lost. The likely cause is a known mismatch: the ALB keeps idle
 connections open for 60 s, and the API server closes them after 5 s, so the ALB
-can send a request on a connection the API is just closing. This is not proven,
-and the fix (a longer keep-alive in the API's start command) needs a new API
-image, so it is left for a later stage (lessons learned, entry 32).
+can send a request on a connection the API is just closing. This is not proven.
+**Follow-up:** raise uvicorn's `--timeout-keep-alive` above 60 s in the API's start
+command (the `Dockerfile`'s `CMD`). That needs a new API image, so it is left for
+the next stage that rebuilds the image (lessons learned, entry 32).
 
 ![Test c: with no writer, WriterUnavailable and then Backlog fire in Prometheus and reach the API; after switching back on, both clear; 0 lost](img/aws/stage4/stage4-test-c-alert.png)
 

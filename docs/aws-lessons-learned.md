@@ -919,9 +919,10 @@ AWS advises a keep-alive on the target longer than the ALB's idle timeout. This 
 not proven: ALB access logs are not turned on, so the exact reason was not
 recorded.
 
-**Decision:** the fix is one start option for the API (a keep-alive above
-60 seconds), but it needs a new API image, and this stage changed no application
-code. It is recorded as a follow-up for the next stage that rebuilds the image.
+**Decision:** the fix is one start option for the API: raise uvicorn's
+`--timeout-keep-alive` above 60 seconds in the `Dockerfile`'s `CMD`. That needs a
+new API image, and this stage changed no application code, so it is recorded as a
+follow-up for the next stage that rebuilds the image.
 
 **Takeaway:** one failure in tens of thousands is still worth explaining, and the
 explanation should say how sure it is.
