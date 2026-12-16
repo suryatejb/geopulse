@@ -42,3 +42,33 @@ output "data_bucket_name" {
   description = "The data bucket (created by the bootstrap stack)."
   value       = local.data_bucket_name
 }
+
+output "lake_warehouse" {
+  description = "Where this session's Iceberg tables keep their files (read by infra/kubernetes/eks/deploy.ps1; deleted by remove.ps1)."
+  value       = local.lake_warehouse
+}
+
+output "lake_prefix" {
+  description = "This session's lake prefix inside the data bucket."
+  value       = local.lake_prefix
+}
+
+output "lake_database" {
+  description = "The Glue database holding this session's Iceberg tables."
+  value       = aws_glue_catalog_database.lake.name
+}
+
+output "archiver_checkpoint_location" {
+  description = "Where the lake archiver keeps its streaming checkpoint this session."
+  value       = "s3a://${local.data_bucket_name}/${local.archiver_checkpoint_prefix}"
+}
+
+output "archiver_checkpoint_prefix" {
+  description = "The archiver's checkpoint prefix inside the data bucket."
+  value       = local.archiver_checkpoint_prefix
+}
+
+output "airflow_port_forward_command" {
+  description = "Opens the Airflow UI on http://127.0.0.1:8080 (only on this computer)."
+  value       = "kubectl -n ${local.airflow_namespace} port-forward --address 127.0.0.1 service/geopulse-airflow 8080:8080"
+}

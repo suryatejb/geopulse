@@ -1,0 +1,16 @@
+# The lake archiver on EKS (Stage 6): copies every Kafka ping into the raw_pings
+# Iceberg table, once a minute. Applied by ../deploy.ps1 after Kafka is ready and the
+# lake's permissions have been checked (../lake-query, lake_check). The
+# __PLACEHOLDERS__ are filled in at deploy time from Terraform outputs.
+#
+# The jobs in ./jobs (backfill, batch, maintenance) are not applied here: the tests
+# and Airflow start them when needed (see ../lake-tests.ps1 and ../airflow).
+#
+# Render with: kubectl kustomize <this folder>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - archiver.yaml

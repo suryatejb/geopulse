@@ -56,9 +56,9 @@ variable "core_instance_type" {
 }
 
 variable "core_desired_size" {
-  description = "Number of core nodes when the cluster is created. 3 gives each Kafka broker its own node, so losing one node leaves two in-sync copies (min.insync.replicas = 2) and writes continue. Changes after creation are ignored by the node group module; scale a running cluster with the AWS CLI (see README)."
+  description = "Number of core nodes when the cluster is created. At least 3, so each Kafka broker has its own node: losing one node leaves two in-sync copies (min.insync.replicas = 2) and writes continue. 4 since Stage 6: the lake jobs and Airflow need more CPU than 3 nodes leave free (see docs/aws-results.md). Changes after creation are ignored by the node group module; scale a running cluster with the AWS CLI (see README)."
   type        = number
-  default     = 3
+  default     = 4
 
   validation {
     condition     = var.core_desired_size >= 1 && var.core_desired_size <= 4
@@ -82,4 +82,15 @@ variable "data_bucket_prefix" {
   description = "First part of the data bucket's name (created by the bootstrap stack); the account ID is appended. Must match data_bucket_prefix in infra/terraform/aws/bootstrap."
   type        = string
   default     = "geopulse-data"
+}
+
+variable "lake_database" {
+  description = "Name of the Glue database for the data lake's Iceberg tables (Stage 6). Lower-case letters, digits and underscores."
+  type        = string
+  default     = "geopulse_analytics"
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9_]{0,63}$", var.lake_database))
+    error_message = "lake_database must be 1-64 lower-case letters, digits or underscores, starting with a letter."
+  }
 }

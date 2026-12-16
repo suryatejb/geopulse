@@ -1,0 +1,226 @@
+# One Airflow pod: init (database and admin user), then three containers that share the
+# pod's network (they talk over localhost) and one volume (the SQLite database and the
+# task logs):
+#   api-server     the UI and Airflow's API, on port 8080 (only reachable in the
+#                  cluster; open it with kubectl port-forward on 127.0.0.1)
+#   scheduler      decides what runs when; with LocalExecutor it also runs the tasks,
+#                  each in its own process
+#   dag-processor  reads the DAG files
+# The tasks report to the API server over localhost, with tokens signed by the shared
+# JWT secret (from Terraform; never in a file or printed).
+#
+# Not a standard production layout (that would be PostgreSQL and separate
+# Deployments): it is the smallest one that runs Airflow 3 without `airflow standalone`.
+# SQLite allows one writer at a time, hence parallelism 2 and one active run.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: geopulse-airflow-data
+  namespace: airflow
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: gp3
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: geopulse-airflow-env
+  namespace: airflow
+data:
+  AIRFLOW_HOME: /opt/airflow
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__PARALLELISM: "2"
+  AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+  AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+  # The DAG is on as soon as it is read, and runs only when triggered: no nightly
+  # schedule here. The cluster lives about two hours a session, so 02:00 UTC would never
+  # come, and switching a scheduled DAG on would start one unplanned run for the last
+  # 02:00 at deploy time (Airflow does that even with catchup=False).
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "False"
+  GEOPULSE_BATCH_SCHEDULE: none
+  AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://localhost:8080/execution/
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow-data/airflow.db
+  AIRFLOW__LOGGING__BASE_LOG_FOLDER: /opt/airflow-data/logs
+  AIRFLOW__API__PORT: "8080"
+  # One web server process (the default is 4): one user, and memory is tight.
+  AIRFLOW__API__WORKERS: "1"
+  # The Kubernetes connection the DAG uses: this pod's own service account.
+  AIRFLOW_CONN_KUBERNETES_DEFAULT: '{"conn_type": "kubernetes", "extra": {"in_cluster": true}}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+spec:
+  replicas: 1
+  # Recreate: the old pod is stopped before the new one starts, so only one pod ever
+  # uses the volume and the SQLite file (a rolling update would start the new pod
+  # first, and it could not attach the volume).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: geopulse-airflow
+  template:
+    metadata:
+      labels:
+        app: geopulse-airflow
+    spec:
+      serviceAccountName: geopulse-airflow
+      securityContext:
+        runAsUser: 50000
+        runAsGroup: 0
+        fsGroup: 0
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: init
+          image: __ECR_REGISTRY__/geopulse-airflow:__AIRFLOW_IMAGE_TAG__
+          # Creates or upgrades the database, then two users if they do not exist yet:
+          # - admin: the password goes from the Secret to Airflow through the
+          #   environment; it is never echoed;
+          # - capture-viewer: Viewer role only (can look, cannot change anything), with
+          #   a random password nobody knows. The documentation capture tool gets a
+          #   5-minute token for it from inside this pod (tools/docs-capture).
+          command:
+            - bash
+            - -ec
+            - |
+              airflow db migrate
+              user_exists() {
+                airflow users list --output json | python -c 'import json,sys; sys.exit(0 if any(u["username"] == sys.argv[1] for u in json.load(sys.stdin)) else 1)' "$1"
+              }
+              if user_exists admin; then
+                echo "User admin exists."
+              else
+                airflow users create --username admin --role Admin \
+                  --firstname GeoPulse --lastname Admin --email admin@geopulse.invalid \
+                  --password "$AIRFLOW_ADMIN_PASSWORD"
+              fi
+              if user_exists capture-viewer; then
+                echo "User capture-viewer exists."
+              else
+                airflow users create --username capture-viewer --role Viewer \
+                  --firstname Capture --lastname Viewer --email capture-viewer@geopulse.invalid \
+                  --use-random-password > /dev/null
+                echo "User capture-viewer created with role Viewer."
+              fi
+          envFrom: &airflowEnv
+            - configMapRef:
+                name: geopulse-airflow-env
+          env:
+            - name: AIRFLOW_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: geopulse-airflow
+                  key: admin-password
+            - &jwtSecret
+              name: AIRFLOW__API_AUTH__JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: geopulse-airflow
+                  key: jwt-secret
+            - &secretKey
+              name: AIRFLOW__API__SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: geopulse-airflow
+                  key: secret-key
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          volumeMounts: &dataVolume
+            - name: airflow-data
+              mountPath: /opt/airflow-data
+      containers:
+        - name: api-server
+          image: __ECR_REGISTRY__/geopulse-airflow:__AIRFLOW_IMAGE_TAG__
+          args: ["airflow", "api-server", "--port", "8080"]
+          ports:
+            - name: api
+              containerPort: 8080
+          envFrom: *airflowEnv
+          env: [*jwtSecret, *secretKey]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          startupProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: api
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/v2/monitor/health
+              port: api
+            periodSeconds: 15
+          volumeMounts: *dataVolume
+        - name: scheduler
+          image: __ECR_REGISTRY__/geopulse-airflow:__AIRFLOW_IMAGE_TAG__
+          args: ["airflow", "scheduler"]
+          envFrom: *airflowEnv
+          env: [*jwtSecret, *secretKey]
+          resources:
+            requests:
+              cpu: 200m
+              memory: 768Mi
+            limits:
+              memory: 1536Mi
+          volumeMounts:
+            - name: airflow-data
+              mountPath: /opt/airflow-data
+            - name: spark-templates
+              mountPath: /opt/airflow/spark-templates
+              readOnly: true
+        - name: dag-processor
+          image: __ECR_REGISTRY__/geopulse-airflow:__AIRFLOW_IMAGE_TAG__
+          args: ["airflow", "dag-processor"]
+          envFrom: *airflowEnv
+          env: [*jwtSecret, *secretKey]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 768Mi
+          volumeMounts:
+            - name: airflow-data
+              mountPath: /opt/airflow-data
+            - name: spark-templates
+              mountPath: /opt/airflow/spark-templates
+              readOnly: true
+      volumes:
+        - name: airflow-data
+          persistentVolumeClaim:
+            claimName: geopulse-airflow-data
+        - name: spark-templates
+          configMap:
+            name: geopulse-airflow-spark-templates
+---
+# Inside the cluster only. Open the UI with:
+#   kubectl -n airflow port-forward --address 127.0.0.1 service/geopulse-airflow 8080:8080
+apiVersion: v1
+kind: Service
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+spec:
+  type: ClusterIP
+  selector:
+    app: geopulse-airflow
+  ports:
+    - name: api
+      port: 8080
+      targetPort: api

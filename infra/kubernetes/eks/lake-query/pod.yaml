@@ -1,0 +1,45 @@
+# Same image and service account as the lake jobs, so the checks and queries use
+# exactly their Java libraries, settings and Pod Identity permissions. It runs nothing
+# by itself (sleep); deploy.ps1 and lake-tests.ps1 start each check or query with
+# kubectl exec. Each query is a small Spark session in local mode (no executors).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: geopulse-lake-query
+  namespace: geopulse
+  labels:
+    app: geopulse-lake-query
+spec:
+  serviceAccountName: geopulse-lake
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+  containers:
+    - name: query
+      image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+      command: ["sleep", "infinity"]
+      env:
+        - name: LAKE_CATALOG
+          value: glue
+        - name: ICEBERG_WAREHOUSE
+          value: __LAKE_WAREHOUSE__
+        - name: LAKE_NAMESPACE
+          value: __LAKE_DATABASE__
+        - name: AWS_REGION
+          value: us-east-1
+        # For the permission check: the archiver's checkpoint prefix (allowed) and the
+        # live-statistics job's (refused).
+        - name: CHECK_CHECKPOINT_LOCATION
+          value: __ARCHIVER_CHECKPOINT_LOCATION__
+        - name: CHECK_OTHER_CHECKPOINT
+          value: __SPARK_CHECKPOINT_LOCATION__
+        - name: PYSPARK_SUBMIT_ARGS
+          value: >-
+            --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.auth.IAMInstanceCredentialsProvider
+            --conf spark.hadoop.fs.s3a.endpoint.region=us-east-1
+            pyspark-shell
+      resources:
+        requests:
+          cpu: 250m
+          memory: 1536Mi
+        limits:
+          memory: 2Gi

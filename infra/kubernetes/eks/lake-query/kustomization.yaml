@@ -1,0 +1,11 @@
+# The lake-query pod (Stage 6). Applied by ../deploy.ps1 before the archiver: it first
+# runs the lake permission check (streaming/lake_check.py), then stays up so the tests
+# can read the lake from inside the cluster (streaming/lake_query.py). Removed by
+# ../remove.ps1. Render with: kubectl kustomize <this folder>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - pod.yaml

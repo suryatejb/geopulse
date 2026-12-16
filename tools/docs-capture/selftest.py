@@ -175,6 +175,81 @@ def grafana_checks() -> list[str]:
     return failures
 
 
+def airflow_checks() -> list[str]:
+    """Airflow mode: local-only proxy, token proxying, readiness check, path check, and the
+    token never shown (no browser or cluster needed: a fake upstream server stands in)."""
+    import threading
+    import urllib.request
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import capture_web
+    failures: list[str] = []
+    fake_token = "aaaa.bbbb.cccc"
+    seen: dict[str, str] = {}
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen["cookie"] = self.headers.get("Cookie", "")
+            body = b"ok"
+            self.send_response(200)
+            self.send_header("Set-Cookie", "session=upstream")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=upstream.serve_forever, daemon=True).start()
+    try:
+        server, proxy = capture_web.start_token_proxy(f"http://127.0.0.1:{upstream.server_address[1]}", fake_token)
+        try:
+            request = urllib.request.Request(proxy + "/dags", headers={"Cookie": "_token=forged"})
+            with urllib.request.urlopen(request, timeout=10) as response:
+                if response.read() != b"ok" or response.headers.get("Set-Cookie"):
+                    failures.append("airflow proxy: wrong body, or an upstream cookie reached the browser")
+            if seen.get("cookie") != f"_token={fake_token}":
+                failures.append(f"airflow proxy: upstream got cookie {seen.get('cookie')!r}")
+            if not proxy.startswith("http://127.0.0.1:"):
+                failures.append("airflow proxy: not on 127.0.0.1")
+        finally:
+            server.shutdown()
+    finally:
+        upstream.shutdown()
+    try:
+        capture_web.start_token_proxy("http://airflow.example.com:8080", fake_token)
+        failures.append("airflow proxy: accepted a non-local upstream")
+    except SystemExit:
+        pass
+
+    html = capture_web.with_utc_timezone(b'<html><head lang="en"><title>Airflow</title></head></html>')
+    if html != (b'<html><head lang="en">' + capture_web.AIRFLOW_UTC_SCRIPT + b"<title>Airflow</title></head></html>"):
+        failures.append("airflow proxy: the UTC time zone script was not added at the start of <head>")
+    if capture_web.with_utc_timezone(b"<p>no head</p>") != b"<p>no head</p>":
+        failures.append("airflow proxy: a page without <head> was changed")
+
+    expect = ["geopulse_nightly_batch", "run_spark_batch"]
+    ready = "Airflow\ngeopulse_nightly_batch\nrun_spark_batch\nexpire_snapshots\nsuccess"
+    if capture_web.airflow_problems(ready, expect):
+        failures.append("airflow_problems: a rendered run page was rejected")
+    for text in ("Airflow\nSign In\nEnter your login and password below:", ready.replace("run_spark_batch", ""),
+                 ready + "\nSomething went wrong"):
+        if not capture_web.airflow_problems(text, expect):
+            failures.append(f"airflow_problems: accepted {text[-40:]!r}")
+    for path in ("dags", "/dags/x\"><script>", "/dags/a b"):
+        try:
+            capture_web.capture_airflow("http://127.0.0.1:8080", path, expect, "n", Path("."), "t",
+                                        100, 100, 1000, 1, "echo")
+            failures.append(f"airflow mode accepted the path {path!r}")
+        except SystemExit:
+            pass
+    # A token printed by mistake would look like a JWT; the token script prints it only
+    # behind a TOKEN marker that the tool consumes, and never on failure.
+    if "print(\"TOKEN \"" not in capture_web.AIRFLOW_TOKEN_SCRIPT or "Viewer" not in capture_web.AIRFLOW_TOKEN_SCRIPT:
+        failures.append("airflow token script: marker or Viewer-only check missing")
+    return failures
+
+
 def main() -> int:
     keep = Path(sys.argv[sys.argv.index('--keep') + 1]) if '--keep' in sys.argv else None
     failures = []
@@ -207,6 +282,7 @@ def main() -> int:
             failures.append(f"harmless command refused: {cmd}")
     failures += alb_header_checks(keep)
     failures += grafana_checks()
+    failures += airflow_checks()
 
     # PowerShell CLIXML and user/computer names outside paths.
     clixml = '#< CLIXML\n<Objs Version="1.1.0.1"><S N="User">DESKTOP-TEST01\\testuser</S></Objs>'
@@ -227,7 +303,7 @@ def main() -> int:
         return 1
     print(f"SELFTEST PASSED ({len(MUST_NOT_REMAIN)} removals, {len(MUST_APPEAR)} placeholders, "
           f"{len(leaks_before)} leak rules triggered on the raw sample; fake ALB hostname redacted in "
-          f"title, URL and content for JSON, browser and terminal captures; Grafana URL, readiness and legend checks)")
+          f"title, URL and content for JSON, browser and terminal captures; Grafana URL, readiness and legend checks; Airflow token proxy, readiness and path checks)")
     return 0
 
 

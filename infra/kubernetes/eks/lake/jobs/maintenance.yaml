@@ -1,0 +1,58 @@
+# Lake maintenance (streaming/lake_maintenance.py): expires old Iceberg snapshots of
+# every lake table. Started by Airflow after the nightly batch, and by
+# ../../lake-tests.ps1 (test e). Placeholders as in batch.yaml.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: geopulse-lake-maintenance
+  namespace: geopulse
+spec:
+  type: Python
+  mode: cluster
+  sparkVersion: 4.0.5
+  image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/geopulse/streaming/lake_maintenance.py
+  arguments:
+    - --older-than-minutes
+    - "{{ params.older_than_minutes }}"
+    - --retain-last
+    - "{{ params.retain_last }}"
+  # A batch job: retried twice if it fails, never restarted once it has succeeded.
+  restartPolicy:
+    type: OnFailure
+    onFailureRetries: 2
+    onFailureRetryInterval: 30
+    onSubmissionFailureRetries: 2
+    onSubmissionFailureRetryInterval: 30
+  sparkConf:
+    spark.sql.session.timeZone: UTC
+    spark.sql.shuffle.partitions: "2"
+    spark.driver.memoryOverhead: 384m
+    spark.executor.memoryOverhead: 512m
+    spark.kubernetes.driver.request.cores: 500m
+    spark.kubernetes.executor.request.cores: 500m
+  driver:
+    cores: 1
+    coreLimit: "1000m"
+    memory: 768m
+    serviceAccount: geopulse-lake
+    env: &lakeEnv
+      - name: LAKE_CATALOG
+        value: glue
+      - name: ICEBERG_WAREHOUSE
+        value: __LAKE_WAREHOUSE__
+      - name: LAKE_NAMESPACE
+        value: __LAKE_DATABASE__
+      - name: AWS_REGION
+        value: us-east-1
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+  executor:
+    cores: 1
+    instances: 1
+    memory: 1g
+    serviceAccount: geopulse-lake
+    env: *lakeEnv

@@ -214,7 +214,7 @@ def test_backfill_generates_bounded_repeatable_utc_events(spark: SparkSession) -
 
     assert first == second
     assert len(first) == 20
-    assert {row.source_topic for row in first} == {"phase7-backfill-test-run"}
+    assert {row.source_topic for row in first} == {"backfill-test-run"}
     assert {row.event_day.isoformat() for row in first} <= {
         "2026-01-01",
         "2026-01-02",
@@ -252,7 +252,7 @@ def test_backfill_merge_updates_existing_source_offsets() -> None:
     assert "AND target.event_day" not in statement
     assert "WHEN MATCHED THEN UPDATE SET" in statement
     assert "target.event_day = source.event_day" in statement
-    spark.catalog.dropTempView.assert_called_once_with("phase7_backfill_source")
+    spark.catalog.dropTempView.assert_called_once_with("lake_backfill_source")
 
 
 @pytest.mark.parametrize("record_count", [0, 100_001])
@@ -268,3 +268,45 @@ def test_backfill_rejects_unbounded_record_counts(
             run_id="test-run",
             end_date=date(2026, 1, 7),
         )
+
+
+def test_cell_minute_stats_apply_the_live_rule_and_flag_late_pings(
+    spark: SparkSession,
+) -> None:
+    from streaming.batch_analytics import cell_minute_stats
+
+    def ping(vehicle, sequence, latitude, speed, recorded, delay_seconds):
+        recorded_at = datetime(2026, 1, 1, 10, 0, recorded, tzinfo=timezone.utc)
+        arrived = datetime.fromtimestamp(recorded_at.timestamp() + delay_seconds, timezone.utc)
+        return (vehicle, sequence, latitude, -74.006, speed, recorded_at, arrived)
+
+    events = spark.createDataFrame(
+        [
+            ping("a", 1, 40.7128, 10.0, 5, 0.2),
+            ping("a", 2, 40.7128, 30.0, 40, 0.2),  # a's latest in the minute
+            ping("b", 1, 40.7128, 50.0, 20, 0.5),
+            ping("c", 1, 40.7128, 70.0, 30, 180),  # late: behind the watermark
+            ping("d", 1, 40.7128, 10.0, 50, 60),  # borderline
+            ping("e", 1, 40.7580, 90.0, 10, 200),  # alone and late in another cell
+        ],
+        "vehicle_id string, sequence_number long, latitude double, longitude double, "
+        "speed_kmh double, recorded_at timestamp, kafka_timestamp timestamp",
+    )
+
+    rows = {
+        row.h3_cell: row
+        for row in cell_minute_stats(
+            events, start_date=date(2026, 1, 1), end_date=date(2026, 1, 1)
+        ).collect()
+    }
+
+    busy = rows["882a107289fffff"]
+    # collect() returns local-time datetimes; compare the instant.
+    assert busy.minute_start.timestamp() == datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc).timestamp()
+    assert (busy.vehicle_count, busy.average_speed_kmh) == (4, 40.0)
+    assert (busy.ping_count, busy.late_pings, busy.borderline_pings) == (5, 1, 1)
+    assert (busy.on_time_vehicle_count, busy.on_time_average_speed_kmh) == (2, 40.0)
+    assert len(rows) == 2
+    quiet = next(row for cell, row in rows.items() if cell != "882a107289fffff")
+    assert (quiet.vehicle_count, quiet.late_pings) == (1, 1)
+    assert (quiet.on_time_vehicle_count, quiet.on_time_average_speed_kmh) == (0, None)

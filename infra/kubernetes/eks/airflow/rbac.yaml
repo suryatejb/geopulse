@@ -1,0 +1,47 @@
+# Airflow's service account, and what it may do in the geopulse namespace: start,
+# follow and delete SparkApplications, and read their driver pod, its log and events
+# (SparkKubernetesOperator in apache-airflow-providers-cncf-kubernetes 10.9.0). It has
+# no access to Secrets and nothing outside the geopulse namespace. It has no AWS
+# permissions either: the Spark jobs get theirs from the geopulse-lake account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: geopulse-airflow
+  namespace: airflow
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: geopulse-airflow-spark
+  namespace: geopulse
+rules:
+  - apiGroups: ["sparkoperator.k8s.io"]
+    resources: ["sparkapplications"]
+    verbs: ["create", "delete", "get", "list", "watch", "patch"]
+  - apiGroups: ["sparkoperator.k8s.io"]
+    resources: ["sparkapplications/status"]
+    verbs: ["get"]
+  # patch: when a task is stopped, the operator labels the driver pod it was following.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "patch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: geopulse-airflow-spark
+  namespace: geopulse
+subjects:
+  - kind: ServiceAccount
+    name: geopulse-airflow
+    namespace: airflow
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: geopulse-airflow-spark

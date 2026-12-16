@@ -1,0 +1,68 @@
+# Backfill (streaming/backfill.py): generates synthetic pings for past days (not
+# today: the archiver covers today) and MERGEs them into raw_pings, keyed by
+# (source_topic, partition, offset), so a re-run with the same run ID adds nothing.
+# Started by ../../lake-tests.ps1 (test b). Same settings as the other lake jobs.
+#
+# Placeholders (capital words between double underscores) are filled in from Terraform
+# outputs when the file is used; {{ run_id }} and {{ end_date }} by lake-tests.ps1.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: geopulse-lake-backfill
+  namespace: geopulse
+spec:
+  type: Python
+  mode: cluster
+  sparkVersion: 4.0.5
+  image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/geopulse/streaming/backfill.py
+  arguments:
+    - --records
+    - "10000"
+    - --days
+    - "7"
+    - --vehicles
+    - "100"
+    - --run-id
+    - "{{ run_id }}"
+    - --end-date
+    - "{{ end_date }}"
+  # A batch job: retried twice if it fails, never restarted once it has succeeded.
+  restartPolicy:
+    type: OnFailure
+    onFailureRetries: 2
+    onFailureRetryInterval: 30
+    onSubmissionFailureRetries: 2
+    onSubmissionFailureRetryInterval: 30
+  sparkConf:
+    spark.sql.session.timeZone: UTC
+    spark.sql.shuffle.partitions: "2"
+    spark.driver.memoryOverhead: 384m
+    spark.executor.memoryOverhead: 512m
+    spark.kubernetes.driver.request.cores: 500m
+    spark.kubernetes.executor.request.cores: 500m
+  driver:
+    cores: 1
+    coreLimit: "1000m"
+    memory: 768m
+    serviceAccount: geopulse-lake
+    env: &lakeEnv
+      - name: LAKE_CATALOG
+        value: glue
+      - name: ICEBERG_WAREHOUSE
+        value: __LAKE_WAREHOUSE__
+      - name: LAKE_NAMESPACE
+        value: __LAKE_DATABASE__
+      - name: AWS_REGION
+        value: us-east-1
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+  executor:
+    cores: 1
+    instances: 1
+    memory: 1g
+    serviceAccount: geopulse-lake
+    env: *lakeEnv

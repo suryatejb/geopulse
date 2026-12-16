@@ -1,0 +1,32 @@
+# Airflow on EKS (Stage 6): runs the nightly lake batch (the geopulse_nightly_batch
+# DAG), which starts SparkApplications through the Spark Operator.
+# Applied by ../deploy.ps1 after the lake archiver. The airflow namespace and the
+# geopulse-airflow Secret (admin password, JWT secret, session key) come from Terraform
+# (infra/terraform/aws/airflow.tf); the __PLACEHOLDERS__ are filled in at deploy time.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (the SparkApplication files come from ../lake/jobs, outside this folder).
+#
+# Changes from kind (../../phase7/airflow.yaml), from the readiness review:
+# - MUST-FIX 12: Airflow 3 has no SequentialExecutor. LocalExecutor with SQLite, in
+#   one pod: API server (UI), scheduler and DAG processor as three containers sharing
+#   one volume, instead of `airflow standalone` (which also forces the "simple"
+#   sign-in with generated passwords).
+# - SHOULD-FIX 9: Deployment strategy Recreate, so a new pod never starts while the old
+#   one still holds the volume and the SQLite file; the SparkApplication files come from
+#   a ConfigMap instead of being baked into the image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - rbac.yaml
+  - airflow.yaml
+
+configMapGenerator:
+  - name: geopulse-airflow-spark-templates
+    namespace: airflow
+    files:
+      - spark-batch.yaml=../lake/jobs/batch.yaml
+      - spark-maintenance.yaml=../lake/jobs/maintenance.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true

@@ -30,6 +30,20 @@ IP addresses (private, 10.x) and GeoPulse names.
       --grafana-uid geopulse-eks --from 2026-12-16T10:00:00Z --to 2026-12-16T10:20:00Z `
       --expect "Kafka writer pods" --expect "Kafka consumer lag" `
       --name stage4-grafana-autoscale --out-dir docs\\img\\aws\\stage4 --title "..."
+
+Airflow mode (--airflow-path): a page of the Airflow UI reached through `kubectl
+port-forward` on 127.0.0.1 only. Airflow 3's UI always needs a sign-in token, so no
+password is used: the tool asks the Airflow pod for a 5-minute token for the
+"capture-viewer" user (Viewer role only: it can look, not change anything; its password
+is random and known to nobody), keeps it in memory only, and starts a small proxy on
+127.0.0.1 that adds it to the browser's requests. The token is never printed or written
+to a file, and the proxy stops when the capture ends. As in Grafana mode, the capture
+is used only when the page shows every --expect text and no sign of a sign-in page or an
+unfinished page; it is retried with a longer wait, and refused after the third attempt.
+
+  tools\\docs-capture\\.venv\\Scripts\\python tools\\docs-capture\\capture_web.py `
+      --airflow-path /dags/geopulse_nightly_batch/runs/<run id> --expect "run_spark_batch" `
+      --name stage6-airflow-run --out-dir docs\\img\\aws\\stage6 --title "..."
 """
 
 from __future__ import annotations
@@ -42,9 +56,12 @@ import re
 import shutil
 import subprocess
 import sys
+import shlex
 import tempfile
+import threading
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -411,6 +428,151 @@ def capture_grafana(base: str, uid: str, start: dt.datetime, end: dt.datetime, e
     return png
 
 
+# --- Airflow mode ----------------------------------------------------------------------
+
+AIRFLOW_PROBLEMS = [
+    "Sign In",
+    "Enter your login and password",
+    "Something went wrong",
+    "Unauthorized",
+    "Forbidden",
+    "Not Found",
+]
+AIRFLOW_VIEWER = "capture-viewer"
+AIRFLOW_EXEC = "kubectl -n airflow exec -i deploy/geopulse-airflow -c api-server --"
+# Runs inside the Airflow container (Python on standard input). Prints one line: a JWT
+# for the capture-viewer user, valid 5 minutes. Refuses if that user has any role other
+# than Viewer, so the token can never change anything.
+AIRFLOW_TOKEN_SCRIPT = f"""
+from sqlalchemy import select
+from airflow.utils.session import create_session
+from airflow.providers.fab.auth_manager.fab_auth_manager import FabAuthManager
+from airflow.providers.fab.auth_manager.models import User
+with create_session() as session:
+    user = session.scalars(select(User).where(User.username == "{AIRFLOW_VIEWER}")).one()
+    roles = sorted(role.name for role in user.roles)
+    user_id = user.id
+if roles != ["Viewer"]:
+    raise SystemExit("{AIRFLOW_VIEWER} must have only the Viewer role, has " + repr(roles))
+token_user = User()
+token_user.id = user_id
+print("TOKEN " + FabAuthManager().generate_jwt(token_user, expiration_time_in_seconds=300))
+"""
+JWT_PATTERN = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+def airflow_token(exec_prefix: str) -> str:
+    """A 5-minute Viewer token from the Airflow pod. Kept in memory; never printed."""
+    proc = subprocess.run(shlex.split(exec_prefix, posix=False) + ["python", "-"],
+                          input=AIRFLOW_TOKEN_SCRIPT.encode(), capture_output=True, timeout=120)
+    found = [line[6:].strip() for line in proc.stdout.decode(errors="replace").splitlines()
+             if line.startswith("TOKEN ")]
+    if proc.returncode != 0 or len(found) != 1 or not JWT_PATTERN.fullmatch(found[0]):
+        # stderr may hold Airflow's warnings; show its last lines, never stdout (the token).
+        tail = proc.stderr.decode(errors="replace").strip().splitlines()[-3:]
+        raise SystemExit("Could not get a viewer token from the Airflow pod: " + " | ".join(tail))
+    return found[0]
+
+
+# Airflow's UI shows times in the browser's time zone unless one is chosen (stored in
+# localStorage as "timezone"), and Edge on Windows ignores the TZ variable. Choosing UTC
+# before the app starts keeps the page in step with the UTC caption, and keeps the
+# capturing computer's own time zone out of the image.
+AIRFLOW_UTC_SCRIPT = b'<script>localStorage.setItem("timezone", JSON.stringify("UTC"));</script>'
+
+
+def with_utc_timezone(html: bytes) -> bytes:
+    """Adds AIRFLOW_UTC_SCRIPT at the start of <head> (unchanged if there is no <head>)."""
+    return re.sub(rb"<head(\s[^>]*)?>", lambda m: m.group(0) + AIRFLOW_UTC_SCRIPT, html, count=1,
+                  flags=re.IGNORECASE)
+
+
+def start_token_proxy(upstream: str, token: str) -> tuple[ThreadingHTTPServer, str]:
+    """A proxy on 127.0.0.1 (random port) that forwards to upstream (the port-forward),
+    adds the token as Airflow's _token cookie and sets the UI's time zone to UTC in HTML
+    pages. Returns (server, base URL)."""
+    if not upstream.startswith(LOCAL_BASES):
+        raise SystemExit(f"Airflow must be reached through kubectl port-forward on 127.0.0.1: {upstream}")
+
+    class Handler(BaseHTTPRequestHandler):
+        def _forward(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(length) if length else None
+            request = urllib.request.Request(upstream.rstrip("/") + self.path, data=body, method=self.command)
+            for name, value in self.headers.items():
+                if name.lower() not in ("host", "cookie", "connection", "accept-encoding", "content-length"):
+                    request.add_header(name, value)
+            request.add_header("Cookie", f"_token={token}")
+            try:
+                with urllib.request.urlopen(request, timeout=60) as response:
+                    status, headers, data = response.status, response.headers, response.read()
+            except urllib.error.HTTPError as error:
+                status, headers, data = error.code, error.headers, error.read()
+            if "text/html" in (headers.get("Content-Type") or ""):
+                data = with_utc_timezone(data)
+            self.send_response(status)
+            for name, value in headers.items():
+                if name.lower() not in ("transfer-encoding", "connection", "content-length", "set-cookie"):
+                    self.send_header(name, value)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        do_GET = do_HEAD = do_POST = do_PUT = do_PATCH = do_DELETE = _forward
+
+        def log_message(self, *args) -> None:  # keep the console quiet
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def airflow_problems(text: str, expect: list[str]) -> list[str]:
+    problems = [f"text not shown: {item}" for item in expect if item not in text]
+    problems += [f'page shows "{sign}"' for sign in AIRFLOW_PROBLEMS if sign in text]
+    return problems
+
+
+def capture_airflow(base: str, path: str, expect: list[str], name: str, out_dir: Path, title: str,
+                    width: int, height: int, budget_ms: int, scale: float, exec_prefix: str,
+                    attempts: int = 3) -> Path:
+    if not expect:
+        raise SystemExit("Give at least one --expect text, so a sign-in or empty page is never accepted.")
+    if not re.fullmatch(r"/[A-Za-z0-9_./:+%=?&-]*", path):
+        raise SystemExit(f"Unexpected Airflow path: {path!r}")
+    token = airflow_token(exec_prefix)
+    server, proxy = start_token_proxy(base, token)
+    try:
+        wait = budget_ms
+        for attempt in range(1, attempts + 1):
+            image, text, parts = _capture(proxy + path, title, width, height, wait, scale)
+            problems = airflow_problems(text, expect)
+            if not problems:
+                break
+            print(f"attempt {attempt}: page not ready ({'; '.join(problems)})", file=sys.stderr)
+            wait += budget_ms
+        else:
+            raise SystemExit("The Airflow page did not render fully; nothing was written.")
+    finally:
+        server.shutdown()
+        del token
+    parts = [parts[0], f"GET {base.rstrip('/')}{path}",
+             "headless browser capture (Edge) through kubectl port-forward on 127.0.0.1, "
+             f"signed in as the read-only {AIRFLOW_VIEWER} user", parts[3]]
+    image = crop_to_content(image, margin=round(16 * scale), min_width=round(760 * scale))
+    image = add_header(image, parts, scale)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    png = out_dir / f"{name}.png"
+    image.save(png, optimize=True)
+    if png.stat().st_size > 500 * 1024:
+        image.convert("P", palette=Image.Palette.ADAPTIVE, colors=128).save(png, optimize=True)
+    (out_dir / f"{name}.txt").write_text(
+        f"# {parts[0]}\n# {parts[1]}\n# {parts[2]}, {parts[3]}\n{text}\n", encoding="utf-8")
+    print(f"wrote {png} ({png.stat().st_size // 1024} KB) and .txt")
+    return png
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url", help="Page to capture (not used in Grafana mode)")
@@ -432,8 +594,18 @@ def main() -> int:
     parser.add_argument("--from", dest="start", help="Grafana mode: range start, UTC, e.g. 2026-12-16T10:00:00Z")
     parser.add_argument("--to", dest="end", help="Grafana mode: range end, UTC")
     parser.add_argument("--expect", action="append", default=[],
-                        help="Grafana mode: a panel title that must be on the page (repeat for each)")
+                        help="Grafana/Airflow mode: text that must be on the page (repeat for each)")
+    parser.add_argument("--airflow-path", help="Airflow mode: UI path, e.g. /dags/<dag id>/runs/<run id>")
+    parser.add_argument("--airflow-base", default="http://127.0.0.1:8080",
+                        help="Airflow mode: the local port-forward address")
+    parser.add_argument("--airflow-exec", default=AIRFLOW_EXEC,
+                        help="Airflow mode: command prefix that runs a program in the Airflow container")
     args = parser.parse_args()
+    if args.airflow_path:
+        wait = args.wait_ms if args.wait_ms != 5000 else 15000
+        capture_airflow(args.airflow_base, args.airflow_path, args.expect, args.name, args.out_dir,
+                        args.title, args.width, args.height, wait, args.scale, args.airflow_exec)
+        return 0
     if args.grafana_uid:
         if not (args.start and args.end):
             parser.error("Grafana mode needs --from and --to")

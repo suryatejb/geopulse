@@ -3,8 +3,9 @@ Builds a GeoPulse image and pushes it to ECR (repositories created by the bootst
 stack). Called by deploy.ps1; can also be run on its own before the cluster exists, so
 cluster time is not spent building.
 
-  -Image api    The API (also used by the writer): Dockerfile -> geopulse-api
-  -Image spark  The Spark live-statistics job: Dockerfile.streaming -> geopulse-spark
+  -Image api      The API (also used by the writer): Dockerfile -> geopulse-api
+  -Image spark    The Spark jobs (live statistics, lake): Dockerfile.streaming -> geopulse-spark
+  -Image airflow  Airflow with the nightly lake DAG: infra/airflow/Dockerfile -> geopulse-airflow
 
 The tag is the last git commit that changed the image's inputs (the files its Dockerfile
 copies, plus the Dockerfile and .dockerignore), so each tag maps to exactly one version
@@ -15,7 +16,7 @@ Returns the full image name (<registry>/<repository>:<tag>).
 #>
 param(
     [string]$Region = 'us-east-1',
-    [ValidateSet('api', 'spark')]
+    [ValidateSet('api', 'spark', 'airflow')]
     [string]$Image = 'api'
 )
 
@@ -33,6 +34,11 @@ $settings = @{
         Repository = 'geopulse-spark'
         Dockerfile = 'Dockerfile.streaming'
         Inputs     = @('app', 'streaming', 'Dockerfile.streaming', '.dockerignore')
+    }
+    airflow = @{
+        Repository = 'geopulse-airflow'
+        Dockerfile = 'infra/airflow/Dockerfile'
+        Inputs     = @('infra/airflow', '.dockerignore')
     }
 }[$Image]
 $repository = $settings.Repository

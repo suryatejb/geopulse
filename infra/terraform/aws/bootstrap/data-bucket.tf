@@ -7,7 +7,13 @@
 #                  own prefix (checkpoints/live-stats/<session>/, chosen by the main
 #                  stack); infra/kubernetes/eks/remove.ps1 deletes it, and the lifecycle
 #                  rule below deletes anything left after 3 days.
-#   lake/          Reserved for the data lake (Stage 6); no rule expires it.
+#   lake/          The data lake (Stage 6): Iceberg table files. Each session writes
+#                  under its own prefix (lake/session-<id>/, chosen by the main stack;
+#                  the tables are listed in a Glue database the main stack creates and
+#                  destroys). remove.ps1 deletes the prefix; the lifecycle rule below
+#                  deletes anything left under lake/session-* after 3 days. Other
+#                  paths under lake/ are not expired, so a lake kept between sessions
+#                  could live there later.
 #
 # It lives here, not in the main stack, because the main stack is destroyed after every
 # session: a bucket there would be recreated each time and could not keep lake data. Only
@@ -70,6 +76,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 
     filter {
       prefix = "checkpoints/"
+    }
+
+    expiration {
+      days = 3
+    }
+  }
+
+  # The same safety net for each session's lake tables (Stage 6).
+  rule {
+    id     = "expire-lake-sessions"
+    status = "Enabled"
+
+    filter {
+      prefix = "lake/session-"
     }
 
     expiration {

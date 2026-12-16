@@ -1,0 +1,79 @@
+# The archiver (streaming/archive_main.py): reads the pings topic from the start and
+# appends every message, valid or not, to the raw_pings table (Iceberg, Glue catalog,
+# files under this session's lake/ prefix). Its streaming checkpoint is on S3 under
+# checkpoints/archiver/session-<id>/, so a restarted driver continues where the last
+# one stopped. Commits once a minute (ARCHIVE_TRIGGER): one Iceberg snapshot a minute.
+#
+# Differences from the kind version (../../phase7/spark-archiver.yaml), all from the
+# readiness review:
+# - No MinIO, no access keys (MUST-FIX 6): S3 and Glue credentials come from EKS Pod
+#   Identity through the geopulse-lake service account, for both driver and executor.
+# - Glue Data Catalog instead of the file-based Hadoop catalog (MUST-FIX 5), and no
+#   MinIO endpoint or path-style addressing (MUST-FIX 4).
+# - The bucket is a Terraform output, not a name written here (MUST-FIX 7).
+# - Libraries baked into the image (no download at start), checkpoint on S3 instead of
+#   a volume, a one-minute trigger (SHOULD-FIX 7).
+# Resources as the Stage 5 live-statistics job: 1 Spark core per pod, 500m reserved.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: geopulse-lake-archiver
+  namespace: geopulse
+spec:
+  type: Python
+  mode: cluster
+  sparkVersion: 4.0.5
+  image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/geopulse/streaming/archive_main.py
+  restartPolicy:
+    type: OnFailure
+    onFailureRetries: 10
+    onFailureRetryInterval: 30
+    onSubmissionFailureRetries: 3
+    onSubmissionFailureRetryInterval: 30
+  sparkConf:
+    spark.sql.session.timeZone: UTC
+    spark.sql.shuffle.partitions: "2"
+    spark.driver.memoryOverhead: 384m
+    spark.executor.memoryOverhead: 512m
+    spark.kubernetes.driver.request.cores: 500m
+    spark.kubernetes.executor.request.cores: 500m
+    # S3 checkpoint, exactly as the live-statistics job: Pod Identity credentials
+    # (served at the container credentials endpoint), and Spark's object-store
+    # checkpoint writer.
+    spark.hadoop.fs.s3a.aws.credentials.provider: org.apache.hadoop.fs.s3a.auth.IAMInstanceCredentialsProvider
+    spark.hadoop.fs.s3a.endpoint.region: us-east-1
+    spark.sql.streaming.checkpointFileManagerClass: org.apache.spark.internal.io.cloud.AbortableStreamBasedCheckpointFileManager
+  driver:
+    cores: 1
+    coreLimit: "1000m"
+    memory: 768m
+    serviceAccount: geopulse-lake
+    env: &lakeEnv
+      - name: LAKE_CATALOG
+        value: glue
+      - name: ICEBERG_WAREHOUSE
+        value: __LAKE_WAREHOUSE__
+      - name: LAKE_NAMESPACE
+        value: __LAKE_DATABASE__
+      - name: AWS_REGION
+        value: us-east-1
+      - name: SPARK_CHECKPOINT_LOCATION
+        value: __ARCHIVER_CHECKPOINT_LOCATION__
+      - name: KAFKA_BOOTSTRAP_SERVERS
+        value: geopulse-kafka-bootstrap.kafka.svc:9092
+      - name: KAFKA_TOPIC
+        value: pings
+      - name: ARCHIVE_TRIGGER
+        value: 1 minute
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+  executor:
+    cores: 1
+    instances: 1
+    memory: 1g
+    serviceAccount: geopulse-lake
+    env: *lakeEnv

@@ -17,10 +17,6 @@ spec:
     - "7"
     - --vehicles
     - "100"
-  deps:
-    packages:
-      - org.apache.iceberg:iceberg-spark-runtime-4.0_2.13:1.12.0
-      - org.apache.iceberg:iceberg-aws-bundle:1.12.0
   restartPolicy:
     type: OnFailure
     onFailureRetries: 2
@@ -30,7 +26,6 @@ spec:
   sparkConf:
     spark.sql.session.timeZone: UTC
     spark.sql.shuffle.partitions: "2"
-    spark.jars.ivy: /tmp/geopulse-spark-ivy
     spark.driver.memoryOverhead: 384m
     spark.executor.memoryOverhead: 384m
   driver:
@@ -39,8 +34,13 @@ spec:
     memory: 512m
     serviceAccount: geopulse-spark-operator-spark
     env:
-      - name: MINIO_ENDPOINT
+      # Local mode (streaming/lake_session.py): Iceberg's file-based catalog on MinIO.
+      - name: LAKE_CATALOG
+        value: hadoop
+      - name: LAKE_S3_ENDPOINT
         value: http://geopulse-minio.geopulse.svc:9000
+      - name: AWS_REGION
+        value: us-east-1
       - name: ICEBERG_WAREHOUSE
         value: s3://geopulse/warehouse
       - name: PYSPARK_PYTHON

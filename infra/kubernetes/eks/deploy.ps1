@@ -1,11 +1,16 @@
 <#
 Deploys GeoPulse (Citus, Kafka, the Kafka writer and its autoscaling, the monitoring
-objects, Redis, the Spark live-statistics job, the API and its ALB) to the EKS cluster
-built by infra/terraform/aws. Run it after `terraform apply` and the `configure_kubectl`
-command. Terraform has already installed the Strimzi operator, KEDA,
-kube-prometheus-stack and the Spark Operator.
+objects, Redis, the Spark live-statistics job, the lake archiver, the API and its ALB,
+and Airflow) to the EKS cluster built by infra/terraform/aws. Run it after `terraform
+apply` and the `configure_kubectl` command. Terraform has already installed the
+Strimzi operator, KEDA, kube-prometheus-stack and the Spark Operator, and created the
+Glue database and the lake's service account.
 
 Order matters:
+- The lake's permissions are checked first (lake-query pod, streaming/lake_check.py:
+  allowed in this session's lake prefix, archiver checkpoint and Glue database; refused
+  everywhere else), so a permissions problem stops the deploy within minutes, before
+  anything else is created.
 - Citus must be ready and bootstrapped (workers registered, distributed pings table
   created) before the writer or the API starts, or they create a plain pings table.
 - Kafka and its topics must be ready before the writer and the API: automatic topic
@@ -18,10 +23,13 @@ Order matters:
 - The Spark job needs Kafka, Redis and its S3 checkpoint permissions. Those are proved
   first by spark-s3-check.ps1 (a pod with the job's image and service account), so a
   permissions problem shows up as one clear error, not as a failing Spark job.
+- The lake archiver needs Kafka (it reads the pings topic from the start, so it misses
+  nothing however late it starts) and the lake permissions.
+- Airflow comes last: its DAG starts lake jobs, which need the archived table.
 
 Nothing private is stored in Git: the ECR registry and the data bucket (both contain the
 AWS account ID) and the allowed CIDRs (your IP) are filled into the manifests at deploy
-time.
+time. No Secret value is read or printed: Airflow's come from a Secret Terraform made.
 #>
 param(
     [string]$Region = 'us-east-1',
@@ -53,14 +61,21 @@ function Get-RenderedManifests {
 }
 
 # Fills in the values that must not be committed, and refuses to apply if one is missing.
+# A placeholder is a whole word such as __ECR_REGISTRY__; Airflow's settings
+# (AIRFLOW__CORE__EXECUTOR) also contain double underscores but are part of a longer
+# word, so the check skips them.
 function Set-Placeholders {
     param([string]$Yaml)
     $Yaml = $Yaml.Replace('__ECR_REGISTRY__', $registry)
     $Yaml = $Yaml.Replace('__SPARK_IMAGE_TAG__', $sparkTag)
+    $Yaml = $Yaml.Replace('__AIRFLOW_IMAGE_TAG__', $airflowTag)
     $Yaml = $Yaml.Replace('__SPARK_CHECKPOINT_LOCATION__', $checkpointLocation)
+    $Yaml = $Yaml.Replace('__ARCHIVER_CHECKPOINT_LOCATION__', $archiverCheckpoint)
+    $Yaml = $Yaml.Replace('__LAKE_WAREHOUSE__', $lakeWarehouse)
+    $Yaml = $Yaml.Replace('__LAKE_DATABASE__', $lakeDatabase)
     $Yaml = $Yaml.Replace('__IMAGE_TAG__', $tag)
     $Yaml = $Yaml.Replace('__ALLOWED_CIDRS__', $cidrs)
-    if ($Yaml -cmatch '__[A-Z_]+__') {
+    if ($Yaml -cmatch '(?<![A-Za-z0-9])__[A-Z][A-Z_]*__(?![A-Za-z0-9])') {
         throw "A placeholder was not filled in: $($Matches[0])"
     }
     return $Yaml
@@ -105,6 +120,20 @@ try {
     if ($LASTEXITCODE -ne 0 -or -not $dataBucket) {
         throw 'Could not read data_bucket_name from Terraform. Run terraform apply first.'
     }
+    # The lake (Stage 6): s3://<data bucket>/lake/session-<id>, its Glue database, and
+    # the archiver's checkpoint (s3a://<data bucket>/checkpoints/archiver/session-<id>).
+    $lakeWarehouse = & terraform output -raw lake_warehouse
+    if ($LASTEXITCODE -ne 0 -or $lakeWarehouse -notlike 's3://*/lake/session-*') {
+        throw 'Could not read lake_warehouse from Terraform. Run terraform apply first.'
+    }
+    $lakeDatabase = & terraform output -raw lake_database
+    if ($LASTEXITCODE -ne 0 -or $lakeDatabase -notmatch '^[a-z][a-z0-9_]*$') {
+        throw 'Could not read lake_database from Terraform. Run terraform apply first.'
+    }
+    $archiverCheckpoint = & terraform output -raw archiver_checkpoint_location
+    if ($LASTEXITCODE -ne 0 -or $archiverCheckpoint -notlike 's3a://*/checkpoints/archiver/session-*') {
+        throw 'Could not read archiver_checkpoint_location from Terraform. Run terraform apply first.'
+    }
 } finally {
     Pop-Location
 }
@@ -132,6 +161,13 @@ if ($sparkImage -notlike "$registry/geopulse-spark:*") {
 }
 $sparkTag = $sparkImage.Split(':')[-1]
 
+# Airflow image (from infra/airflow).
+$airflowImage = @(& (Join-Path $PSScriptRoot 'push-image.ps1') -Region $Region -Image airflow)[-1]
+if ($airflowImage -notlike "$registry/geopulse-airflow:*") {
+    throw "push-image.ps1 did not return an Airflow image name."
+}
+$airflowTag = $airflowImage.Split(':')[-1]
+
 # The data bucket is created once by the bootstrap stack, not by the cluster stack.
 # (Local 'Continue': Windows PowerShell 5.1 turns redirected stderr into a stopping error.)
 $bucketFound = & {
@@ -143,7 +179,33 @@ if (-not $bucketFound) {
     throw 'The data bucket for the Spark checkpoint does not exist. Apply infra/terraform/aws/bootstrap first.'
 }
 
-# 4. Citus coordinator and two workers, each on a 20Gi gp3 volume.
+# 4. The lake's permissions, before anything else is deployed. The lake-query pod has the
+#    lake jobs' image and service account; lake_check.py runs in it and prints one line
+#    per check (no credentials, no bucket name). The pod stays up for the tests.
+#    It is recreated on every run: it holds no data, and changing a running pod's image
+#    restarts its container a few seconds later, which would kill a check that had
+#    already started in the old container (the wait below would see the old one Ready).
+& kubectl -n $namespace delete pod geopulse-lake-query --ignore-not-found --wait=true --timeout=180s
+if ($LASTEXITCODE -ne 0) {
+    throw "The old lake-query pod was not deleted. Check: kubectl -n $namespace describe pod geopulse-lake-query"
+}
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'lake-query')) 'the lake-query pod'
+& kubectl -n $namespace wait pod/geopulse-lake-query --for=condition=Ready --timeout=600s
+if ($LASTEXITCODE -ne 0) {
+    throw "The lake-query pod did not start. Check: kubectl -n $namespace describe pod geopulse-lake-query"
+}
+Write-Host '--- Lake permission check (Glue and S3, Pod Identity)'
+$lakeCheck = @(& kubectl -n $namespace exec geopulse-lake-query -- python -m streaming.lake_check)
+$lakeCheckExit = $LASTEXITCODE
+$lakeCheck | ForEach-Object { Write-Host $_ }
+if (-not ($lakeCheck -match '^RESULT: ')) {
+    throw "The lake permission check did not finish (exit code $lakeCheckExit, no RESULT line). Nothing after this step was deployed. Check: kubectl -n $namespace describe pod geopulse-lake-query, then rerun deploy.ps1."
+}
+if ($lakeCheckExit -ne 0 -or -not ($lakeCheck -contains 'RESULT: PASS')) {
+    throw 'The lake permission check failed (see above). Nothing after this step was deployed; run remove.ps1, then fix the permissions in infra/terraform/aws/lake.tf.'
+}
+
+# 4b. Citus coordinator and two workers, each on a 20Gi gp3 volume.
 Invoke-KubectlApply (Get-RenderedManifests 'citus') 'Citus'
 foreach ($set in @('geopulse-citus-coordinator', 'geopulse-citus-workers')) {
     & kubectl -n $namespace rollout status "statefulset/$set" --timeout=600s
@@ -244,6 +306,27 @@ if (-not $executorReady) {
     throw "The Spark executor did not start. Check: kubectl -n $namespace get pods -l spark-role=executor"
 }
 
+# 11b. The lake archiver (Stage 6): Kafka -> the raw_pings Iceberg table, once a minute.
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'lake')) 'the lake archiver'
+& kubectl -n $namespace wait sparkapplication/geopulse-lake-archiver `
+    '--for=jsonpath={.status.applicationState.state}=RUNNING' --timeout=600s
+if ($LASTEXITCODE -ne 0) {
+    throw ("The archiver is not running. Check: kubectl -n $namespace describe " +
+        'sparkapplication geopulse-lake-archiver, and the driver log.')
+}
+$executorReady = $false
+for ($i = 0; ($i -lt 60) -and (-not $executorReady); $i++) {
+    $ready = & kubectl -n $namespace get pods -l 'spark-role=executor,sparkoperator.k8s.io/app-name=geopulse-lake-archiver' `
+        -o 'jsonpath={.items[*].status.containerStatuses[0].ready}'
+    $executorReady = ("$ready" -match 'true')
+    if (-not $executorReady) {
+        Start-Sleep -Seconds 5
+    }
+}
+if (-not $executorReady) {
+    throw "The archiver's executor did not start. Check: kubectl -n $namespace get pods -l spark-role=executor"
+}
+
 # 12. API (publishing pings to Kafka, reading live statistics from Redis) and its Ingress
 #    (the AWS Load Balancer Controller turns the Ingress into an ALB).
 Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'api')) 'the API and its Ingress'
@@ -267,6 +350,15 @@ if (-not $hostname) {
         'kubectl -n kube-system logs deployment/aws-load-balancer-controller')
 }
 
+# 14. Airflow (Stage 6): the nightly lake batch. One pod (API server, scheduler, DAG
+#     processor) on a 2Gi gp3 volume; its Secret and namespace come from Terraform.
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'airflow')) 'Airflow'
+& kubectl -n airflow rollout status deployment/geopulse-airflow --timeout=600s
+if ($LASTEXITCODE -ne 0) {
+    throw 'Airflow did not become ready. Check: kubectl -n airflow describe pods, and kubectl -n airflow logs deployment/geopulse-airflow -c init'
+}
+
 Write-Host ''
 Write-Host "GeoPulse API: http://$hostname/health"
 Write-Host 'A new ALB can take a few more minutes before its address resolves and its targets are healthy.'
+Write-Host 'Airflow UI (this computer only): kubectl -n airflow port-forward --address 127.0.0.1 service/geopulse-airflow 8080:8080'

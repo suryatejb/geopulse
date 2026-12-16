@@ -102,7 +102,12 @@ def main() -> int:
     if args.cmd:
         output, code = run_powershell(args.cmd, args.cwd, args.timeout)
         if code not in args.allow_exit_code:
-            sys.exit(f"Command exited with {code}; nothing was rendered. (Raw output not shown here.)")
+            # Keep the raw output (outside the repository, like every raw file) so the
+            # failure can be diagnosed; it is not printed, since it is unredacted.
+            failed_path = raw_dir() / f"{args.name}.failed.raw.txt"
+            failed_path.write_text(f"# command: {shown_command}\n# exit: {code}\n{output}", encoding="utf-8")
+            sys.exit(f"Command exited with {code}; nothing was rendered. Raw output (unredacted, "
+                     f"outside the repository): {failed_path}")
     else:
         output, code = args.from_file.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n"), None
 

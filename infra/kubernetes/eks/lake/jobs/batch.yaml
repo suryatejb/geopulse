@@ -1,0 +1,67 @@
+# Batch analytics (streaming/batch_main.py) over raw_pings: busiest cells and the hourly
+# heatmap (batch_reports), and the live rule per H3 cell and UTC minute
+# (cell_minute_stats). Started by Airflow (the geopulse_nightly_batch DAG mounts this
+# file from a ConfigMap) and by ../../lake-tests.ps1 (test c).
+#
+# Placeholders (capital words between double underscores) are filled in from Terraform
+# outputs when the ConfigMap is made; the double-brace expressions by Airflow for each
+# run (lake-tests.ps1 fills them itself). Airflow renders this whole file with Jinja,
+# comments included, and the scripts reject any placeholder left over, so a comment here
+# must contain neither a placeholder nor two opening braces.
+apiVersion: sparkoperator.k8s.io/v1beta2
+kind: SparkApplication
+metadata:
+  name: geopulse-lake-batch
+  namespace: geopulse
+spec:
+  type: Python
+  mode: cluster
+  sparkVersion: 4.0.5
+  image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+  imagePullPolicy: IfNotPresent
+  mainApplicationFile: local:///opt/geopulse/streaming/batch_main.py
+  arguments:
+    - --days
+    - "{{ params.days }}"
+    - --busiest-limit
+    - "{{ params.busiest_limit }}"
+    - --end-date
+    - "{{ report_end_date(params, dag_run) }}"
+  # A batch job: retried twice if it fails, never restarted once it has succeeded.
+  restartPolicy:
+    type: OnFailure
+    onFailureRetries: 2
+    onFailureRetryInterval: 30
+    onSubmissionFailureRetries: 2
+    onSubmissionFailureRetryInterval: 30
+  sparkConf:
+    spark.sql.session.timeZone: UTC
+    spark.sql.shuffle.partitions: "2"
+    spark.driver.memoryOverhead: 384m
+    spark.executor.memoryOverhead: 512m
+    spark.kubernetes.driver.request.cores: 500m
+    spark.kubernetes.executor.request.cores: 500m
+  driver:
+    cores: 1
+    coreLimit: "1000m"
+    memory: 768m
+    serviceAccount: geopulse-lake
+    env: &lakeEnv
+      - name: LAKE_CATALOG
+        value: glue
+      - name: ICEBERG_WAREHOUSE
+        value: __LAKE_WAREHOUSE__
+      - name: LAKE_NAMESPACE
+        value: __LAKE_DATABASE__
+      - name: AWS_REGION
+        value: us-east-1
+      - name: PYSPARK_PYTHON
+        value: /opt/venv/bin/python
+      - name: PYTHONPATH
+        value: /opt/geopulse
+  executor:
+    cores: 1
+    instances: 1
+    memory: 1g
+    serviceAccount: geopulse-lake
+    env: *lakeEnv
