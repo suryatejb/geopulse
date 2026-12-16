@@ -1,4 +1,7 @@
-FROM eclipse-temurin:21-jdk-noble
+# Spark live-statistics job (streaming/), run by the Spark Operator on kind and EKS.
+#
+# Java runtime only (JRE): Spark needs java, not the compiler and tools of a full JDK.
+FROM eclipse-temurin:21-jre-noble
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,10 +20,43 @@ RUN apt-get update \
 COPY streaming/requirements.txt ./streaming-requirements.txt
 RUN pip install --no-cache-dir -r streaming-requirements.txt "aiokafka>=0.12,<1"
 
+# Extra Java libraries, baked in so pods do not download them from Maven Central at
+# every start. Versions match PySpark 4.0.5, which ships Hadoop 3.4.1; Hadoop 3.4.1 is
+# built against AWS SDK v2 2.24.6. Each file is checked against a SHA-256 computed from
+# the Maven Central download (itself checked against Maven's SHA-1) when it was pinned.
+#   Kafka source: spark-sql-kafka, spark-token-provider-kafka, kafka-clients, commons-pool2
+#   S3 (s3a://) for the checkpoint: hadoop-aws, the AWS SDK v2 bundle, and
+#   spark-hadoop-cloud (Spark's checkpoint writer for object stores)
+# The other libraries these need are already in PySpark's jars folder.
+ARG MAVEN=https://repo1.maven.org/maven2
+RUN set -eu; \
+    cd "${SPARK_HOME}/jars"; \
+    get() { curl -fsSL --retry 3 -o "${2##*/}" "${MAVEN}/$2"; echo "$1  ${2##*/}" | sha256sum -c -; }; \
+    get 01b7d9f88a3b8c7ea5420c5ef590a63766d46054440049c8cddd07eb9e77255d \
+        org/apache/spark/spark-sql-kafka-0-10_2.13/4.0.5/spark-sql-kafka-0-10_2.13-4.0.5.jar; \
+    get c3bb84a40564bebb5c21bdcd0d75687fcdfc419ce5aae03bd19e6707b01009a6 \
+        org/apache/spark/spark-token-provider-kafka-0-10_2.13/4.0.5/spark-token-provider-kafka-0-10_2.13-4.0.5.jar; \
+    get 7568b998572d256f0b7bc0afdc1b7a2588b8b08415c62ce314c864a6851ae9d9 \
+        org/apache/kafka/kafka-clients/3.9.1/kafka-clients-3.9.1.jar; \
+    get 6d3bd18df8410f3e31b031aca582cc109342358a62a2759ebd0c4cdf30d06f8b \
+        org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar; \
+    get 01334a07e179cae2b7e251f24857f11e3759108c9d6a79dcbe362a4295227da2 \
+        org/apache/hadoop/hadoop-aws/3.4.1/hadoop-aws-3.4.1.jar; \
+    get 890bf9f2a80488f7a8aa8277d64d13a9ea3a3cdff8607ef3b63a878d8b467b41 \
+        software/amazon/awssdk/bundle/2.24.6/bundle-2.24.6.jar; \
+    get 41da369bb12e3d816f5d64404dc05680ff44534033f0aa65274af90f2ae6fae5 \
+        org/apache/spark/spark-hadoop-cloud_2.13/4.0.5/spark-hadoop-cloud_2.13-4.0.5.jar
+
 COPY app ./app
 COPY streaming ./streaming
 COPY streaming/entrypoint.sh /opt/entrypoint.sh
 RUN chmod 755 /opt/entrypoint.sh
+
+# Run as an ordinary user, not root. UID 185 is the one Apache's own Spark images use.
+# Hadoop looks up the user's name, so the user gets a real account entry and home.
+RUN groupadd --gid 185 spark \
+    && useradd --uid 185 --gid 185 --create-home --shell /usr/sbin/nologin spark
+USER 185
 
 ENTRYPOINT ["/opt/entrypoint.sh"]
 CMD ["python", "-m", "streaming.main"]
