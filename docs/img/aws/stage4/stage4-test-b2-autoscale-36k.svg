@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="856" height="1683" viewBox="0 0 856 1683">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="68" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Test b, second run: 36,000 pings queued while paused; un-paused: 1 -&gt; 5 -&gt; 6 writers (the cap), lag 0 in 67 s,</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">back to 1 after 5 min; 0 lost</text>
+<text x="84" y="56.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-16 01:44 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="103" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\kafka-tests.ps1 -Test Autoscale -Vehicles 150 -Duration 240</tspan></text>
+<text x="20" y="124" fill="#c9d1d9">[01:33:38] Test: autoscaling. 150 vehicles x 240 s sent while KEDA is paused at 0 writers</text>
+<text x="20" y="145" fill="#c9d1d9"></text>
+<text x="20" y="166" fill="#c9d1d9">TIME UTC   PHASE      WANTED  RUNNING     LAG   CITUS ROWS  NOTE</text>
+<text x="20" y="187" fill="#c9d1d9">01:33:46   BEFORE          1        1       0        19439  lag 0, one writer</text>
+<text x="20" y="208" fill="#c9d1d9">Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling</text>
+<text x="20" y="229" fill="#c9d1d9">  when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it</text>
+<text x="20" y="250" fill="#c9d1d9">  still controls how often KEDA refreshes the ScaledObject status conditions and events</text>
+<text x="20" y="271" fill="#c9d1d9">01:34:28   PAUSED          -        0       0        19439  KEDA paused at 0 writers</text>
+<text x="20" y="292" fill="#c9d1d9">01:34:36   BACKLOG         -        0     750        19439  simulator started</text>
+<text x="20" y="313" fill="#c9d1d9">01:34:49   BACKLOG         -        0    2377        19439</text>
+<text x="20" y="334" fill="#c9d1d9">01:35:07   BACKLOG         -        0    4350        19439</text>
+<text x="20" y="355" fill="#c9d1d9">01:35:23   BACKLOG         -        0    7050        19439</text>
+<text x="20" y="376" fill="#c9d1d9">01:35:37   BACKLOG         -        0    9450        19439</text>
+<text x="20" y="397" fill="#c9d1d9">01:35:53   BACKLOG         -        0   11806        19439</text>
+<text x="20" y="418" fill="#c9d1d9">01:36:05   BACKLOG         -        0   13800        19439</text>
+<text x="20" y="439" fill="#c9d1d9">01:36:17   BACKLOG         -        0   15600        19439</text>
+<text x="20" y="460" fill="#c9d1d9">01:36:29   BACKLOG         -        0   17400        19439</text>
+<text x="20" y="481" fill="#c9d1d9">01:36:42   BACKLOG         -        0   19295        19439</text>
+<text x="20" y="502" fill="#c9d1d9">01:36:54   BACKLOG         -        0   21108        19439</text>
+<text x="20" y="523" fill="#c9d1d9">01:37:06   BACKLOG         -        0   22950        19439</text>
+<text x="20" y="544" fill="#c9d1d9">01:37:18   BACKLOG         -        0   24750        19439</text>
+<text x="20" y="565" fill="#c9d1d9">01:37:30   BACKLOG         -        0   26550        19439</text>
+<text x="20" y="586" fill="#c9d1d9">01:37:42   BACKLOG         -        0   28350        19439</text>
+<text x="20" y="607" fill="#c9d1d9">01:37:54   BACKLOG         -        0   30150        19439</text>
+<text x="20" y="628" fill="#c9d1d9">01:38:07   BACKLOG         -        0   31950        19439</text>
+<text x="20" y="649" fill="#c9d1d9">01:38:19   BACKLOG         -        0   33900        19439</text>
+<text x="20" y="670" fill="#c9d1d9">01:38:31   BACKLOG         -        0   35700        19439</text>
+<text x="20" y="691" fill="#c9d1d9"></text>
+<text x="20" y="712" fill="#c9d1d9">  simulator: Expected pings: 36000</text>
+<text x="20" y="733" fill="#c9d1d9">  simulator: Accepted pings: 36000</text>
+<text x="20" y="754" fill="#c9d1d9">  simulator: Failed pings:  0</text>
+<text x="20" y="775" fill="#c9d1d9">  simulator: Elapsed:       240.73 seconds</text>
+<text x="20" y="796" fill="#c9d1d9">  simulator: Client latency: median 135.8 ms, p95 340.5 ms (n=36000)</text>
+<text x="20" y="817" fill="#c9d1d9">  simulator: API time: median 3.4 ms, p95 29.5 ms (n=36000)</text>
+<text x="20" y="838" fill="#c9d1d9">  simulator: Kafka publish: median 1.7 ms, p95 17.4 ms (n=36000)</text>
+<text x="20" y="859" fill="#c9d1d9"></text>
+<text x="20" y="880" fill="#c9d1d9">01:38:38   BACKLOG         -        0   36000        19439  simulator finished; pings wait in</text>
+<text x="20" y="901" fill="#c9d1d9">  Kafka</text>
+<text x="20" y="922" fill="#c9d1d9">Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling</text>
+<text x="20" y="943" fill="#c9d1d9">  when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it</text>
+<text x="20" y="964" fill="#c9d1d9">  still controls how often KEDA refreshes the ScaledObject status conditions and events</text>
+<text x="20" y="985" fill="#c9d1d9">01:38:41   SCALE-UP        0        1   36000        19439  KEDA un-paused</text>
+<text x="20" y="1006" fill="#c9d1d9">01:38:49   DRAIN           0        1   35023        20814</text>
+<text x="20" y="1027" fill="#c9d1d9">01:38:59   DRAIN           0        1   32611        23700</text>
+<text x="20" y="1048" fill="#c9d1d9">01:39:09   DRAIN           5        5   24290        32917  more than one writer</text>
+<text x="20" y="1069" fill="#c9d1d9">01:39:18   DRAIN           6        6   15523        41617  six writers (the maximum)</text>
+<text x="20" y="1090" fill="#c9d1d9">01:39:28   DRAIN           6        6    6651        50184</text>
+<text x="20" y="1111" fill="#c9d1d9">01:39:37   DRAIN           6        6    1929        53956</text>
+<text x="20" y="1132" fill="#c9d1d9">01:39:47   DRAIN           6        6       0        55439  lag 0: the whole backlog is stored</text>
+<text x="20" y="1153" fill="#c9d1d9">01:40:57   COOLDOWN        6        6       0        55439</text>
+<text x="20" y="1174" fill="#c9d1d9">01:41:57   COOLDOWN        6        6       0        55439</text>
+<text x="20" y="1195" fill="#c9d1d9">01:42:57   COOLDOWN        6        6       0        55439</text>
+<text x="20" y="1216" fill="#c9d1d9">01:43:58   COOLDOWN        6        6       0        55439</text>
+<text x="20" y="1237" fill="#c9d1d9">01:44:32   SCALEDOWN       1        1       0        55439  back to one writer</text>
+<text x="20" y="1258" fill="#c9d1d9"></text>
+<text x="20" y="1279" fill="#c9d1d9">Peak lag (pings waiting in Kafka)        : 36000</text>
+<text x="20" y="1300" fill="#c9d1d9">Most writers KEDA asked for / that ran   : 6 / 6 (maximum 6)</text>
+<text x="20" y="1321" fill="#c9d1d9">Un-pause -&gt; more than one writer running : 30 s</text>
+<text x="20" y="1342" fill="#c9d1d9">Un-pause -&gt; six writers running          : 39 s</text>
+<text x="20" y="1363" fill="#c9d1d9">Un-pause -&gt; lag 0 (backlog stored)       : 67 s</text>
+<text x="20" y="1384" fill="#c9d1d9">Lag 0 -&gt; back to one writer              : 281 s</text>
+<text x="20" y="1405" fill="#c9d1d9">Citus rows while paused                  : 19439 -&gt; 19439 (change 0)</text>
+<text x="20" y="1426" fill="#c9d1d9">Citus rows after                         : 55439 (+36000)</text>
+<text x="20" y="1447" fill="#c9d1d9">Dashboard time range (UTC)               : 2026-12-16T01:33:45Z to 2026-12-16T01:44:33Z</text>
+<text x="20" y="1468" fill="#c9d1d9"></text>
+<text x="20" y="1489" fill="#c9d1d9">Pings this run sent (sequence numbers used)   : 36000</text>
+<text x="20" y="1510" fill="#c9d1d9">Pings accepted by the API (HTTP 202)          : 36000</text>
+<text x="20" y="1531" fill="#c9d1d9">Rows in Citus for exactly those pings         : 36000</text>
+<text x="20" y="1552" fill="#c9d1d9">Distinct (vehicle_id, sequence_number) of them: 36000</text>
+<text x="20" y="1573" fill="#c9d1d9">Lost (accepted but not in Citus)              : 0</text>
+<text x="20" y="1594" fill="#c9d1d9">Duplicates (rows minus distinct)              : 0</text>
+<text x="20" y="1615" fill="#c9d1d9">Whole table: 55439 rows, 55439 distinct (vehicle_id, sequence_number)</text>
+<text x="20" y="1636" fill="#c9d1d9"></text>
+<text x="20" y="1657" fill="#c9d1d9">RESULT: PASS (Autoscale)</text>
+</g></svg>

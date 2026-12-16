@@ -1,0 +1,7 @@
+# Alertmanager -> API /internal/alerts: both alerts firing, then both resolved (API log, both pods)
+# rendered from real terminal output, captured 2026-12-16 01:30 UTC
+PS> kubectl -n geopulse logs -l app=geopulse-api --since-time=2026-12-16T01:22:00Z --tail=-1 --prefix --timestamps | Where-Object { $_ -match 'Prometheus alert' } | Sort-Object { ($_ -split ' ')[1] }
+[pod/geopulse-api-8549d796c8-xbs4n/api] 2026-12-16T01:25:09.858075052Z WARNING:  Prometheus alert firing: GeoPulseKafkaWriterUnavailable
+[pod/geopulse-api-8549d796c8-xbs4n/api] 2026-12-16T01:26:09.857084712Z WARNING:  Prometheus alert firing: GeoPulseKafkaBacklog
+[pod/geopulse-api-8549d796c8-4njwd/api] 2026-12-16T01:29:09.859954925Z INFO:     Prometheus alert resolved: GeoPulseKafkaWriterUnavailable
+[pod/geopulse-api-8549d796c8-xbs4n/api] 2026-12-16T01:30:09.858290995Z INFO:     Prometheus alert resolved: GeoPulseKafkaBacklog

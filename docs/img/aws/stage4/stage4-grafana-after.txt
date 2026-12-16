@@ -1,0 +1,7 @@
+# Grafana after test b: lag up while paused, drained by 5 writers, writers back to 1 after the 5-minute window
+# Grafana dashboard geopulse-eks, 2026-12-16 01:11:00 to 01:21:00 UTC
+# headless browser capture (Edge) through kubectl port-forward on 127.0.0.1, 2026-12-16 01:21:55 UTC
+GeoPulse on EKS: autoscaling and health - Dashboards - Grafana
+JavaScript is required to run Grafana
+Please enable JavaScript in your browser and reload the page.
+2026-12-16 01:11:00 to 2026-12-16 01:21:00  UTC                              Refresh  Cancel                                 Kafka consumer lag (pings waiting for the writer)                                                                 pings waiting                                   Kafka writer pods                                                                 wanted by KEDA          running                                           Pings per second                                                                 accepted by the API          added to Kafka          stored by the writers                                   API latency, POST /api/v1/pings (p95)                                                                 p95                                   CPU used per node                                                                 10.40.28.162          10.40.29.104          10.40.31.93                                   Memory used per node                                                                 10.40.28.162          10.40.29.104          10.40.31.93                                  Powered by

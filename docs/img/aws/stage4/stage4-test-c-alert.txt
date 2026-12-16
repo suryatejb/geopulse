@@ -1,0 +1,60 @@
+# Test c: KEDA paused at 0 writers; WriterUnavailable and Backlog fire in Prometheus and reach the API; resolved after un-pausing; 0 lost
+# rendered from real terminal output, recorded 2026-12-16 01:29 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test Alert
+[01:22:07] Test: alert delivery. KEDA paused at 0 writers; 20 vehicles x 300 s through the ALB
+
+TIME UTC   PHASE     RUNNING     LAG  PENDING                    FIRING                     NOTE
+01:22:17   BEFORE          1       0  -                          -                          no GeoPulse alert active
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:22:56   PAUSED          0      80  -                          -                          KEDA paused at 0 writers; simulator started
+01:23:15   PAUSED          0     360  WriterUnavailable                                     
+01:23:33   PAUSED          0     720  WriterUnavailable                                     
+01:23:51   PAUSED          0    1100  WriterUnavailable                                     
+01:24:10   PAUSED          0    1460  Backlog,WriterUnavailable                             
+01:24:28   PAUSED          0    1820  Backlog,WriterUnavailable                             
+01:24:47   PAUSED          0    2200  Backlog,WriterUnavailable                             
+01:25:06   PAUSED          0    2560  Backlog                    WriterUnavailable          WriterUnavailable firing
+01:25:25   PAUSED          0    2940  Backlog                    WriterUnavailable          API got WriterUnavailable
+01:25:43   PAUSED          0    3320  Backlog                    WriterUnavailable          
+01:26:02   PAUSED          0    3700                             Backlog,WriterUnavailable  Backlog firing
+01:26:22   PAUSED          0    4060                             Backlog,WriterUnavailable  API got Backlog
+01:26:40   PAUSED          0    4460                             Backlog,WriterUnavailable  
+01:26:59   PAUSED          0    4822                             Backlog,WriterUnavailable  
+01:27:19   PAUSED          0    5220                             Backlog,WriterUnavailable  
+01:27:38   PAUSED          0    5599                             Backlog,WriterUnavailable  
+01:27:56   PAUSED          0    5979                             Backlog,WriterUnavailable  
+
+  simulator: Expected pings: 6000
+  simulator: Accepted pings: 5999
+  simulator: Failed pings:  1
+  simulator: Elapsed:       300.56 seconds
+  simulator: Client latency: median 38.3 ms, p95 60.9 ms (n=5999)
+  simulator: API time: median 9.1 ms, p95 16.4 ms (n=5999)
+  simulator: Kafka publish: median 5.0 ms, p95 10.3 ms (n=5999)
+  simulator: Example failure: API returned unexpected status 502
+
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:28:03   RESUMED         0    5999  -                          -                          KEDA un-paused
+01:28:22   RESUMED         4    2248                             Backlog,WriterUnavailable  
+01:28:41   RESUMED         4       0                             WriterUnavailable          lag 0
+01:28:59   RESUMED         4       0                                                        WriterUnavailable cleared
+01:29:17   RESUMED         4       0                                                        API got resolved WriterUnavailable
+
+API log lines about GeoPulse alerts during the test (pod, time logged, message):
+  [pod/geopulse-api-8549d796c8-4njwd/api] 2026-12-16T01:29:09.859954925Z INFO:     Prometheus alert resolved: GeoPulseKafkaWriterUnavailable
+  [pod/geopulse-api-8549d796c8-xbs4n/api] 2026-12-16T01:25:09.858075052Z WARNING:  Prometheus alert firing: GeoPulseKafkaWriterUnavailable
+  [pod/geopulse-api-8549d796c8-xbs4n/api] 2026-12-16T01:26:09.857084712Z WARNING:  Prometheus alert firing: GeoPulseKafkaBacklog
+
+WriterUnavailable firing in Prometheus 167 s after pausing; at the API 185 s; resolved at the API 77 s after un-pausing
+Backlog           firing in Prometheus 222 s after pausing; at the API 242 s; resolved at the API not reached after un-pausing
+Dashboard time range (UTC): 2026-12-16T01:22:14Z to 2026-12-16T01:29:18Z
+
+Pings this run sent (sequence numbers used)   : 6000
+Pings accepted by the API (HTTP 202)          : 5999
+Rows in Citus for exactly those pings         : 5999
+Distinct (vehicle_id, sequence_number) of them: 5999
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+Note: 1 requests failed; they are not counted as accepted.
+
+RESULT: PASS (Alert)

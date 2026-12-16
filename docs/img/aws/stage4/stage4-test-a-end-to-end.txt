@@ -1,0 +1,23 @@
+# Test a: 12 vehicles (all 6 partitions) through the ALB; every accepted ping in Citus
+# rendered from real terminal output, recorded 2026-12-16 01:10 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test EndToEnd
+[01:08:33] Test a: 12 vehicles x 120 s through the ALB, API in Kafka mode
+[01:08:40] Citus rows before: 0, writer lag: 0
+  simulator: Expected pings: 1440
+  simulator: Accepted pings: 1440
+  simulator: Failed pings:  0
+  simulator: Elapsed:       120.49 seconds
+  simulator: Client latency: median 33.9 ms, p95 52.1 ms (n=1440)
+  simulator: API time: median 8.5 ms, p95 13.0 ms (n=1440)
+  simulator: Kafka publish: median 5.5 ms, p95 9.1 ms (n=1440)
+[01:10:41] Simulator finished; waiting for the writer to catch up (lag 0)
+[01:10:47] Writer lag 0 after 4 s; Citus rows 0 -> 1440 (+1440)
+
+Pings this run sent (sequence numbers used)   : 1440
+Pings accepted by the API (HTTP 202)          : 1440
+Rows in Citus for exactly those pings         : 1440
+Distinct (vehicle_id, sequence_number) of them: 1440
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+
+RESULT: PASS (EndToEnd)

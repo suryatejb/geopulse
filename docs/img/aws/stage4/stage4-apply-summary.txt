@@ -1,0 +1,12 @@
+# Stage 4 session: cluster, Strimzi, KEDA and the monitoring stack created (17 min 17 s)
+# rendered from real terminal output, recorded 2026-12-16 01:02 UTC
+$   terraform apply -no-color tfplan
+[showing only the KEDA and monitoring lines, Strimzi, the cluster, and the final summary line (8 of 316)]
+module.eks.aws_eks_cluster.this[0]: Creation complete after 11m16s [id=geopulse]
+kubernetes_namespace_v1.monitoring: Creation complete after 2s [id=monitoring]
+kubernetes_namespace_v1.keda: Creation complete after 2s [id=keda]
+kubernetes_secret_v1.grafana_admin: Creation complete after 0s [id=monitoring/geopulse-grafana-admin]
+helm_release.strimzi: Creation complete after 55s [id=strimzi]
+helm_release.monitoring: Creation complete after 1m48s [id=geopulse-monitoring]
+helm_release.keda: Creation complete after 39s [id=keda]
+Apply complete! Resources: 82 added, 0 changed, 0 destroyed.

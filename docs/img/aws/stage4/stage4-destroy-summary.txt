@@ -1,0 +1,9 @@
+# terraform apply of the destroy plan: KEDA, the monitoring stack, the cluster and the network, 82 destroyed
+# rendered from real terminal output, recorded 2026-12-16 02:06 UTC
+PS> terraform apply -no-color tfplan-destroy
+[showing only the KEDA, monitoring, cluster and VPC lines and the final summary line (5 of 247)]
+helm_release.keda: Destruction complete after 8s
+helm_release.monitoring: Destruction complete after 11s
+module.eks.aws_eks_cluster.this[0]: Destruction complete after 3m25s
+module.vpc.aws_vpc.this[0]: Destruction complete after 1s
+Apply complete! Resources: 0 added, 0 changed, 82 destroyed.

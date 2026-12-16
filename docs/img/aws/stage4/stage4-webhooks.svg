@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="865" height="633" viewBox="0 0 865 633">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="68" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Review item 17: the control plane reaches KEDA&#x27;s metrics API and both admission webhooks (dry runs, nothing</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">created)</text>
+<text x="84" y="56.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-16 01:11 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="103" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\kafka-tests.ps1 -Test Webhooks</tspan></text>
+<text x="20" y="124" fill="#c9d1d9">[01:11:02] Control plane -&gt; KEDA and the Prometheus Operator on the nodes (readiness review item</text>
+<text x="20" y="145" fill="#c9d1d9">  17)</text>
+<text x="20" y="166" fill="#c9d1d9"></text>
+<text x="20" y="187" fill="#c9d1d9">1. External metrics API, served by keda/keda-operator-metrics-apiserver: Available = True</text>
+<text x="20" y="208" fill="#c9d1d9">   kubectl get --raw /apis/external.metrics.k8s.io/v1beta1/namespaces/geopulse/s0-kafka-pings?la</text>
+<text x="20" y="229" fill="#c9d1d9">     belSelector=scaledobject.keda.sh%2Fname%3Dgeopulse-kafka-writer</text>
+<text x="20" y="250" fill="#c9d1d9">   -&gt; s0-kafka-pings = 0 (the lag KEDA reports for the writer group)</text>
+<text x="20" y="271" fill="#c9d1d9"></text>
+<text x="20" y="292" fill="#c9d1d9">2. KEDA admission webhook: a second ScaledObject for the writer (server-side dry run)</text>
+<text x="20" y="313" fill="#c9d1d9">   Error from server (Forbidden): error when creating &quot;STDIN&quot;: admission webhook</text>
+<text x="20" y="334" fill="#c9d1d9">     &quot;vscaledobject.kb.io&quot; denied the request: the workload &#x27;geopulse-kafka-writer&#x27; of type</text>
+<text x="20" y="355" fill="#c9d1d9">     &#x27;apps/v1.Deployment&#x27; is already managed by the ScaledObject &#x27;geopulse-kafka-writer&#x27;</text>
+<text x="20" y="376" fill="#c9d1d9">   -&gt; refused by the webhook: True</text>
+<text x="20" y="397" fill="#c9d1d9"></text>
+<text x="20" y="418" fill="#c9d1d9">3. Prometheus Operator admission webhook: an alert rule with broken PromQL (server-side dry run)</text>
+<text x="20" y="439" fill="#c9d1d9">   The  &quot;prometheusrules&quot; is invalid: : 5:11: group &quot;geopulse.webhook-check&quot;, rule 1,</text>
+<text x="20" y="460" fill="#c9d1d9">     &quot;GeoPulseWebhookCheck&quot;: could not parse expression: 1:43: parse error: unclosed left</text>
+<text x="20" y="481" fill="#c9d1d9">     parenthesis</text>
+<text x="20" y="502" fill="#c9d1d9">   -&gt; refused by the webhook: True</text>
+<text x="20" y="523" fill="#c9d1d9"></text>
+<text x="20" y="544" fill="#c9d1d9">Both webhooks let objects through unchecked if they cannot be reached, so the refusals</text>
+<text x="20" y="565" fill="#c9d1d9">show the control plane reached them. Nothing was created (dry run).</text>
+<text x="20" y="586" fill="#c9d1d9"></text>
+<text x="20" y="607" fill="#c9d1d9">RESULT: PASS (Webhooks)</text>
+</g></svg>

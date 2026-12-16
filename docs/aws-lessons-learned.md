@@ -56,6 +56,13 @@ are UTC.
   - [26. Kafka topics have to go before the operator](#26-kafka-topics-have-to-go-before-the-operator)
   - [27. Every documentation commit would have meant a new image](#27-every-documentation-commit-would-have-meant-a-new-image)
   - [28. Smaller observations from Stage 3](#28-smaller-observations-from-stage-3)
+- Stage 4 (autoscaling and monitoring)
+  - [29. A Grafana image showed a CPU jump that never happened](#29-a-grafana-image-showed-a-cpu-jump-that-never-happened)
+  - [30. The writers were about 3 times faster than estimated](#30-the-writers-were-about-3-times-faster-than-estimated)
+  - [31. KEDA's own warning showed that a comment was wrong](#31-kedas-own-warning-showed-that-a-comment-was-wrong)
+  - [32. One request in 6,000 got an HTTP 502 from the ALB](#32-one-request-in-6000-got-an-http-502-from-the-alb)
+  - [33. Grafana stays private, with no password in any command](#33-grafana-stays-private-with-no-password-in-any-command)
+  - [34. Smaller observations from Stage 4](#34-smaller-observations-from-stage-4)
 - [Anticipated, not yet encountered](#anticipated-not-yet-encountered-from-the-readiness-review)
 - [Common questions](#common-questions)
 
@@ -364,11 +371,11 @@ Phase 5 deploy script) is Kubernetes 1.34–1.36.
 standard support until August 1, 2027. Extended support costs much more per
 control-plane hour, so the version needs an upgrade plan.
 
-**Status of the risk:** KEDA has not been deployed on EKS yet (planned for
-Stage 4). Strimzi 1.3.1 was confirmed in Stage 3: its release notes list
-Kubernetes 1.32 and newer, and it ran on this cluster's 1.36. Spark Operator and
-kube-prometheus-stack still need their compatibility confirmed against their
-release notes.
+**Status of the risk:** KEDA 2.21.1 ran on this cluster's 1.36 in Stage 4 and
+scaled the writer as designed. Strimzi 1.3.1 was confirmed in Stage 3: its release
+notes list Kubernetes 1.32 and newer, and it ran on 1.36. kube-prometheus-stack
+93.3.0 also ran on 1.36 in Stage 4. The Spark Operator still needs its
+compatibility confirmed against its release notes.
 
 **Takeaway:** the newest version is not automatically the right one. The
 version is chosen by the most restrictive dependency, with a date to revisit it.
@@ -797,6 +804,193 @@ infrastructure and docs work no longer costs a rebuild.
 
 ---
 
+## 29. A Grafana image showed a CPU jump that never happened
+
+**Status:** Encountered (December 16, 2026, Stage 4 session, documentation images).
+
+**Problem:** the first "after" image of the 12,000-ping autoscaling run used a
+time range ending at 01:21:00, and it was captured about 30 seconds before that.
+In the CPU panel, every node jumped from about 8 % to 40 % at the last point.
+Claude Code noticed the jump while reviewing the image and asked Prometheus
+directly. A query running up to 01:23:00 showed 40 to 61 % for times that had not
+happened yet, while the real values up to the present were 4 to 8 %. The laptop
+and Prometheus clocks agreed to within a second, so it was not clock drift.
+
+The cause: for a time in the future, Prometheus still answers, from the newest
+data it has. A rate over a window that has not finished yet is extrapolated (it
+is computed as if the missing part of the window had continued), and the result
+can be far from anything that happened.
+
+**Fix:** Claude Code added a check to the capture tool. It refuses a Grafana range
+whose end is still in the future, and the self-test covers both cases. The image
+was then captured again once its range had ended; its highest CPU value is about
+26 %, on one node while the writers were draining the backlog.
+Later in the session, the check refused a capture made 10 seconds before its
+range ended; it worked after waiting.
+
+**Takeaway:** a chart that reaches past "now" can show invented values. Capture
+only ranges that have ended, and when reviewing an image, check that its values
+make sense, not just that it is readable.
+
+---
+
+## 30. The writers were about 3 times faster than estimated
+
+**Status:** Encountered (December 16, 2026, Stage 4 session, autoscaling test).
+
+**Problem:** the autoscaling test was designed to reach the maximum of 6 writers
+with 12,000 waiting pings. It reached 5. Claude Code had estimated, in the design,
+that one writer stores about 57 pings per second, and wrote that into the
+ScaledObject's comments. Measured on EKS, one writer stored about 180 to 190 per
+second, and six together about 930.
+
+The autoscaler adds at most 4 pods per 15-second check, so its first step went
+from 1 to 5. At the writers' real speed the backlog was almost gone by the next
+check, which then asked for only 1 or 2, so the 6th writer was never needed.
+
+The estimate came from Stage 3's writer-outage table, where the lag fell from 568
+to 0 between two rows 10 seconds apart. But the row with lag 568 already showed
+all 600 pings stored: the lag and the row count are read a few seconds apart,
+and the writer had finished in between (the Stage 3 results point this out). So
+the "sample" measured the gap between two readings, not the writer.
+
+**What we did:** Claude Code explained why the run stopped at 5, using the run's
+own numbers. I asked for a second run with three times the pings (36,000), and for
+a one-line prediction of each scaling step first. The prediction was 1 → 5 at the
+first check, 5 → 6 at the second, and lag 0 about a minute after the switch. The
+run matched it: 6 writers 39 s after the switch, lag 0 at 67 s. Both runs are in
+the results, because the first one shows the 4-pods-per-check limit clearly. The
+comments in `scaledobject.yaml` and `kafka-tests.ps1` now give the measured
+speeds, and the runbook lists both test commands.
+
+**Takeaway:** a rate taken from two readings made at different moments can be
+badly wrong. A test meant to reach a limit needs margin based on measured speeds,
+and writing a prediction down before the run makes it easy to see whether the
+system behaves as understood.
+
+---
+
+## 31. KEDA's own warning showed that a comment was wrong
+
+**Status:** Encountered (December 16, 2026, Stage 4 session, deploy).
+
+**Problem:** Claude Code's comment on the ScaledObject said that
+`pollingInterval: 15` makes KEDA check the lag every 15 seconds and decide the
+writer count. When the ScaledObject was applied, KEDA's admission webhook
+answered with a warning:
+
+```text
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects
+scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is
+enabled, but it still controls how often KEDA refreshes the ScaledObject status
+conditions and events
+```
+
+With at least one writer always running, the decisions are made by Kubernetes'
+own autoscaler. It asks KEDA for the lag every 15 seconds (its default), and KEDA
+reads Kafka at that moment. The 15 seconds in the comment was right, but for the
+wrong reason.
+
+**Fix:** Claude Code corrected the comment and told me the earlier explanation
+had been wrong. The value stays at 15, as on kind. The warning appears in the test
+images, because the webhook prints it every time a test pauses or un-pauses KEDA.
+
+**Takeaway:** warnings are worth reading. This one corrected our own
+documentation, and it pointed to the loop that also holds the 4-pods-per-check
+limit from entry 30.
+
+---
+
+## 32. One request in 6,000 got an HTTP 502 from the ALB
+
+**Status:** Encountered (December 16, 2026, Stage 4 session, alert test). Cause
+likely, not proven.
+
+**Problem:** in the alert test, 5,999 of 6,000 requests were accepted and one got
+HTTP 502 from the ALB. It was never accepted, so the "0 lost" check is not
+affected. No other request through the ALB failed in the session (55,439 of
+55,440 accepted), and the API pods did not restart.
+
+**Likely cause:** the ALB keeps an idle connection to the API open for 60 seconds
+(its default), but the API server (uvicorn) closes idle connections after 5 seconds
+(its default; the image's start command does not change it). If the API closes a
+connection at the moment the ALB sends a new request on it, the ALB answers 502.
+AWS advises a keep-alive on the target longer than the ALB's idle timeout. This is
+not proven: ALB access logs are not turned on, so the exact reason was not
+recorded.
+
+**Decision:** the fix is one start option for the API (a keep-alive above
+60 seconds), but it needs a new API image, and this stage changed no application
+code. It is recorded as a follow-up for the next stage that rebuilds the image.
+
+**Takeaway:** one failure in tens of thousands is still worth explaining, and the
+explanation should say how sure it is.
+
+---
+
+## 33. Grafana stays private, with no password in any command
+
+**Status:** Anticipated, handled in advance (design decision, checked in the
+Stage 4 session).
+
+**Problem:** the documentation needs Grafana images, and Grafana has an admin
+password. A public Grafana, or a password in a script or an image, would be a
+leak.
+
+**How it was handled:** Claude Code proposed this design and I approved it:
+
+- Grafana and Prometheus have only cluster-internal addresses. They are reached
+  through `kubectl port-forward` on 127.0.0.1, which needs admin access to the
+  cluster.
+- Visitors who are not signed in can view dashboards, read-only. So the capture
+  tool needs no password.
+- Terraform generates the admin password and stores it in a Secret; no command in
+  the session read it.
+- While checking the chart version, Claude Code found advisory GHSA-w924-56xw-8jfv:
+  Grafana's dashboard loader, which by default reads dashboards from every
+  namespace, could be made to send the admin credentials to an outside address.
+  The fix is in a newer chart than the 93.3.0 tested on kind. The loader now reads
+  only the `monitoring` namespace, which keeps that input under our control.
+
+**Checked in the session:** every monitoring Service is internal only; the only
+Ingress routes only the API's paths; a visitor who has not signed in cannot edit
+or save, and the admin API and creating a dashboard both answer HTTP 403.
+
+**Takeaway:** decide how a tool will be reached before installing it. Here,
+"private and read-only" also meant the images could be made without handling a
+password.
+
+---
+
+## 34. Smaller observations from Stage 4
+
+- **Two webhook details were found on kind for free.** The Prometheus image has
+  no shell or web client, so the scripts run queries with Prometheus's own
+  `promtool` inside the pod. The Prometheus Operator refuses a bad rule with "is
+  invalid ... could not parse expression", not "denied the request" as KEDA does.
+  The webhook check matched the real text the first time on EKS.
+- **The brokers' own metrics were several times the estimate.** About 24,000 series for
+  3 brokers, against "a few thousand". Prometheus still used only about 335 MiB of
+  its 2 GiB. The comment now gives the measured number.
+- **KEDA's operator restarts once at startup.** It creates its certificates on
+  first start and exits so that it restarts with them. One restart is normal.
+- **The Grafana capture could crash instead of refusing.** Each retry waited
+  longer, and the third wait went past the browser's own time limit. It was found
+  with a stand-in page before the session. Now each retry adds a fixed amount and
+  the time limit grows with it.
+- **Windows PowerShell 5.1 mixed up the order of `remove.ps1`'s output** when it
+  was saved to a file: kubectl's "No resources found" lines landed next to the
+  wrong headings. The image shows only the "deleted" lines, and the checks were
+  run again with the capture tool, which keeps the order.
+- **A new API image was needed although the app had not changed.** Its tag is the
+  last commit that changed the app (entry 27), and rewriting the history gave that
+  commit a new ID. Building and pushing took 13 s.
+- **Two images were remade for readability.** The alert table wrapped at 96
+  characters and was re-rendered at 122 (like the Stage 2 Ingress image), and the
+  API log image was captured again without PowerShell's line breaks.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
 These were predicted before any AWS work. Items marked "handled" were solved in
@@ -852,7 +1046,8 @@ the leftover checks from the runbook (clusters, instances, volumes, load
 balancers, NAT gateways, IPs, log groups, VPCs, registries) and I review the
 results. The Stage 1 test session cost an estimated $0.19; the Stage 2 session
 with the app running (42 minutes) about $0.40; the Stage 3 session with Kafka
-and four tests (58 minutes) about $0.75.
+and four tests (58 minutes) about $0.75; the Stage 4 session with autoscaling,
+monitoring and five tests (81 minutes) about $1.05.
 
 **Tell me about a mistake.**
 A failed cluster stayed up for almost three hours. The destroy plan was ready
@@ -906,3 +1101,14 @@ came back in 29 seconds on the same disk, and all 900 pings reached Citus. Each
 message is stored on three brokers, and a write only needs two, so one broker can
 be lost without losing data or stopping writes. With 2 nodes, two brokers would
 share a node, which is why I chose 3 nodes.
+
+**How do you know the autoscaler works?**
+The test pauses it with no writer running, so pings pile up in Kafka, then
+switches it back on and records the writer count, the backlog and the Citus row
+count as it goes (every 10 seconds while the backlog drains). With 12,000 waiting pings it went to 5 writers, not 6.
+Claude Code showed why from the run's own numbers: Kubernetes adds at most 4 pods
+per check, and the writers were about 3 times faster than estimated, so the
+backlog was nearly gone by the next check (entry 30). I asked for a run with
+36,000 pings and a written prediction of each step first. It went 1 → 5 → 6 as
+predicted, stored all 36,000 in 67 seconds with 0 lost, and went back to 1 writer
+5 minutes later.

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="865" height="759" viewBox="0 0 865 759">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="68" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">remove.ps1: the autoscaler and GeoPulse monitoring objects first, then the ALB, the app, Kafka, Citus and every</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">volume</text>
+<text x="84" y="56.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-16 01:49 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="103" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\kubernetes\eks\remove.ps1</tspan></text>
+<text x="20" y="124" fill="#d29922">[showing only what it deleted and its last line; its &#x27;expect none&#x27; checks are re-run in the next</text>
+<text x="20" y="145" fill="#d29922">  image (28 of 48)]</text>
+<text x="20" y="166" fill="#c9d1d9">﻿scaledobject.keda.sh &quot;geopulse-kafka-writer&quot; deleted from geopulse namespace</text>
+<text x="20" y="187" fill="#c9d1d9">configmap &quot;geopulse-eks-dashboard&quot; deleted from monitoring namespace</text>
+<text x="20" y="208" fill="#c9d1d9">podmonitor.monitoring.coreos.com &quot;geopulse-kafka-brokers&quot; deleted from monitoring namespace</text>
+<text x="20" y="229" fill="#c9d1d9">podmonitor.monitoring.coreos.com &quot;geopulse-kafka-exporter&quot; deleted from monitoring namespace</text>
+<text x="20" y="250" fill="#c9d1d9">prometheusrule.monitoring.coreos.com &quot;geopulse-phase6&quot; deleted from monitoring namespace</text>
+<text x="20" y="271" fill="#c9d1d9">servicemonitor.monitoring.coreos.com &quot;geopulse-api&quot; deleted from monitoring namespace</text>
+<text x="20" y="292" fill="#c9d1d9">ingress.networking.k8s.io &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="313" fill="#c9d1d9">service &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="334" fill="#c9d1d9">deployment.apps &quot;geopulse-api&quot; deleted from geopulse namespace</text>
+<text x="20" y="355" fill="#c9d1d9">deployment.apps &quot;geopulse-kafka-writer&quot; deleted from geopulse namespace</text>
+<text x="20" y="376" fill="#c9d1d9">kafkatopic.kafka.strimzi.io &quot;pings&quot; deleted from kafka namespace</text>
+<text x="20" y="397" fill="#c9d1d9">kafkatopic.kafka.strimzi.io &quot;pings-dlq&quot; deleted from kafka namespace</text>
+<text x="20" y="418" fill="#c9d1d9">kafka.kafka.strimzi.io &quot;geopulse&quot; deleted from kafka namespace</text>
+<text x="20" y="439" fill="#c9d1d9">kafkanodepool.kafka.strimzi.io &quot;brokers&quot; deleted from kafka namespace</text>
+<text x="20" y="460" fill="#c9d1d9">configmap &quot;geopulse-citus-bootstrap&quot; deleted from geopulse namespace</text>
+<text x="20" y="481" fill="#c9d1d9">job.batch &quot;geopulse-citus-bootstrap&quot; deleted from geopulse namespace</text>
+<text x="20" y="502" fill="#c9d1d9">service &quot;geopulse-citus-coordinator&quot; deleted from geopulse namespace</text>
+<text x="20" y="523" fill="#c9d1d9">service &quot;geopulse-citus-coordinator-headless&quot; deleted from geopulse namespace</text>
+<text x="20" y="544" fill="#c9d1d9">service &quot;geopulse-citus-workers&quot; deleted from geopulse namespace</text>
+<text x="20" y="565" fill="#c9d1d9">statefulset.apps &quot;geopulse-citus-coordinator&quot; deleted from geopulse namespace</text>
+<text x="20" y="586" fill="#c9d1d9">statefulset.apps &quot;geopulse-citus-workers&quot; deleted from geopulse namespace</text>
+<text x="20" y="607" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-coordinator-0&quot; deleted from geopulse namespace</text>
+<text x="20" y="628" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-workers-0&quot; deleted from geopulse namespace</text>
+<text x="20" y="649" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-citus-workers-1&quot; deleted from geopulse namespace</text>
+<text x="20" y="670" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-brokers-0&quot; deleted from kafka namespace</text>
+<text x="20" y="691" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-brokers-1&quot; deleted from kafka namespace</text>
+<text x="20" y="712" fill="#c9d1d9">persistentvolumeclaim &quot;data-geopulse-brokers-2&quot; deleted from kafka namespace</text>
+<text x="20" y="733" fill="#c9d1d9">App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy</text>
+</g></svg>

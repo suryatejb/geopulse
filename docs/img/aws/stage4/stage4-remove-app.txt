@@ -1,0 +1,32 @@
+# remove.ps1: the autoscaler and GeoPulse monitoring objects first, then the ALB, the app, Kafka, Citus and every volume
+# rendered from real terminal output, recorded 2026-12-16 01:49 UTC
+PS> .\infra\kubernetes\eks\remove.ps1
+[showing only what it deleted and its last line; its 'expect none' checks are re-run in the next image (28 of 48)]
+﻿scaledobject.keda.sh "geopulse-kafka-writer" deleted from geopulse namespace
+configmap "geopulse-eks-dashboard" deleted from monitoring namespace
+podmonitor.monitoring.coreos.com "geopulse-kafka-brokers" deleted from monitoring namespace
+podmonitor.monitoring.coreos.com "geopulse-kafka-exporter" deleted from monitoring namespace
+prometheusrule.monitoring.coreos.com "geopulse-phase6" deleted from monitoring namespace
+servicemonitor.monitoring.coreos.com "geopulse-api" deleted from monitoring namespace
+ingress.networking.k8s.io "geopulse-api" deleted from geopulse namespace
+service "geopulse-api" deleted from geopulse namespace
+deployment.apps "geopulse-api" deleted from geopulse namespace
+deployment.apps "geopulse-kafka-writer" deleted from geopulse namespace
+kafkatopic.kafka.strimzi.io "pings" deleted from kafka namespace
+kafkatopic.kafka.strimzi.io "pings-dlq" deleted from kafka namespace
+kafka.kafka.strimzi.io "geopulse" deleted from kafka namespace
+kafkanodepool.kafka.strimzi.io "brokers" deleted from kafka namespace
+configmap "geopulse-citus-bootstrap" deleted from geopulse namespace
+job.batch "geopulse-citus-bootstrap" deleted from geopulse namespace
+service "geopulse-citus-coordinator" deleted from geopulse namespace
+service "geopulse-citus-coordinator-headless" deleted from geopulse namespace
+service "geopulse-citus-workers" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-coordinator" deleted from geopulse namespace
+statefulset.apps "geopulse-citus-workers" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-coordinator-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-0" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-citus-workers-1" deleted from geopulse namespace
+persistentvolumeclaim "data-geopulse-brokers-0" deleted from kafka namespace
+persistentvolumeclaim "data-geopulse-brokers-1" deleted from kafka namespace
+persistentvolumeclaim "data-geopulse-brokers-2" deleted from kafka namespace
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

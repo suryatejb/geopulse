@@ -1,0 +1,7 @@
+# The writer's ScaledObject is Ready; KEDA's autoscaler: 1 to 6 writers, 1,000 waiting pings per writer
+# rendered from real terminal output, captured 2026-12-16 01:08 UTC
+PS> kubectl -n geopulse get scaledobject geopulse-kafka-writer -o custom-columns='NAME:.metadata.name,TARGET:.spec.scaleTargetRef.name,MIN:.spec.minReplicaCount,MAX:.spec.maxReplicaCount,READY:.status.conditions[?(@.type==''Ready'')].status,PAUSED:.status.conditions[?(@.type==''Paused'')].status'; kubectl -n geopulse get hpa keda-hpa-geopulse-kafka-writer -o custom-columns='NAME:.metadata.name,MIN:.spec.minReplicas,MAX:.spec.maxReplicas,TARGET-PER-WRITER:.spec.metrics[0].external.target.averageValue,CURRENT:.status.currentMetrics[0].external.current.averageValue,REPLICAS:.status.currentReplicas'
+NAME                    TARGET                  MIN   MAX   READY   PAUSED
+geopulse-kafka-writer   geopulse-kafka-writer   1     6     True    False
+NAME                             MIN   MAX   TARGET-PER-WRITER   CURRENT   REPLICAS
+keda-hpa-geopulse-kafka-writer   1     6     1k                  0         1

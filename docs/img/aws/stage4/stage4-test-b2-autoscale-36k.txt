@@ -1,0 +1,72 @@
+# Test b, second run: 36,000 pings queued while paused; un-paused: 1 -> 5 -> 6 writers (the cap), lag 0 in 67 s, back to 1 after 5 min; 0 lost
+# rendered from real terminal output, recorded 2026-12-16 01:44 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test Autoscale -Vehicles 150 -Duration 240
+[01:33:38] Test: autoscaling. 150 vehicles x 240 s sent while KEDA is paused at 0 writers
+
+TIME UTC   PHASE      WANTED  RUNNING     LAG   CITUS ROWS  NOTE
+01:33:46   BEFORE          1        1       0        19439  lag 0, one writer
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:34:28   PAUSED          -        0       0        19439  KEDA paused at 0 writers
+01:34:36   BACKLOG         -        0     750        19439  simulator started
+01:34:49   BACKLOG         -        0    2377        19439  
+01:35:07   BACKLOG         -        0    4350        19439  
+01:35:23   BACKLOG         -        0    7050        19439  
+01:35:37   BACKLOG         -        0    9450        19439  
+01:35:53   BACKLOG         -        0   11806        19439  
+01:36:05   BACKLOG         -        0   13800        19439  
+01:36:17   BACKLOG         -        0   15600        19439  
+01:36:29   BACKLOG         -        0   17400        19439  
+01:36:42   BACKLOG         -        0   19295        19439  
+01:36:54   BACKLOG         -        0   21108        19439  
+01:37:06   BACKLOG         -        0   22950        19439  
+01:37:18   BACKLOG         -        0   24750        19439  
+01:37:30   BACKLOG         -        0   26550        19439  
+01:37:42   BACKLOG         -        0   28350        19439  
+01:37:54   BACKLOG         -        0   30150        19439  
+01:38:07   BACKLOG         -        0   31950        19439  
+01:38:19   BACKLOG         -        0   33900        19439  
+01:38:31   BACKLOG         -        0   35700        19439  
+
+  simulator: Expected pings: 36000
+  simulator: Accepted pings: 36000
+  simulator: Failed pings:  0
+  simulator: Elapsed:       240.73 seconds
+  simulator: Client latency: median 135.8 ms, p95 340.5 ms (n=36000)
+  simulator: API time: median 3.4 ms, p95 29.5 ms (n=36000)
+  simulator: Kafka publish: median 1.7 ms, p95 17.4 ms (n=36000)
+
+01:38:38   BACKLOG         -        0   36000        19439  simulator finished; pings wait in Kafka
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:38:41   SCALE-UP        0        1   36000        19439  KEDA un-paused
+01:38:49   DRAIN           0        1   35023        20814  
+01:38:59   DRAIN           0        1   32611        23700  
+01:39:09   DRAIN           5        5   24290        32917  more than one writer
+01:39:18   DRAIN           6        6   15523        41617  six writers (the maximum)
+01:39:28   DRAIN           6        6    6651        50184  
+01:39:37   DRAIN           6        6    1929        53956  
+01:39:47   DRAIN           6        6       0        55439  lag 0: the whole backlog is stored
+01:40:57   COOLDOWN        6        6       0        55439  
+01:41:57   COOLDOWN        6        6       0        55439  
+01:42:57   COOLDOWN        6        6       0        55439  
+01:43:58   COOLDOWN        6        6       0        55439  
+01:44:32   SCALEDOWN       1        1       0        55439  back to one writer
+
+Peak lag (pings waiting in Kafka)        : 36000
+Most writers KEDA asked for / that ran   : 6 / 6 (maximum 6)
+Un-pause -> more than one writer running : 30 s
+Un-pause -> six writers running          : 39 s
+Un-pause -> lag 0 (backlog stored)       : 67 s
+Lag 0 -> back to one writer              : 281 s
+Citus rows while paused                  : 19439 -> 19439 (change 0)
+Citus rows after                         : 55439 (+36000)
+Dashboard time range (UTC)               : 2026-12-16T01:33:45Z to 2026-12-16T01:44:33Z
+
+Pings this run sent (sequence numbers used)   : 36000
+Pings accepted by the API (HTTP 202)          : 36000
+Rows in Citus for exactly those pings         : 36000
+Distinct (vehicle_id, sequence_number) of them: 36000
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+Whole table: 55439 rows, 55439 distinct (vehicle_id, sequence_number)
+
+RESULT: PASS (Autoscale)

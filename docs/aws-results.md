@@ -38,14 +38,18 @@ Problems hit along the way, and how they were handled, are in
 | 1. Foundation | Terraform builds an EKS 1.36 cluster with gp3 storage and destroys it completely | Build 15m13s, teardown 11m38s; about $0.75 for two sessions (one failed apply); nothing left after destroy | [Stage 1](#stage-1-foundation-eks-network-storage-registries) |
 | 2. Core app | API and Citus on EKS behind an ALB open only to one IP | 1,200 of 1,200 pings accepted and stored through the ALB; 42-minute session, about $0.40 | [Stage 2](#stage-2-core-app-citus-api-alb) |
 | 3. Kafka | 3-broker Kafka, API in Kafka mode; a writer outage and a broker loss lose no pings | Writer outage: 600 of 600 stored, backlog 600 drained in 21 s, 0 lost, 0 duplicates. Broker loss: back in 28.8 s on the same disk, 900 of 900 stored, no failed request. 58-minute session, about $0.75 | [Stage 3](#stage-3-kafka) |
-| 4 to 7 | Autoscaling and monitoring, streaming, data lake, load testing | Not started | [Stage 4](#stage-4-scaling-and-observability) |
+| 4. Autoscaling and monitoring | KEDA scales the Kafka writer on backlog; Prometheus, Grafana and alerts on EKS | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, back to 1 writer after 5 min, 0 lost, 0 duplicates. Both Kafka alerts fired, reached the API and resolved. 81-minute session, about $1.05 | [Stage 4](#stage-4-scaling-and-observability) |
+| 5 to 7 | Streaming, data lake, load testing | Not started | [Stage 5](#stage-5-streaming) |
 
 **Contents:** [Stage 1](#stage-1-foundation-eks-network-storage-registries) ·
 [Stage 2](#stage-2-core-app-citus-api-alb) ·
 [Stage 3](#stage-3-kafka) ([how "zero lost" is measured](#how-zero-lost-is-measured),
 [test a](#test-a-end-to-end), [test b](#test-b-writer-outage),
 [test c](#test-c-broker-loss), [test d](#test-d-dead-letter-topic)) ·
-[Stages 4 to 7](#stage-4-scaling-and-observability)
+[Stage 4](#stage-4-scaling-and-observability) ([KEDA and monitoring](#keda-and-monitoring),
+[test a](#test-a-end-to-end-1), [webhook check](#webhook-check-readiness-review-item-17),
+[test b](#test-b-autoscaling), [Grafana](#grafana), [test c](#test-c-alert-delivery)) ·
+[Stages 5 to 7](#stage-5-streaming)
 
 ---
 
@@ -800,7 +804,353 @@ Problems found in this stage and their fixes are in
 
 ## Stage 4: Scaling and observability
 
-Not started.
+**Status:** done (December 16, 2026).
+
+**Headline result:** 36,000 pings were sent while autoscaling was paused with no
+writer running, so they all waited in Kafka. When autoscaling was switched back
+on, the writer went from 1 pod to 5 and then to 6 (the maximum) within 39
+seconds. The backlog was cleared 67 seconds after the switch, and the writer went
+back to 1 pod about 5 minutes later. Citus held exactly the 36,000 pings that
+were sent: **0 lost, 0 duplicates**. In a separate test, two Prometheus alerts
+fired while no writer ran, reached the API, and resolved once the writers were
+back.
+
+**Scope:** the kind Phase 5 (KEDA) and Phase 6 (monitoring and alerts) work, on
+EKS:
+
+- KEDA 2.21.1 (the same version as kind), installed by Terraform with Helm. The
+  writer's ScaledObject is the kind one: 1 to 6 writers, one writer per 1,000
+  waiting pings. It removes writers after the backlog has stayed low for
+  5 minutes (kind waited 10).
+- kube-prometheus-stack 93.3.0 (the same version as kind): Prometheus,
+  Alertmanager, Grafana, the Prometheus Operator, kube-state-metrics and
+  node-exporter. Prometheus gets 2 GiB of memory and keeps 6 hours of data on
+  the node's own disk, so there is no EBS volume to pay for or leave behind.
+  Alertmanager sends alerts to the API's `/internal/alerts`, as on kind.
+- The kind Phase 6 alert rules, unchanged, and a new dashboard, "GeoPulse on
+  EKS: autoscaling and health" (lag, writer pods, pings per second, API
+  latency, CPU and memory per node).
+- Kafka metrics from two places: Kafka Exporter for the consumer lag (as on
+  kind; left out in Stage 3), and the brokers' own metrics through Strimzi's
+  metrics reporter.
+- Grafana has no public address. It is reached through `kubectl port-forward`
+  on 127.0.0.1 and shows dashboards read-only without a sign-in. Terraform
+  generates its admin password and keeps it in a Secret; it was never printed.
+- `deploy.ps1` and `remove.ps1` handle the new objects. `kafka-tests.ps1` has
+  three new tests (Webhooks, Autoscale, Alert). The writer-outage test now pauses
+  KEDA instead of scaling the writer by hand, because KEDA would scale it back.
+
+It also closes three items from the readiness review:
+
+| Item | What was wrong | Now |
+|---|---|---|
+| 11 | Helm chart versions were written only in docs | KEDA 2.21.1 and kube-prometheus-stack 93.3.0 are pinned in Terraform (Strimzi 1.3.1 since Stage 3) |
+| 12 | Prometheus had a 768 MiB memory limit on kind | 2 GiB, requested in full; it used about 335 MiB in the session |
+| 17 | The control plane must reach KEDA and the webhooks on the nodes | The node security group already allows it; shown by the webhook check below |
+
+Redis, Spark, Phase 7 and load testing are not part of this stage.
+
+**How to run it:** [infra/terraform/aws/README.md](../infra/terraform/aws/README.md)
+(apply, `deploy.ps1`, the tests in step b-10, and `remove.ps1` before destroy).
+
+### Session (December 16, 2026)
+
+| Step | Result |
+|---|---|
+| Preflight | AWS sign-in OK; IP matches the allow-list; vCPU quota 20 (3 × m5.xlarge use 12); Docker running |
+| API image | `geopulse-api:2885faef4f32`, built and pushed before the apply in 13 s. The app had not changed, but its last commit got a new ID when the history was rewritten, so the tag was new to ECR |
+| Plan | 82 to add (Stage 3's 76, plus the `keda` and `monitoring` namespaces, the Grafana password and its Secret, and the two Helm releases) |
+| Apply | 00:45:19 to 01:02:36 (17m17s), 82 added, 0 errors; the monitoring stack took 1m48s and KEDA 39 s |
+| `deploy.ps1` | 01:03:11 to 01:06:28 (3m17s): as in Stage 3, plus the ScaledObject (Ready) and the GeoPulse monitoring objects |
+| Tests | 01:08 to 01:44: end to end, webhooks, autoscaling with 12,000 and with 36,000 pings, alerts; all passed (details below) |
+| `remove.ps1` | 01:47:44 to 01:49:37 (1m53s) |
+| Destroy plan | 82 to destroy |
+| Destroy | 01:53:57 to 02:06:34 (12m37s), 82 destroyed, 0 errors |
+| Time the cluster existed | 81 minutes (00:45 to 02:07) |
+| Estimated cost | about $1.05 (about $0.79/h with 3 nodes, the Kafka volumes and the ALB; KEDA and the monitoring stack run on the same nodes and add no AWS charge) |
+
+![terraform apply: the cluster, Strimzi, KEDA and the monitoring stack, 82 added](img/aws/stage4/stage4-apply-summary.png)
+
+*Rendered from real terminal output, recorded December 16, 01:02 UTC. Only the cluster, KEDA, monitoring and Strimzi lines and the summary line are shown.*
+
+### KEDA and monitoring
+
+| Check | Result |
+|---|---|
+| KEDA | operator, metrics API server and admission webhook all Running. The operator restarted once: on its first start it creates its certificates and exits so that it restarts with them, which is normal |
+| Monitoring stack | Prometheus, Alertmanager, Grafana, the operator, kube-state-metrics and node-exporter on each of the 3 nodes, all Running; no volume claims |
+| ScaledObject | Ready, not paused; 1 to 6 writers, target 1,000 waiting pings per writer. The autoscaler KEDA made showed lag 0 and 1 writer |
+| Prometheus targets | all up, none down: the 3 brokers, Kafka Exporter, both API pods, the 3 KEDA pods, the kubelet and node-exporter on every node, and the stack's own parts |
+| Size | 93,055 series in Prometheus, 23,943 of them from the brokers' own metrics; Prometheus used about 335 MiB of its 2 GiB |
+
+![KEDA's three pods and the monitoring stack running, with node-exporter on each node](img/aws/stage4/stage4-keda-monitoring-pods.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:08 UTC.*
+
+![The writer's ScaledObject is Ready and not paused; its autoscaler allows 1 to 6 writers at 1,000 waiting pings each](img/aws/stage4/stage4-scaledobject.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:08 UTC.*
+
+![Prometheus scrape targets by job: every target up, none down](img/aws/stage4/stage4-prometheus-targets.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:08 UTC. Prometheus's own `promtool` runs inside its pod, because the image has no shell or web client.*
+
+### Test a: end to end
+
+12 vehicles sent one ping per second for 120 s through the ALB. 12 is the smallest
+number of vehicles that reaches all 6 partitions (Stage 3 used 10, which reach 4),
+so every partition has a committed position before the autoscaling tests.
+
+| Measure | Result |
+|---|---|
+| Pings sent / accepted / failed | 1,440 / 1,440 / 0 |
+| Stored in Citus (exactly those pings) | 1,440, all distinct: 0 lost, 0 duplicates |
+| Writer caught up (lag 0) | 4 s after the last ping |
+| Client latency (laptop → ALB → API → Kafka → back) | median 33.9 ms, p95 52.1 ms |
+| API time / Kafka publish | median 8.5 / 5.5 ms, p95 13.0 / 9.1 ms |
+
+![Test a: 1440 of 1440 pings accepted and stored, 0 lost, 0 duplicates](img/aws/stage4/stage4-test-a-end-to-end.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:10 UTC.*
+
+### Webhook check (readiness review item 17)
+
+The control plane has to call three things that run on the nodes: KEDA's metrics
+API server (which tells Kubernetes the lag), KEDA's admission webhook, and the
+Prometheus Operator's admission webhook. Both webhooks are set to let objects
+through unchecked when they cannot be reached, so a quiet success would prove
+nothing. The test therefore sends objects they must refuse, as dry runs that
+create nothing:
+
+| Check | Result |
+|---|---|
+| Metrics API (`external.metrics.k8s.io`) | Available; it returned the writer group's lag (0) |
+| KEDA webhook: a second ScaledObject for the writer | refused: the writer "is already managed by the ScaledObject" |
+| Prometheus Operator webhook: an alert rule with broken PromQL | refused: "could not parse expression ... unclosed left parenthesis" |
+
+No new security group rule was needed. The EKS module's node security group
+already allows the control plane to reach these ports (runbook, step b-10).
+
+![Webhook check: the metrics API answers, and both webhooks refuse a bad object, so the control plane reaches them](img/aws/stage4/stage4-webhooks.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:11 UTC.*
+
+### Test b: autoscaling
+
+How the writer count is decided: every 15 seconds Kubernetes' autoscaler asks
+KEDA for the lag (pings waiting in Kafka) and wants one writer per 1,000, at
+least 1 and at most 6. It adds at most 4 pods per check, so the first step from 1
+writer can reach 5, not 6. It removes writers only when the lag has been low for
+the past 5 minutes.
+
+The test pauses KEDA at 0 writers, sends 150 vehicles' pings (one per second
+each) so they wait in Kafka, then switches KEDA back on. 150 vehicles put 21 to 28
+vehicles on each of the 6 partitions, so all 6 writers have work. It ran twice.
+
+**First run: 12,000 pings (150 vehicles × 80 s)**
+
+| Time (UTC) | Phase | Writers wanted | Writers running | Lag | Citus rows |
+|---|---|---|---|---|---|
+| 01:12:36 | KEDA paused | - | 0 | 0 | 1,440 |
+| 01:14:14 | simulator finished | - | 0 | **12,000** | **1,440** |
+| 01:14:18 | KEDA switched back on | 0 | 1 | 12,000 | 1,440 |
+| 01:14:28 | | 0 | 1 | 10,614 | 3,271 |
+| 01:14:39 | first scaling step | 5 | 4 | 7,686 | 6,515 |
+| 01:14:49 | | 5 | 5 | 1,050 | 13,327 |
+| 01:14:58 | backlog stored | 5 | 5 | **0** | **13,440** |
+| 01:19:43 | 5 minutes later | 2 | 2 | 0 | 13,440 |
+| 01:19:54 | | 1 | 1 | 0 | 13,440 |
+
+"Wanted" shows 0 right after the switch because KEDA removes its autoscaler while
+paused and creates a new one when switched back on; the first value arrives at
+the new autoscaler's first check.
+
+| Measure | Result |
+|---|---|
+| Most writers wanted / running | 5 / 5 (maximum 6) |
+| Switch-on → more than one writer running | 23 s |
+| Switch-on → lag 0 | 43 s |
+| Lag 0 → back to one writer | 293 s (the 5-minute window) |
+| Citus rows while paused | 1,440 → 1,440 (no change) |
+| Pings sent / accepted / failed | 12,000 / 12,000 / 0 |
+| Stored in Citus (exactly those pings) | 12,000, all distinct: **0 lost, 0 duplicates** |
+
+**Why it stopped at 5 writers.** At the first check after the switch, the lag
+(about 8,000 to 10,000) asked for 6, the maximum, but the 4-pods-per-check limit
+allowed only 1 → 5. By the next check, 15 s later, the five writers had stored
+almost everything: the lag was about 1,000, which asks for 1 or 2 writers, so the
+6th was never added.
+
+That happened because the writers were about 3 times faster than estimated. One
+writer stored about 180 to 190 pings per second, and six together about 930. The
+estimate when the test was designed was about 57 per second per writer, from a
+Stage 3 sample. At that rate the backlog would still have held thousands of pings
+at the second check, and the 6th writer would have been added. (Lessons learned,
+entry 30.)
+
+![Test b, first run: 12,000 pings wait while KEDA is paused; switched on, 1 to 5 writers, lag 0 in 43 s, back to 1 after 5 minutes; 0 lost](img/aws/stage4/stage4-test-b-autoscale.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:19 UTC. The "PollingInterval" warning is printed by KEDA's admission webhook each time the test pauses or un-pauses; it is explained in lessons learned, entry 31.*
+
+**Second run: 36,000 pings (150 vehicles × 240 s)**
+
+The test was run again with three times the pings, to show the cap of 6. The
+expectation written down before the run: at the first check, lag about 32,000
+(wants 32, capped at 6), but only 1 → 5; at the second check, lag about 20,000,
+so 5 → 6; 6 until lag 0, about 1 minute after the switch; back to 1 about 5
+minutes later. That is what happened:
+
+| Time (UTC) | Phase | Writers wanted | Writers running | Lag | Citus rows |
+|---|---|---|---|---|---|
+| 01:34:28 | KEDA paused | - | 0 | 0 | 19,439 |
+| 01:38:38 | simulator finished | - | 0 | **36,000** | **19,439** |
+| 01:38:41 | KEDA switched back on | 0 | 1 | 36,000 | 19,439 |
+| 01:38:59 | | 0 | 1 | 32,611 | 23,700 |
+| 01:39:09 | first scaling step | 5 | 5 | 24,290 | 32,917 |
+| 01:39:18 | second step: the cap | **6** | **6** | 15,523 | 41,617 |
+| 01:39:28 | | 6 | 6 | 6,651 | 50,184 |
+| 01:39:37 | | 6 | 6 | 1,929 | 53,956 |
+| 01:39:47 | backlog stored | 6 | 6 | **0** | **55,439** |
+| 01:44:32 | 5 minutes later | 1 | 1 | 0 | 55,439 |
+
+| Measure | Result |
+|---|---|
+| Most writers wanted / running | **6 / 6 (the maximum)** |
+| Switch-on → more than one writer / six writers running | 30 s / 39 s |
+| Switch-on → lag 0 | 67 s |
+| Lag 0 → back to one writer | 281 s |
+| Citus rows while paused | 19,439 → 19,439 (no change) |
+| Pings sent / accepted / failed | 36,000 / 36,000 / 0 |
+| Stored in Citus (exactly those pings) | 36,000, all distinct: **0 lost, 0 duplicates** |
+| Whole table afterwards | 55,439 rows, 55,439 distinct (vehicle_id, sequence_number) |
+
+The writer and lag columns are read a few seconds apart, so per-second rates
+taken from neighbouring rows are rough.
+
+In both runs the client latency was higher than in test a (median 155 ms and
+136 ms against 34 ms), while the API's own time stayed low (median 3.6 ms and
+3.4 ms). The extra time was spent outside the API, probably in the laptop running
+150 simulated vehicles at once; that was not measured further.
+
+![Test b, second run: 36,000 pings wait while KEDA is paused; switched on, 1 to 5 to 6 writers, lag 0 in 67 s, back to 1 after 5 minutes; 0 lost](img/aws/stage4/stage4-test-b2-autoscale-36k.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:44 UTC.*
+
+### Grafana
+
+The same runs on the dashboard. Two things to know when reading the "Kafka writer
+pods" panel: when "wanted by KEDA" and "running" are equal, the yellow "running"
+line hides the green one; while KEDA is paused there is no "wanted" line at all,
+because the autoscaler does not exist then. "Pings per second" uses one-minute
+averages, so short peaks look lower than in the tables (about 600 per second at
+the peak of the second run).
+
+![Grafana after the 36,000-ping run: lag up to 36,000 while paused, writers 1 to 5 to 6, lag cleared, back to 1 writer after the 5-minute window](img/aws/stage4/stage4-grafana-after-36k.png)
+
+*Headless browser capture (Edge) of Grafana through `kubectl port-forward` on 127.0.0.1, December 16, 01:45 UTC, range 01:33 to 01:45 UTC. Node names in the CPU and memory panels are the nodes' private VPC addresses. At 01:33 the panel still shows the 4 writers left from the alert test, going back to 1.*
+
+![Grafana after the 12,000-ping run: writers 1 to 5, lag cleared, back to 1 writer after the 5-minute window](img/aws/stage4/stage4-grafana-after.png)
+
+*Headless browser capture (Edge), December 16, 01:21 UTC, range 01:11 to 01:21 UTC. Re-captured: the first capture's range ended 30 seconds in the future and showed a CPU jump on every node that never happened (lessons learned, entry 29).*
+
+![Grafana during the 12,000-ping run, shortly after the writers scaled up](img/aws/stage4/stage4-grafana-during.png)
+
+*Headless browser capture (Edge), December 16, 01:15 UTC, range 01:10 to 01:15 UTC, taken while the writers were still at 5.*
+
+Grafana was checked to be read-only for a visitor who has not signed in: the
+dashboard is visible, the page reports that it cannot be edited or saved, and both
+the admin API and creating a dashboard answer HTTP 403. (Checked in the session,
+not captured as an image.)
+
+![Grafana and Prometheus have only cluster-internal addresses; the only Ingress (the ALB) routes only the API's paths](img/aws/stage4/stage4-grafana-not-public.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:27 UTC.*
+
+### Test c: alert delivery
+
+KEDA was paused at 0 writers while 20 vehicles sent pings for 300 s, then switched
+back on. Two of the kind Phase 6 rules should fire: "writer unavailable" (no
+writer pod for 2 minutes) and "backlog" (lag above 1,000 for 2 minutes).
+Alertmanager sends alerts to the API, which logs them.
+
+KEDA was paused at about 01:22:19 and switched back on at about 01:28:00. The
+lag passed 1,000 between 01:23:33 and 01:23:51, and was 0 again by 01:28:41.
+
+| Alert | Firing in Prometheus (seen by the test) | API log: firing | API log: resolved |
+|---|---|---|---|
+| GeoPulseKafkaWriterUnavailable | 01:25:06, 167 s after pausing | 01:25:09 | 01:29:09, about 70 s after switching back on |
+| GeoPulseKafkaBacklog | 01:26:02, 222 s after pausing | 01:26:09 | 01:30:09, about 130 s after switching back on |
+
+The test looks every 18 to 20 seconds, so its own "at the API" and "resolved"
+figures (185 s, 242 s and 77 s in the image) are when it saw the log line; the
+table uses the times the API logged. The test stopped watching once the "writer
+unavailable" alert was resolved, so the backlog alert's "resolved" line comes from
+the API log a minute later (second image). Each rule waits 2 minutes before
+firing, which is most of the delay after pausing. Alertmanager sends news about an
+alert at most every 2 minutes, and both "resolved" lines came exactly 4 minutes
+after the alert's first message, which is why they arrived 1 to 2 minutes after
+the lag was 0.
+
+| Measure | Result |
+|---|---|
+| Pings sent / accepted / failed | 6,000 / 5,999 / 1 |
+| Stored in Citus (exactly those pings) | 5,999, all distinct: 0 lost, 0 duplicates |
+| Peak lag | 5,979 |
+
+The one failed request was an HTTP 502 from the ALB; it was never accepted, so it
+is not counted as lost. The likely cause is a known mismatch: the ALB keeps idle
+connections open for 60 s, and the API server closes them after 5 s, so the ALB
+can send a request on a connection the API is just closing. This is not proven,
+and the fix (a longer keep-alive in the API's start command) needs a new API
+image, so it is left for a later stage (lessons learned, entry 32).
+
+![Test c: with no writer, WriterUnavailable and then Backlog fire in Prometheus and reach the API; after switching back on, both clear; 0 lost](img/aws/stage4/stage4-test-c-alert.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:29 UTC, with lines up to 122 characters so the table stays whole.*
+
+![API log: both alerts firing, then both resolved](img/aws/stage4/stage4-alert-api-log.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:30 UTC. Pod names include Kubernetes' random suffixes, which are not private.*
+
+### Teardown
+
+| Item | Result |
+|---|---|
+| `remove.ps1` | in order: the ScaledObject and the GeoPulse monitoring objects (while KEDA and the Prometheus Operator still run), then the Ingress (and the ALB), API, writer, Kafka topics, Kafka, Citus and the 6 volume claims (1m53s) |
+| Check before destroy | nothing GeoPulse made left in the cluster; in AWS 0 ALBs, 0 target groups, 0 volumes made for claims; only the 3 node root disks |
+| Destroy | 82 destroyed (01:53:57 to 02:06:34) |
+| Leftover check (us-east-1) | 0 clusters, instances, volumes, load balancers, target groups, NAT gateways, Elastic IPs, EKS log groups and project VPCs; no customer-managed KMS key |
+| Kept on purpose | ECR repositories; state bucket; budgets |
+
+![remove.ps1 deletes the ScaledObject and monitoring objects first, then the ALB, the app, Kafka, Citus and all six volume claims](img/aws/stage4/stage4-remove-app.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 01:49 UTC. Only the "deleted" lines and the last line are shown. The script's own "expect none" checks are left out because Windows PowerShell 5.1 printed kubectl's "No resources found" lines out of order with their headings; the same checks were run again for the next image.*
+
+![Before the destroy: nothing GeoPulse made is left in the cluster, and AWS shows no ALB, target group or claim volume](img/aws/stage4/stage4-pre-destroy-check.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 01:51 UTC.*
+
+![terraform apply of the destroy plan: KEDA, the monitoring stack, the cluster and the network, 82 destroyed](img/aws/stage4/stage4-destroy-summary.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 02:06 UTC. Only the KEDA, monitoring, cluster and VPC lines and the summary line are shown.*
+
+![After the destroy every count is 0; only the ECR repositories and their three API images remain](img/aws/stage4/stage4-leftover-check.png)
+
+*Rendered from real terminal output (PowerShell), captured December 16, 02:07 UTC. The KMS key check (no customer-managed key) was run separately and is not in the image.*
+
+### Stage 4 totals
+
+| Item | Value |
+|---|---|
+| Sessions | 1 (successful) |
+| Cluster time | 81 minutes |
+| Estimated cost | about $1.05 (list prices; actual bill not yet checked) |
+| Build time (apply + deploy) | about 21 minutes |
+| Teardown time (remove + destroy) | about 15 minutes |
+| Tests | 5 of 5 passed (end to end, webhooks, autoscaling twice, alerts): 55,440 pings sent through the ALB, 55,439 accepted, 0 lost, 0 duplicates stored |
+
+Problems found in this stage and their fixes are in
+[aws-lessons-learned.md](aws-lessons-learned.md), entries 29 to 34.
 
 ## Stage 5: Streaming
 

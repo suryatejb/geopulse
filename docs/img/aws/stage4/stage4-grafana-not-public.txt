@@ -1,0 +1,14 @@
+# Grafana and Prometheus are ClusterIP only; the one Ingress (the ALB) routes only API paths
+# rendered from real terminal output, captured 2026-12-16 01:27 UTC
+PS> kubectl -n monitoring get svc -o custom-columns='NAME:.metadata.name,TYPE:.spec.type,PORTS:.spec.ports[*].port'; kubectl get ingress -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,PATHS:.spec.rules[*].http.paths[*].path,BACKENDS:.spec.rules[*].http.paths[*].backend.service.name'
+NAME                                           TYPE        PORTS
+alertmanager-operated                          ClusterIP   9093,9094,9094
+geopulse-monitoring-grafana                    ClusterIP   80
+geopulse-monitoring-kube-p-alertmanager        ClusterIP   9093,8080
+geopulse-monitoring-kube-p-operator            ClusterIP   443
+geopulse-monitoring-kube-p-prometheus          ClusterIP   9090,8080
+geopulse-monitoring-kube-state-metrics         ClusterIP   8080
+geopulse-monitoring-prometheus-node-exporter   ClusterIP   9100
+prometheus-operated                            ClusterIP   9090
+NAMESPACE   NAME           PATHS                        BACKENDS
+geopulse    geopulse-api   /api/v1,/dashboard,/health   geopulse-api,geopulse-api,geopulse-api

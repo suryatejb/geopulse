@@ -1,0 +1,58 @@
+# Test b: 12,000 pings queued while KEDA was paused; un-paused: 1 -> 5 writers, lag 0 in 43 s, back to 1 after 5 min; 0 lost
+# rendered from real terminal output, recorded 2026-12-16 01:19 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test Autoscale
+[01:11:45] Test: autoscaling. 150 vehicles x 80 s sent while KEDA is paused at 0 writers
+
+TIME UTC   PHASE      WANTED  RUNNING     LAG   CITUS ROWS  NOTE
+01:11:55   BEFORE          1        1       0         1440  lag 0, one writer
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:12:36   PAUSED          -        0       0         1440  KEDA paused at 0 writers
+01:12:45   BACKLOG         -        0     900         1440  simulator started
+01:12:58   BACKLOG         -        0    2494         1440  
+01:13:12   BACKLOG         -        0    4650         1440  
+01:13:25   BACKLOG         -        0    6600         1440  
+01:13:39   BACKLOG         -        0    8615         1440  
+01:13:53   BACKLOG         -        0   10650         1440  
+01:14:05   BACKLOG         -        0   12000         1440  
+
+  simulator: Expected pings: 12000
+  simulator: Accepted pings: 12000
+  simulator: Failed pings:  0
+  simulator: Elapsed:       80.58 seconds
+  simulator: Client latency: median 155.1 ms, p95 357.1 ms (n=12000)
+  simulator: API time: median 3.6 ms, p95 18.4 ms (n=12000)
+  simulator: Kafka publish: median 2.0 ms, p95 11.0 ms (n=12000)
+
+01:14:14   BACKLOG         -        0   12000         1440  simulator finished; pings wait in Kafka
+Warning: PollingInterval is configured but is not relevant for scaling. It only affects scaling when minReplicaCount = 0, idleReplicaCount is set, or useCachedMetrics is enabled, but it still controls how often KEDA refreshes the ScaledObject status conditions and events
+01:14:18   SCALE-UP        0        1   12000         1440  KEDA un-paused
+01:14:28   DRAIN           0        1   10614         3271  
+01:14:39   DRAIN           5        4    7686         6515  more than one writer
+01:14:49   DRAIN           5        5    1050        13327  
+01:14:58   DRAIN           5        5       0        13440  lag 0: the whole backlog is stored
+01:16:07   COOLDOWN        5        5       0        13440  
+01:17:09   COOLDOWN        5        5       0        13440  
+01:18:10   COOLDOWN        5        5       0        13440  
+01:19:10   COOLDOWN        5        5       0        13440  
+01:19:43   COOLDOWN        2        2       0        13440  
+01:19:54   SCALEDOWN       1        1       0        13440  back to one writer
+
+Peak lag (pings waiting in Kafka)        : 12000
+Most writers KEDA asked for / that ran   : 5 / 5 (maximum 6)
+Un-pause -> more than one writer running : 23 s
+Un-pause -> six writers running          : not reached
+Un-pause -> lag 0 (backlog stored)       : 43 s
+Lag 0 -> back to one writer              : 293 s
+Citus rows while paused                  : 1440 -> 1440 (change 0)
+Citus rows after                         : 13440 (+12000)
+Dashboard time range (UTC)               : 2026-12-16T01:11:53Z to 2026-12-16T01:19:56Z
+
+Pings this run sent (sequence numbers used)   : 12000
+Pings accepted by the API (HTTP 202)          : 12000
+Rows in Citus for exactly those pings         : 12000
+Distinct (vehicle_id, sequence_number) of them: 12000
+Lost (accepted but not in Citus)              : 0
+Duplicates (rows minus distinct)              : 0
+Whole table: 13440 rows, 13440 distinct (vehicle_id, sequence_number)
+
+RESULT: PASS (Autoscale)

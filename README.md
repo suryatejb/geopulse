@@ -31,9 +31,9 @@ See the [Kafka](docs/engineering-notes.md#phase-2-kafka) and
 
 ## AWS deployment
 
-**Status:** Stages 1 (EKS foundation), 2 (core app) and 3 (Kafka) are done.
-Autoscaling with KEDA and monitoring are next. The sections after this one (Key
-results onward) are from the local kind cluster.
+**Status:** Stages 1 (EKS foundation), 2 (core app), 3 (Kafka) and 4 (KEDA
+autoscaling and monitoring) are done. The sections after this one (Key results
+onward) are from the local kind cluster.
 
 **Writer outage on EKS:** with the database writer stopped, the API kept
 accepting pings into Kafka. 600 of 600 were accepted, the Kafka backlog grew to
@@ -48,7 +48,10 @@ were stored, each exactly once: 0 lost, 0 duplicates.
   switched the API to Kafka. Deleting a broker during a run failed no request; it
   was back in 29 seconds on the same disk. Bad messages end up in a dead-letter
   topic instead of the database.
-- The 58-minute Stage 3 session cost an estimated $0.75. After the destroy, the
+- Stage 4 added KEDA autoscaling, Prometheus, Grafana and alerts. With 36,000
+  pings waiting, the writer scaled from 1 to 6 pods, stored them all in 67 seconds
+  (0 lost, 0 duplicates) and went back to 1 pod 5 minutes later.
+- The 81-minute Stage 4 session cost an estimated $1.05. After the destroy, the
   leftover checks found nothing running except the kept image registries.
 
 ![Writer outage: backlog grows to 600 while the writer is stopped, then drains to 0 with 600 of 600 stored](docs/img/aws/stage3/stage3-test-b-writer-outage.png)
@@ -96,7 +99,7 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
 | 6 | Alerts, tracing, and failure testing | Complete for the bounded local scope |
 | 7 | Data lake and batch analytics | In progress (archiver foundation; not deployed) |
-| AWS | EKS migration with Terraform: foundation, core app, Kafka (Stages 1 to 3) | Done; KEDA autoscaling and monitoring next |
+| AWS | EKS migration with Terraform: foundation, core app, Kafka, KEDA autoscaling and monitoring (Stages 1 to 4) | Done; streaming next |
 
 ## Quickstart
 

@@ -1,0 +1,16 @@
+# KEDA (3 pods) and the monitoring stack running; node-exporter on each of the 3 nodes
+# rendered from real terminal output, captured 2026-12-16 01:08 UTC
+PS> kubectl -n keda get pods; kubectl -n monitoring get pods
+NAME                                               READY   STATUS    RESTARTS        AGE
+keda-admission-webhooks-6bf7864d8b-ff4db           1/1     Running   0               6m1s
+keda-operator-7cd4d54c78-6pbfm                     1/1     Running   1 (5m56s ago)   6m1s
+keda-operator-metrics-apiserver-766cf49b87-h9xtj   1/1     Running   0               6m1s
+NAME                                                      READY   STATUS    RESTARTS   AGE
+alertmanager-geopulse-monitoring-kube-p-alertmanager-0    2/2     Running   0          6m59s
+geopulse-monitoring-grafana-5d79f5b87b-j6rjm              3/3     Running   0          7m3s
+geopulse-monitoring-kube-p-operator-d8b47c4d-mhzcv        1/1     Running   0          7m3s
+geopulse-monitoring-kube-state-metrics-6b664b489f-mfxk4   1/1     Running   0          7m3s
+geopulse-monitoring-prometheus-node-exporter-8dwsr        1/1     Running   0          7m3s
+geopulse-monitoring-prometheus-node-exporter-cnhqc        1/1     Running   0          7m4s
+geopulse-monitoring-prometheus-node-exporter-plh7c        1/1     Running   0          7m3s
+prometheus-geopulse-monitoring-kube-p-prometheus-0        2/2     Running   0          6m59s

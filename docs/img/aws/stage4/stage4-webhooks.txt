@@ -1,0 +1,21 @@
+# Review item 17: the control plane reaches KEDA's metrics API and both admission webhooks (dry runs, nothing created)
+# rendered from real terminal output, recorded 2026-12-16 01:11 UTC
+PS> .\infra\kubernetes\eks\kafka-tests.ps1 -Test Webhooks
+[01:11:02] Control plane -> KEDA and the Prometheus Operator on the nodes (readiness review item 17)
+
+1. External metrics API, served by keda/keda-operator-metrics-apiserver: Available = True
+   kubectl get --raw /apis/external.metrics.k8s.io/v1beta1/namespaces/geopulse/s0-kafka-pings?labelSelector=scaledobject.keda.sh%2Fname%3Dgeopulse-kafka-writer
+   -> s0-kafka-pings = 0 (the lag KEDA reports for the writer group)
+
+2. KEDA admission webhook: a second ScaledObject for the writer (server-side dry run)
+   Error from server (Forbidden): error when creating "STDIN": admission webhook "vscaledobject.kb.io" denied the request: the workload 'geopulse-kafka-writer' of type 'apps/v1.Deployment' is already managed by the ScaledObject 'geopulse-kafka-writer'
+   -> refused by the webhook: True
+
+3. Prometheus Operator admission webhook: an alert rule with broken PromQL (server-side dry run)
+   The  "prometheusrules" is invalid: : 5:11: group "geopulse.webhook-check", rule 1, "GeoPulseWebhookCheck": could not parse expression: 1:43: parse error: unclosed left parenthesis
+   -> refused by the webhook: True
+
+Both webhooks let objects through unchecked if they cannot be reached, so the refusals
+show the control plane reached them. Nothing was created (dry run).
+
+RESULT: PASS (Webhooks)

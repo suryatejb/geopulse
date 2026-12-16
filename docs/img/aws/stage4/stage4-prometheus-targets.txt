@@ -1,0 +1,19 @@
+# Prometheus scrape targets by job: all up (none down), including the API, Kafka Exporter, the brokers and KEDA
+# rendered from real terminal output, captured 2026-12-16 01:08 UTC
+PS> kubectl -n monitoring exec prometheus-geopulse-monitoring-kube-p-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'sort_desc(count by (job) (up == 1))'; 'down:'; kubectl -n monitoring exec prometheus-geopulse-monitoring-kube-p-prometheus-0 -c prometheus -- promtool query instant http://localhost:9090 'count by (job) (up == 0)'
+{job="kubelet"} => 9 @[1797383291.048]
+{job="node-exporter"} => 3 @[1797383291.048]
+{job="monitoring/geopulse-kafka-brokers"} => 3 @[1797383291.048]
+{job="geopulse-monitoring-kube-p-alertmanager"} => 2 @[1797383291.048]
+{job="geopulse-monitoring-kube-p-prometheus"} => 2 @[1797383291.048]
+{job="apiserver"} => 2 @[1797383291.048]
+{job="coredns"} => 2 @[1797383291.048]
+{job="geopulse-api"} => 2 @[1797383291.048]
+{job="geopulse-monitoring-kube-p-operator"} => 1 @[1797383291.048]
+{job="geopulse-monitoring-grafana"} => 1 @[1797383291.048]
+{job="keda-operator"} => 1 @[1797383291.048]
+{job="keda-operator-metrics-apiserver"} => 1 @[1797383291.048]
+{job="keda-admission-webhooks"} => 1 @[1797383291.048]
+{job="kube-state-metrics"} => 1 @[1797383291.048]
+{job="monitoring/geopulse-kafka-exporter"} => 1 @[1797383291.048]
+down:
