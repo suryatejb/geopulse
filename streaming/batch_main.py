@@ -3,12 +3,17 @@ from datetime import date, datetime, timedelta, timezone
 
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
-from streaming.batch_analytics import busiest_cells, hourly_traffic_heatmap
-from streaming.lake_archive import RAW_PINGS_TABLE
-from streaming.lake_session import create_lake_spark_session
+from streaming.batch_analytics import (
+    busiest_cells,
+    cell_minute_stats,
+    hourly_traffic_heatmap,
+)
+from streaming.lake_archive import METADATA_PROPERTIES, raw_pings_table
+from streaming.lake_session import create_lake_spark_session, lake_table
 
 
-BATCH_REPORTS_TABLE = "geopulse.analytics.batch_reports"
+BATCH_REPORTS = "batch_reports"
+CELL_MINUTE_STATS = "cell_minute_stats"
 MAX_REPORT_DAYS = 30
 MAX_BUSY_CELLS = 100
 
@@ -68,7 +73,7 @@ def build_batch_reports(
 def ensure_batch_reports_table(spark: SparkSession) -> None:
     spark.sql(
         f"""
-        CREATE TABLE IF NOT EXISTS {BATCH_REPORTS_TABLE} (
+        CREATE TABLE IF NOT EXISTS {lake_table(BATCH_REPORTS)} (
             report_start_date DATE,
             report_end_date DATE,
             analysis_type STRING,
@@ -79,17 +84,44 @@ def ensure_batch_reports_table(spark: SparkSession) -> None:
         )
         USING iceberg
         PARTITIONED BY (report_end_date)
-        TBLPROPERTIES ('format-version' = '2')
+        TBLPROPERTIES ('format-version' = '2', {METADATA_PROPERTIES})
         """
     )
 
 
 def write_batch_reports(reports: DataFrame) -> None:
-    reports.writeTo(BATCH_REPORTS_TABLE).overwritePartitions()
+    reports.writeTo(lake_table(BATCH_REPORTS)).overwritePartitions()
+
+
+def ensure_cell_minute_table(spark: SparkSession) -> None:
+    spark.sql(
+        f"""
+        CREATE TABLE IF NOT EXISTS {lake_table(CELL_MINUTE_STATS)} (
+            event_day DATE,
+            minute_start TIMESTAMP,
+            h3_cell STRING,
+            vehicle_count BIGINT,
+            average_speed_kmh DOUBLE,
+            ping_count BIGINT,
+            late_pings BIGINT,
+            borderline_pings BIGINT,
+            on_time_vehicle_count BIGINT,
+            on_time_average_speed_kmh DOUBLE
+        )
+        USING iceberg
+        PARTITIONED BY (event_day)
+        TBLPROPERTIES ('format-version' = '2', {METADATA_PROPERTIES})
+        """
+    )
+
+
+def write_cell_minute_stats(stats: DataFrame) -> None:
+    # Replaces only the days this run covers, so a re-run gives the same result.
+    stats.writeTo(lake_table(CELL_MINUTE_STATS)).overwritePartitions()
 
 
 def _arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run bounded Phase 7 batch analytics.")
+    parser = argparse.ArgumentParser(description="Run bounded batch analytics on the lake.")
     parser.add_argument("--days", type=int, default=30)
     parser.add_argument("--end-date", type=date.fromisoformat)
     parser.add_argument("--busiest-limit", type=int, default=10)
@@ -105,7 +137,7 @@ def main() -> None:
 
     spark = create_lake_spark_session("geopulse-nightly-batch-analytics")
     try:
-        events = spark.read.format("iceberg").load(RAW_PINGS_TABLE)
+        events = spark.read.format("iceberg").load(raw_pings_table())
         reports = build_batch_reports(
             events,
             start_date=start_date,
@@ -114,11 +146,15 @@ def main() -> None:
         )
         ensure_batch_reports_table(spark)
         write_batch_reports(reports)
+        ensure_cell_minute_table(spark)
+        write_cell_minute_stats(
+            cell_minute_stats(events, start_date=start_date, end_date=end_date)
+        )
     finally:
         spark.stop()
     print(
         f"Batch report written: start_date={start_date} end_date={end_date} "
-        f"busiest_limit={args.busiest_limit}"
+        f"busiest_limit={args.busiest_limit} tables={BATCH_REPORTS},{CELL_MINUTE_STATS}"
     )
 
 

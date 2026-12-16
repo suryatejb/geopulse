@@ -1,4 +1,6 @@
-# Spark live-statistics job (streaming/), run by the Spark Operator on kind and EKS.
+# Spark jobs (streaming/), run by the Spark Operator on kind and EKS: the live
+# statistics (Stage 5) and the data lake jobs (Stage 6: archiver, backfill, batch,
+# maintenance).
 #
 # Java runtime only (JRE): Spark needs java, not the compiler and tools of a full JDK.
 FROM eclipse-temurin:21-jre-noble
@@ -21,12 +23,21 @@ COPY streaming/requirements.txt ./streaming-requirements.txt
 RUN pip install --no-cache-dir -r streaming-requirements.txt "aiokafka>=0.12,<1"
 
 # Extra Java libraries, baked in so pods do not download them from Maven Central at
-# every start. Versions match PySpark 4.0.5, which ships Hadoop 3.4.1; Hadoop 3.4.1 is
-# built against AWS SDK v2 2.24.6. Each file is checked against a SHA-256 computed from
-# the Maven Central download (itself checked against Maven's SHA-1) when it was pinned.
+# every start. Versions match PySpark 4.0.5, which ships Hadoop 3.4.1. Each file is
+# checked against a SHA-256 computed from the Maven Central download (itself checked
+# against Maven's SHA-1) when it was pinned.
 #   Kafka source: spark-sql-kafka, spark-token-provider-kafka, kafka-clients, commons-pool2
-#   S3 (s3a://) for the checkpoint: hadoop-aws, the AWS SDK v2 bundle, and
-#   spark-hadoop-cloud (Spark's checkpoint writer for object stores)
+#   S3 (s3a://) for checkpoints: hadoop-aws and spark-hadoop-cloud (Spark's checkpoint
+#     writer for object stores)
+#   Data lake: iceberg-spark-runtime 1.12.0, the newest Iceberg for Spark 4.0. Its
+#     Glue catalog and S3 file reader/writer (included) need the AWS SDK v2, which
+#     Iceberg does not bundle.
+#   AWS SDK v2: one full bundle, 2.54.17, shared by hadoop-aws and Iceberg. 2.54.17 is
+#     the version Iceberg 1.12.0 is built against. Hadoop 3.4.1 was built against
+#     2.24.6, which Stage 5 used; it also runs on 2.54.17 (tested offline: S3A
+#     checkpoints, restart and recovery). Iceberg's own iceberg-aws-bundle is not used: it
+#     holds the same SDK classes, unrelocated, at a different version, and two copies
+#     on one classpath would load whichever comes first.
 # The other libraries these need are already in PySpark's jars folder.
 ARG MAVEN=https://repo1.maven.org/maven2
 RUN set -eu; \
@@ -42,10 +53,12 @@ RUN set -eu; \
         org/apache/commons/commons-pool2/2.12.0/commons-pool2-2.12.0.jar; \
     get 01334a07e179cae2b7e251f24857f11e3759108c9d6a79dcbe362a4295227da2 \
         org/apache/hadoop/hadoop-aws/3.4.1/hadoop-aws-3.4.1.jar; \
-    get 890bf9f2a80488f7a8aa8277d64d13a9ea3a3cdff8607ef3b63a878d8b467b41 \
-        software/amazon/awssdk/bundle/2.24.6/bundle-2.24.6.jar; \
+    get 031dd6bb9ac2a0a13fef637f3e9d9bf46c935316e19b089055840d886843787c \
+        software/amazon/awssdk/bundle/2.54.17/bundle-2.54.17.jar; \
     get 41da369bb12e3d816f5d64404dc05680ff44534033f0aa65274af90f2ae6fae5 \
-        org/apache/spark/spark-hadoop-cloud_2.13/4.0.5/spark-hadoop-cloud_2.13-4.0.5.jar
+        org/apache/spark/spark-hadoop-cloud_2.13/4.0.5/spark-hadoop-cloud_2.13-4.0.5.jar; \
+    get 3f50e93e8ed322ae0da0e380f1b6c27116404329c62e55f0586697b1b8378306 \
+        org/apache/iceberg/iceberg-spark-runtime-4.0_2.13/1.12.0/iceberg-spark-runtime-4.0_2.13-1.12.0.jar
 
 COPY app ./app
 COPY streaming ./streaming

@@ -4,14 +4,19 @@ import re
 
 from pyspark.sql import DataFrame, SparkSession, functions as F
 
-from streaming.lake_archive import RAW_PINGS_TABLE, ensure_raw_pings_table
+from streaming.lake_archive import ensure_raw_pings_table, raw_pings_table
 from streaming.lake_session import create_lake_spark_session
 
 
 MAX_BACKFILL_RECORDS = 100_000
 MAX_BACKFILL_DAYS = 30
 MAX_BACKFILL_VEHICLES = 10_000
-BACKFILL_SOURCE_VIEW = "phase7_backfill_source"
+BACKFILL_SOURCE_VIEW = "lake_backfill_source"
+# Backfilled rows are told apart from archived Kafka messages by their source_topic,
+# "backfill-<run id>" (no Kafka topic has that name). The MERGE below matches on
+# (source_topic, source_partition, source_offset), so running the same run ID again
+# updates its rows instead of adding them twice.
+BACKFILL_TOPIC_PREFIX = "backfill-"
 BACKFILL_COLUMNS = (
     "source_topic",
     "source_partition",
@@ -124,7 +129,7 @@ def generate_backfill_events(
                 "UTF-8",
             ),
         )
-        .withColumn("source_topic", F.lit(f"phase7-backfill-{run_id}"))
+        .withColumn("source_topic", F.lit(f"{BACKFILL_TOPIC_PREFIX}{run_id}"))
         .withColumn("source_partition", F.lit(0).cast("int"))
         .withColumn("source_offset", ids.cast("long"))
         .withColumn("kafka_timestamp", F.col("recorded_at"))
@@ -150,7 +155,7 @@ def merge_backfill_events(spark: SparkSession, events: DataFrame) -> None:
         )
         spark.sql(
             f"""
-            MERGE INTO {RAW_PINGS_TABLE} AS target
+            MERGE INTO {raw_pings_table()} AS target
             USING {BACKFILL_SOURCE_VIEW} AS source
             ON target.source_topic = source.source_topic
                 AND target.source_partition = source.source_partition
@@ -165,7 +170,7 @@ def merge_backfill_events(spark: SparkSession, events: DataFrame) -> None:
 
 
 def _arguments() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Generate a bounded Phase 7 lake backfill.")
+    parser = argparse.ArgumentParser(description="Generate a bounded lake backfill.")
     parser.add_argument("--records", type=int, default=10_000)
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--vehicles", type=int, default=100)

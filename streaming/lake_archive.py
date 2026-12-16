@@ -9,8 +9,32 @@ from pyspark.sql.types import (
 )
 from pyspark.sql.streaming import StreamingQuery
 
+from streaming.lake_session import CATALOG, lake_namespace, lake_table
 
-RAW_PINGS_TABLE = "geopulse.analytics.raw_pings"
+
+RAW_PINGS = "raw_pings"
+# How often the archiver commits to the lake. Every commit is one Iceberg snapshot and
+# at least one new data file per Kafka partition, so committing on every micro-batch (a
+# few seconds apart) would create thousands of tiny files and snapshots an hour. One
+# minute keeps the lake at most about a minute behind Kafka.
+DEFAULT_ARCHIVE_TRIGGER = "1 minute"
+# Iceberg writes a new table-metadata file on every commit and, by default, keeps all
+# of them. Keep the newest 100 (more than an hour and a half of one-minute commits)
+# and delete older ones as part of each commit.
+METADATA_PROPERTIES = (
+    "'write.metadata.delete-after-commit.enabled' = 'true', "
+    "'write.metadata.previous-versions-max' = '100'"
+)
+
+
+def raw_pings_table() -> str:
+    return lake_table(RAW_PINGS)
+
+
+def ensure_namespace(spark: SparkSession) -> None:
+    # With Glue, the database is created by Terraform and this only checks that it
+    # exists (glue:GetDatabase); the lake jobs are not allowed to create databases.
+    spark.sql(f"CREATE NAMESPACE IF NOT EXISTS {CATALOG}.{lake_namespace()}")
 
 PING_JSON_SCHEMA = StructType(
     [
@@ -77,10 +101,10 @@ def read_kafka_events(
 
 
 def ensure_raw_pings_table(spark: SparkSession) -> None:
-    spark.sql("CREATE NAMESPACE IF NOT EXISTS geopulse.analytics")
+    ensure_namespace(spark)
     spark.sql(
         f"""
-        CREATE TABLE IF NOT EXISTS {RAW_PINGS_TABLE} (
+        CREATE TABLE IF NOT EXISTS {raw_pings_table()} (
             source_topic STRING,
             source_partition INT,
             source_offset BIGINT,
@@ -97,20 +121,26 @@ def ensure_raw_pings_table(spark: SparkSession) -> None:
         )
         USING iceberg
         PARTITIONED BY (event_day)
-        TBLPROPERTIES ('format-version' = '2')
+        TBLPROPERTIES ('format-version' = '2', {METADATA_PROPERTIES})
         """
     )
 
 
 def write_raw_pings(
-    events: DataFrame, *, checkpoint_location: str
+    events: DataFrame,
+    *,
+    checkpoint_location: str,
+    trigger_interval: str = DEFAULT_ARCHIVE_TRIGGER,
 ) -> StreamingQuery:
     if not checkpoint_location:
         raise ValueError("checkpoint_location is required")
+    if not trigger_interval:
+        raise ValueError("trigger_interval is required")
     return (
         events.writeStream.format("iceberg")
         .outputMode("append")
+        .trigger(processingTime=trigger_interval)
         .option("checkpointLocation", checkpoint_location)
         .option("fanout-enabled", "true")
-        .toTable(RAW_PINGS_TABLE)
+        .toTable(raw_pings_table())
     )
