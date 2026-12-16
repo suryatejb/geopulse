@@ -77,3 +77,9 @@ variable "node_disk_size_gb" {
   type        = number
   default     = 40
 }
+
+variable "data_bucket_prefix" {
+  description = "First part of the data bucket's name (created by the bootstrap stack); the account ID is appended. Must match data_bucket_prefix in infra/terraform/aws/bootstrap."
+  type        = string
+  default     = "geopulse-data"
+}

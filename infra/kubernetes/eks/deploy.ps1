@@ -1,8 +1,9 @@
 <#
 Deploys GeoPulse (Citus, Kafka, the Kafka writer and its autoscaling, the monitoring
-objects, the API and its ALB) to the EKS cluster built by infra/terraform/aws. Run it
-after `terraform apply` and the `configure_kubectl` command. Terraform has already
-installed the Strimzi operator, KEDA and kube-prometheus-stack.
+objects, Redis, the Spark live-statistics job, the API and its ALB) to the EKS cluster
+built by infra/terraform/aws. Run it after `terraform apply` and the `configure_kubectl`
+command. Terraform has already installed the Strimzi operator, KEDA,
+kube-prometheus-stack and the Spark Operator.
 
 Order matters:
 - Citus must be ready and bootstrapped (workers registered, distributed pings table
@@ -13,9 +14,14 @@ Order matters:
 - The KEDA ScaledObject needs the writer Deployment it scales; the monitoring objects
   (scrape targets, alert rules, dashboard) need the Prometheus Operator. Both come
   after the writer and before the API.
+- Redis comes before the Spark job (which writes to it) and the API (which reads it).
+- The Spark job needs Kafka, Redis and its S3 checkpoint permissions. Those are proved
+  first by spark-s3-check.ps1 (a pod with the job's image and service account), so a
+  permissions problem shows up as one clear error, not as a failing Spark job.
 
-Nothing private is stored in Git: the ECR registry (contains the AWS account ID) and the
-allowed CIDRs (your IP) are filled into the manifests at deploy time.
+Nothing private is stored in Git: the ECR registry and the data bucket (both contain the
+AWS account ID) and the allowed CIDRs (your IP) are filled into the manifests at deploy
+time.
 #>
 param(
     [string]$Region = 'us-east-1',
@@ -50,9 +56,11 @@ function Get-RenderedManifests {
 function Set-Placeholders {
     param([string]$Yaml)
     $Yaml = $Yaml.Replace('__ECR_REGISTRY__', $registry)
+    $Yaml = $Yaml.Replace('__SPARK_IMAGE_TAG__', $sparkTag)
+    $Yaml = $Yaml.Replace('__SPARK_CHECKPOINT_LOCATION__', $checkpointLocation)
     $Yaml = $Yaml.Replace('__IMAGE_TAG__', $tag)
     $Yaml = $Yaml.Replace('__ALLOWED_CIDRS__', $cidrs)
-    if ($Yaml -match '__[A-Z_]+__') {
+    if ($Yaml -cmatch '__[A-Z_]+__') {
         throw "A placeholder was not filled in: $($Matches[0])"
     }
     return $Yaml
@@ -88,6 +96,15 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Could not read api_allowed_cidrs from Terraform. Run terraform apply first.'
     }
+    # This session's Spark checkpoint (s3a://<data bucket>/checkpoints/live-stats/session-<id>).
+    $checkpointLocation = & terraform output -raw spark_checkpoint_location
+    if ($LASTEXITCODE -ne 0 -or $checkpointLocation -notlike 's3a://*') {
+        throw 'Could not read spark_checkpoint_location from Terraform. Run terraform apply first.'
+    }
+    $dataBucket = & terraform output -raw data_bucket_name
+    if ($LASTEXITCODE -ne 0 -or -not $dataBucket) {
+        throw 'Could not read data_bucket_name from Terraform. Run terraform apply first.'
+    }
 } finally {
     Pop-Location
 }
@@ -107,6 +124,24 @@ if ($image -notlike "$registry/geopulse-api:*") {
     throw "push-image.ps1 did not return an image name."
 }
 $tag = $image.Split(':')[-1]
+
+# Spark image (tagged the same way, from app/, streaming/ and Dockerfile.streaming).
+$sparkImage = @(& (Join-Path $PSScriptRoot 'push-image.ps1') -Region $Region -Image spark)[-1]
+if ($sparkImage -notlike "$registry/geopulse-spark:*") {
+    throw "push-image.ps1 did not return a Spark image name."
+}
+$sparkTag = $sparkImage.Split(':')[-1]
+
+# The data bucket is created once by the bootstrap stack, not by the cluster stack.
+# (Local 'Continue': Windows PowerShell 5.1 turns redirected stderr into a stopping error.)
+$bucketFound = & {
+    $ErrorActionPreference = 'Continue'
+    & aws s3api head-bucket --bucket $dataBucket --region $Region 2>$null | Out-Null
+    $LASTEXITCODE -eq 0
+}
+if (-not $bucketFound) {
+    throw 'The data bucket for the Spark checkpoint does not exist. Apply infra/terraform/aws/bootstrap first.'
+}
 
 # 4. Citus coordinator and two workers, each on a 20Gi gp3 volume.
 Invoke-KubectlApply (Get-RenderedManifests 'citus') 'Citus'
@@ -172,15 +207,52 @@ if ($LASTEXITCODE -ne 0) {
 }
 Invoke-KubectlApply (Get-RenderedManifests 'monitoring') 'the monitoring objects'
 
-# 10. API (publishing pings to Kafka) and its Ingress (the AWS Load Balancer Controller
-#    turns the Ingress into an ALB).
+# 10. Redis, on a 5Gi gp3 volume: the live area statistics.
+Invoke-KubectlApply (Get-RenderedManifests 'redis') 'Redis'
+& kubectl -n $namespace rollout status statefulset/geopulse-phase3-redis --timeout=300s
+if ($LASTEXITCODE -ne 0) {
+    throw "Redis did not become ready. Check: kubectl -n $namespace describe pod geopulse-phase3-redis-0"
+}
+
+# 11. The Spark job. The Spark Operator (installed by Terraform) must be running, and its
+#    service account must reach the checkpoint prefix on S3 (Pod Identity check), then
+#    the SparkApplication: the operator starts the driver, the driver starts the executor.
+foreach ($deployment in @('geopulse-spark-operator-controller', 'geopulse-spark-operator-webhook')) {
+    & kubectl -n spark-operator rollout status "deployment/$deployment" --timeout=300s
+    if ($LASTEXITCODE -ne 0) {
+        throw "The Spark Operator ($deployment) is not running. Check: kubectl -n spark-operator get pods"
+    }
+}
+& (Join-Path $PSScriptRoot 'spark-s3-check.ps1') -Region $Region -ClusterName $ClusterName
+Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'spark')) 'the Spark live-statistics job'
+& kubectl -n $namespace wait sparkapplication/geopulse-live-statistics `
+    '--for=jsonpath={.status.applicationState.state}=RUNNING' --timeout=600s
+if ($LASTEXITCODE -ne 0) {
+    throw ("The Spark job is not running. Check: kubectl -n $namespace describe " +
+        'sparkapplication geopulse-live-statistics, and the driver log.')
+}
+$executorReady = $false
+for ($i = 0; ($i -lt 60) -and (-not $executorReady); $i++) {
+    $ready = & kubectl -n $namespace get pods -l 'spark-role=executor,sparkoperator.k8s.io/app-name=geopulse-live-statistics' `
+        -o 'jsonpath={.items[*].status.containerStatuses[0].ready}'
+    $executorReady = ("$ready" -match 'true')
+    if (-not $executorReady) {
+        Start-Sleep -Seconds 5
+    }
+}
+if (-not $executorReady) {
+    throw "The Spark executor did not start. Check: kubectl -n $namespace get pods -l spark-role=executor"
+}
+
+# 12. API (publishing pings to Kafka, reading live statistics from Redis) and its Ingress
+#    (the AWS Load Balancer Controller turns the Ingress into an ALB).
 Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'api')) 'the API and its Ingress'
 & kubectl -n $namespace rollout status deployment/geopulse-api --timeout=300s
 if ($LASTEXITCODE -ne 0) {
     throw "The API did not become ready. Check: kubectl -n $namespace describe pods -l app=geopulse-api"
 }
 
-# 11. Wait for the ALB address.
+# 13. Wait for the ALB address.
 $hostname = ''
 for ($i = 0; ($i -lt 60) -and (-not $hostname); $i++) {
     $hostname = & kubectl -n $namespace get ingress geopulse-api `

@@ -19,3 +19,8 @@ output "backend_hcl" {
     bucket = "${aws_s3_bucket.state.bucket}"
   EOT
 }
+
+output "data_bucket_name" {
+  description = "S3 bucket for Spark checkpoints (Stage 5) and the data lake (Stage 6)."
+  value       = aws_s3_bucket.data.bucket
+}

@@ -1,0 +1,35 @@
+# Same image and service account as the Spark driver and executors, so the check uses
+# exactly the job's Java libraries and Pod Identity credentials.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: geopulse-spark-s3-check
+  namespace: geopulse
+  labels:
+    app: geopulse-spark-s3-check
+spec:
+  serviceAccountName: geopulse-spark
+  restartPolicy: Never
+  containers:
+    - name: check
+      image: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+      command: ["python", "/check/s3_check.py"]
+      env:
+        - name: CHECK_LOCATION
+          value: __SPARK_CHECKPOINT_LOCATION__
+        - name: AWS_REGION
+          value: us-east-1
+      volumeMounts:
+        - name: check
+          mountPath: /check
+          readOnly: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 768Mi
+        limits:
+          memory: 1Gi
+  volumes:
+    - name: check
+      configMap:
+        name: geopulse-spark-s3-check

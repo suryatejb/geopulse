@@ -24,10 +24,9 @@ spec:
             # Requires sequence_number in every ping, so the writer can drop repeats.
             - name: PING_INGESTION_MODE
               value: kafka
-            # Redis (live area statistics) arrives with the streaming stage. Without
-            # REDIS_URL the API runs normally and the stats endpoint has no data.
-            - name: REDIS_URL
-              $patch: delete
+            # REDIS_URL comes unchanged from ../../phase4/api-citus.yaml: the Redis
+            # that the Spark job writes the live area statistics to (../redis), read by
+            # /api/v1/stats/area and the dashboard.
           resources:
             requests:
               cpu: 250m

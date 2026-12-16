@@ -1,0 +1,19 @@
+# Pod Identity check for the Spark job's S3 checkpoint (see s3_check.py). Run by
+# ../spark-s3-check.ps1 (called from ../deploy.ps1) before the Spark job is deployed;
+# the pod and its ConfigMap are deleted afterwards.
+# Render with: kubectl kustomize <this folder>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - pod.yaml
+
+configMapGenerator:
+  - name: geopulse-spark-s3-check
+    files:
+      - s3_check.py
+
+generatorOptions:
+  disableNameSuffixHash: true

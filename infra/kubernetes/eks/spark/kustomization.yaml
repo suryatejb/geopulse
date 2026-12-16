@@ -1,0 +1,100 @@
+# The Spark live-statistics job on EKS: reads pings from Kafka, counts the vehicles and
+# their average speed per H3 cell and UTC minute, and writes the results to Redis.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses ../../phase3/spark-application.yaml, outside this folder).
+#
+# Applied by ../deploy.ps1 after Kafka, Redis and the Spark Operator are ready. The
+# __PLACEHOLDERS__ are filled in at deploy time: the ECR registry (contains the account
+# ID), the Spark image tag, and this session's checkpoint location (a Terraform output).
+#
+# Differences from kind, each patched below:
+# - Image from ECR, with the Kafka and S3 libraries already inside, so the pods no
+#   longer download them from Maven Central at every start (readiness review
+#   SHOULD-FIX 6). deps.packages and the download folder setting are removed.
+# - Checkpoint on S3 instead of a shared volume (MUST-FIX 3). On kind, the driver and
+#   the executor mounted one ReadWriteOnce volume; on EBS that fails as soon as they
+#   run on different nodes. Both now read and write s3a://<data bucket>/<this session's
+#   prefix>, with credentials from EKS Pod Identity (no access keys): the driver and
+#   the executor both use the geopulse-spark service account, which is the only one
+#   with access to that prefix (infra/terraform/aws/spark.tf).
+# - CPU requests of 500m (SHOULD-FIX 4). Each pod still has 1 Spark core (one task at
+#   a time) and may use up to a full CPU when the node has it spare, but only half a
+#   CPU is reserved. On kind each pod reserved a full CPU.
+# - Memory (heap + overhead = what the pod reserves, and its limit):
+#     driver    768m + 384m = 1152 MiB  (kind: 512m + 384m) - the driver now also runs
+#                                        the S3 client that writes the checkpoint log
+#     executor  1g   + 512m = 1536 MiB  (kind: 512m + 384m) - the overhead also holds
+#                                        the Python worker that parses each ping
+#   One executor, as on kind: about 50 pings per second in this stage's tests is far
+#   below what one core handles.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase3/spark-application.yaml
+
+patches:
+  - target:
+      kind: SparkApplication
+      name: geopulse-live-statistics
+    patch: |-
+      - op: replace
+        path: /spec/image
+        value: __ECR_REGISTRY__/geopulse-spark:__SPARK_IMAGE_TAG__
+      - op: remove
+        path: /spec/deps
+      - op: remove
+        path: /spec/sparkConf/spark.jars.ivy
+      - op: remove
+        path: /spec/volumes
+      # CPU reserved per pod.
+      - op: add
+        path: /spec/sparkConf/spark.kubernetes.driver.request.cores
+        value: 500m
+      - op: add
+        path: /spec/sparkConf/spark.kubernetes.executor.request.cores
+        value: 500m
+      - op: replace
+        path: /spec/sparkConf/spark.executor.memoryOverhead
+        value: 512m
+      # S3 checkpoint. Credentials: Hadoop's IAMInstanceCredentialsProvider tries the
+      # container credentials endpoint first, which is where EKS Pod Identity serves
+      # them; nothing else (no environment keys, no node role) is tried.
+      - op: add
+        path: /spec/sparkConf/spark.hadoop.fs.s3a.aws.credentials.provider
+        value: org.apache.hadoop.fs.s3a.auth.IAMInstanceCredentialsProvider
+      - op: add
+        path: /spec/sparkConf/spark.hadoop.fs.s3a.endpoint.region
+        value: us-east-1
+      # Spark's checkpoint writer for object stores: writes each checkpoint file in one
+      # step, instead of writing a temporary file and renaming it (S3 has no rename; it
+      # would copy and delete every file).
+      - op: add
+        path: /spec/sparkConf/spark.sql.streaming.checkpointFileManagerClass
+        value: org.apache.spark.internal.io.cloud.AbortableStreamBasedCheckpointFileManager
+      # Driver.
+      - op: replace
+        path: /spec/driver/memory
+        value: 768m
+      - op: replace
+        path: /spec/driver/serviceAccount
+        value: geopulse-spark
+      - op: test
+        path: /spec/driver/env/1/name
+        value: SPARK_CHECKPOINT_LOCATION
+      - op: replace
+        path: /spec/driver/env/1/value
+        value: __SPARK_CHECKPOINT_LOCATION__
+      - op: remove
+        path: /spec/driver/volumeMounts
+      # Executor.
+      - op: replace
+        path: /spec/executor/memory
+        value: 1g
+      - op: add
+        path: /spec/executor/serviceAccount
+        value: geopulse-spark
+      - op: remove
+        path: /spec/executor/volumeMounts

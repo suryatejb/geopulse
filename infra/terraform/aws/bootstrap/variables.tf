@@ -19,3 +19,14 @@ variable "budget_limits_usd" {
   type        = list(number)
   default     = [20, 50]
 }
+
+variable "data_bucket_prefix" {
+  description = "First part of the data bucket's name; the account ID is appended to make it globally unique. Must match data_bucket_prefix in the main stack (infra/terraform/aws)."
+  type        = string
+  default     = "geopulse-data"
+
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{2,49}$", var.data_bucket_prefix))
+    error_message = "Use 3 to 50 lowercase letters, digits or hyphens, starting with a letter or digit."
+  }
+}

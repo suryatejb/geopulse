@@ -2,23 +2,25 @@
 
 This folder creates the AWS base for GeoPulse: a network (VPC), an EKS Kubernetes
 cluster, worker nodes, disk support, the AWS Load Balancer Controller, the Strimzi
-Kafka operator, KEDA, the monitoring stack (Prometheus, Alertmanager, Grafana) and the
-database and Grafana credentials. GeoPulse itself (Citus, Kafka, the Kafka writer and its
-autoscaling, the monitoring objects, and the API behind an ALB) is then deployed with
-[`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
+Kafka operator, KEDA, the monitoring stack (Prometheus, Alertmanager, Grafana), the Spark
+Operator with S3 access for the Spark checkpoint, and the database and Grafana
+credentials. GeoPulse itself (Citus, Kafka, the Kafka writer and its autoscaling, the
+monitoring objects, Redis, the Spark live-statistics job, and the API behind an ALB) is
+then deployed with [`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
 
 There are two Terraform "stacks" (folders Terraform runs in):
 
 | Stack | Folder | Lifetime | Contains |
 |---|---|---|---|
-| bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts; ECR image repositories |
-| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups (3 core nodes), add-ons, gp3 StorageClass, AWS Load Balancer Controller, Strimzi operator 1.3.1, KEDA 2.21.1, kube-prometheus-stack 93.3.0, `geopulse`, `kafka`, `keda` and `monitoring` namespaces, Citus and Grafana passwords |
+| bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts; ECR image repositories; S3 data bucket (Spark checkpoints, later the data lake) |
+| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups (3 core nodes), add-ons, gp3 StorageClass, AWS Load Balancer Controller, Strimzi operator 1.3.1, KEDA 2.21.1, kube-prometheus-stack 93.3.0, Spark Operator 2.6.0 and the Spark checkpoint permissions (Pod Identity), `geopulse`, `kafka`, `keda`, `monitoring` and `spark-operator` namespaces, Citus and Grafana passwords, this session's checkpoint prefix |
 
 Kubernetes manifests and scripts for the app live in
 [`infra/kubernetes/eks/`](../../kubernetes/eks/). They reuse the kind manifests
 (`phase4` for Citus and the API, `phase2` for the writer, `infra/kafka` for Kafka,
-`infra/monitoring` for the alert rules and Alertmanager settings) and
-change only what EKS needs (gp3 volumes, sizes, resources, the ECR image, the ALB).
+`infra/monitoring` for the alert rules and Alertmanager settings, `phase3` for Redis,
+the Spark job and the Spark Operator settings) and change only what EKS needs (gp3
+volumes, sizes, resources, the ECR images, the ALB, the S3 checkpoint).
 
 **Rules for yourself:** never commit `terraform.tfvars`, `backend.hcl`, `*.tfstate`
 or kubeconfig files (`.gitignore` already blocks them). Never put access keys in
@@ -51,7 +53,11 @@ terraform apply tfplan
 
 If you created the bootstrap stack before the ECR repositories moved into it, run
 the same `plan` and `apply` once more: expect "6 to add" (3 repositories and their
-cleanup rules).
+cleanup rules). Likewise before Stage 5: expect "6 to add" (the data bucket and its
+settings: owner-only access, public access blocked, encryption, the lifecycle rule
+that deletes `checkpoints/` files after 3 days, and an HTTPS-only policy). Its name is
+`geopulse-data-<account ID>`; the main stack builds the same name, so it is never
+written in a file.
 
 **3. Tell the main stack where its state lives.** This writes `backend.hcl`
 (git-ignored) in the main folder. It uses ASCII encoding because Terraform cannot
@@ -76,7 +82,7 @@ bucket is protected by `prevent_destroy`, so Terraform refuses to delete it.
 
 ---
 
-## b) Start of a session (about 35–40 minutes)
+## b) Start of a session (about 40–45 minutes)
 
 ```powershell
 cd infra\terraform\aws
@@ -87,7 +93,7 @@ aws sts get-caller-identity       # if this fails, run: aws login
 (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 notepad terraform.tfvars          # api_allowed_cidrs = ["<that IP>/32"]
 
-# 2. Preview, then create. Read the plan: 82 resources to add, 0 to destroy.
+# 2. Preview, then create. Read the plan: 89 resources to add, 0 to destroy.
 terraform plan -out=tfplan
 terraform apply tfplan
 
@@ -141,35 +147,44 @@ kubectl logs gp3-test             # prints "ok"
 kubectl delete pod gp3-test; kubectl delete pvc gp3-test   # deletes the EBS volume too
 ```
 
-**7. Deploy GeoPulse.** The API image (the writer uses the same one) is tagged with
-the last commit that changed `app/`, `Dockerfile`, `requirements.txt` or
-`.dockerignore`. The script builds and pushes it only if that tag is not in ECR yet,
-so commits that touch only docs or infrastructure need no rebuild. Commit code
-changes first: it refuses to build from uncommitted image inputs. Then, in
+**7. Deploy GeoPulse.** Two images: the API image (the writer uses the same one) is
+tagged with the last commit that changed `app/`, `Dockerfile`, `requirements.txt` or
+`.dockerignore`; the Spark image with the last commit that changed `app/`,
+`streaming/`, `Dockerfile.streaming` or `.dockerignore`. The script builds and pushes
+each only if that tag is not in ECR yet, so commits that touch only docs or
+infrastructure need no rebuild. Commit code changes first: it refuses to build from
+uncommitted image inputs. It also checks that the data bucket exists. Then, in
 order: Citus (waits, registers the workers), Kafka (3 brokers and Kafka Exporter, waits
 until Ready, then the `pings` and `pings-dlq` topics), the Kafka writer, the writer's
 KEDA ScaledObject (waits until Ready), the monitoring objects (scrape targets, the Phase 6
-alert rules, the dashboard), and the API in Kafka mode with its ALB. It prints the ALB
-address. Kafka takes about 3–5 minutes of this.
+alert rules, the dashboard), Redis (5 GiB gp3 volume), the Pod Identity check
+(`spark-s3-check.ps1`: a pod with the Spark image and service account writes, reads and
+deletes a file under this session's checkpoint prefix, and must be refused one level
+up), the Spark live-statistics job (waits until the driver runs and the executor is
+ready), and the API in Kafka mode with its ALB. It prints the ALB address. Kafka takes
+about 3–5 minutes of this; the first Spark pod on a node pulls the 1 GB Spark image.
 
-Tip: Docker Desktop must be running if the image needs building. To save cluster time, push the image *before*
-or *during* `terraform apply` (the ECR repositories are in the bootstrap stack):
-`..\..\kubernetes\eks\push-image.ps1`. It logs in to ECR with a temporary Docker
-config, because Windows Credential Manager cannot store ECR tokens; see lesson 15
-in `docs/aws-lessons-learned.md`.
+Tip: Docker Desktop must be running if an image needs building. To save cluster time, push both images *before*
+`terraform apply` (the ECR repositories are in the bootstrap stack):
+`..\..\kubernetes\eks\push-image.ps1` and `..\..\kubernetes\eks\push-image.ps1 -Image spark`
+(the Spark image is about 1.5 GB, so the first push takes several minutes). It logs
+in to ECR with a temporary Docker config, because Windows Credential Manager cannot
+store ECR tokens; see lesson 15 in `docs/aws-lessons-learned.md`.
 
 ```powershell
 kubectl -n kube-system get deployment aws-load-balancer-controller   # expect READY 2/2
 kubectl -n kafka get deployment strimzi-cluster-operator              # expect READY 1/1
 kubectl -n keda get deployments                                       # expect 3, each READY 1/1
 kubectl -n monitoring get pods                                        # Prometheus, Alertmanager, Grafana, operator, kube-state-metrics, 3 node-exporters
+kubectl -n spark-operator get deployments                             # controller and webhook, each READY 1/1
 ..\..\kubernetes\eks\deploy.ps1
 ```
 
 **8. Check the app.** A new ALB can take a few minutes before its address resolves.
 
 ```powershell
-kubectl -n geopulse get pods,pvc,ingress          # 3 Citus, 2 API, 1 writer pod; 3 Bound PVCs
+kubectl -n geopulse get pods,pvc,ingress          # 3 Citus, 2 API, 1 writer, Redis, Spark driver and executor; 4 Bound PVCs
+kubectl -n geopulse get sparkapplication          # geopulse-live-statistics RUNNING
 kubectl -n kafka get kafka,kafkanodepool,kafkatopic,pods,pvc   # Ready; 3 brokers, exporter; 3 Bound 20Gi PVCs
 kubectl -n geopulse get scaledobject,hpa         # READY True; keda-hpa-geopulse-kafka-writer 1/6
 kubectl get pvc -n monitoring                     # none: Prometheus keeps its data on the node's disk
@@ -181,7 +196,7 @@ Invoke-RestMethod "http://$alb/health"
 Invoke-RestMethod -Method Post "http://$alb/api/v1/pings" -ContentType 'application/json' `
   -Body '{"vehicle_id":"test-1","sequence_number":1,"latitude":40.7,"longitude":-74.0,"speed_kmh":30}'
 Invoke-RestMethod "http://$alb/api/v1/pings/count"
-Start-Process "http://$alb/dashboard"
+Start-Process "http://$alb/dashboard"            # live statistics for the last full minute (after some traffic)
 
 # Internal routes are not exposed through the ALB: expect 404.
 try { Invoke-WebRequest "http://$alb/metrics" -UseBasicParsing } catch { $_.Exception.Response.StatusCode }
@@ -231,6 +246,30 @@ Each prints a "Dashboard time range (UTC)" line for the Grafana captures. The
 Autoscale test needs one writer at the start, so wait for the scale-down after the
 Alert test, or run Autoscale first.
 
+**11. Streaming tests (Stage 5, about 35 minutes).** Run after `deploy.ps1`; each
+prints `RESULT: PASS` or `RESULT: FAIL` lines and ends with `PASS:` or an error.
+Spark's numbers are read through the ALB (`/api/v1/stats/area`, like the dashboard)
+and recomputed from Citus with Spark's own rule (`streaming_check.py`). Run them
+separately, so their minutes do not overlap.
+
+```powershell
+.\infra\kubernetes\eks\streaming-tests.ps1 -Test S3Access       # the Pod Identity check again, for the record (1 min)
+.\infra\kubernetes\eks\streaming-tests.ps1 -Test LiveStats      # a + d. 50 vehicles x 300 s; every cell and full minute vs Citus; HTTP 502 count (7 min)
+.\infra\kubernetes\eks\streaming-tests.ps1 -Test DriverRestart  # b. deletes the driver pod during traffic; waits for a batch from the new driver; vs Citus (8 min)
+.\infra\kubernetes\eks\streaming-tests.ps1 -Test LateData       # c. a 20-second-old ping is counted, a 3-minute-old one dropped (5 min)
+```
+
+To look at the job and its checkpoint yourself:
+
+```powershell
+kubectl -n geopulse get sparkapplication,pods -l 'sparkoperator.k8s.io/app-name=geopulse-live-statistics'
+kubectl -n geopulse logs geopulse-live-statistics-driver --tail=50
+$bucket = terraform -chdir=infra\terraform\aws output -raw data_bucket_name
+$prefix = terraform -chdir=infra\terraform\aws output -raw spark_checkpoint_prefix
+aws s3 ls "s3://$bucket/$prefix/" --recursive --summarize | Select-String 'Total Objects'   # grows, then levels off: Spark keeps the last 100 batches
+kubectl -n geopulse exec geopulse-phase3-redis-0 -- redis-cli dbsize               # cells x minutes with statistics
+```
+
 **Grafana and Prometheus.** Neither has a public address. Reach them through
 `kubectl port-forward`, which listens on 127.0.0.1 only. Grafana lets visitors
 view dashboards without signing in (read-only Viewer), so no password is needed or
@@ -265,6 +304,12 @@ rules, on unless `node_security_group_enable_recommended_rules = false`, which `
 does not set), so no rule is added. Pods use IP addresses on the node's own network
 interfaces, so these node rules cover them. Both webhooks let objects through unchecked if they cannot be reached,
 so the `Webhooks` test proves the path by having each one refuse an invalid object.
+The Spark Operator's webhook (Stage 5) also listens on 9443. It is set to refuse
+objects when it cannot be reached, but it only handles SparkApplications and pods that
+the operator starts (label `sparkoperator.k8s.io/launched-by-spark-operator`), so the
+API, writer and databases never depend on it. A running Spark job proves the path:
+every driver and executor pod passes through this webhook when it is created, and
+with that failure policy it could not be created if the webhook were unreachable.
 
 **Scaling during a session.** `core_desired_size` in `terraform.tfvars` only
 applies when the cluster is created; the node group ignores later changes. To
@@ -290,20 +335,24 @@ clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billi
 ```powershell
 # 1. Remove the app. In order: the writer's ScaledObject (while KEDA can still release
 #    it), the GeoPulse monitoring objects, the Ingress (the controller then deletes the
-#    ALB), the API and writer, the Kafka topics (while the Strimzi operator can still release
-#    them), the Kafka cluster, a wait until every Kafka pod is gone, Citus, then the
-#    volume claims in both the geopulse and kafka namespaces (Strimzi keeps broker
-#    claims on purpose; monitoring has none), and waits until every EBS volume is gone.
-#    It ends by listing ingresses, LoadBalancer services, ScaledObjects, the GeoPulse
-#    monitoring objects, Kafka resources, PVCs and PVs: all must be empty.
+#    ALB), the API and writer, the Spark job (while the Spark Operator runs; waits until
+#    its pods are gone) and Redis, this session's checkpoint files on S3 (only that
+#    prefix; checks that 0 remain), the Kafka topics (while the Strimzi operator can
+#    still release them), the Kafka cluster, a wait until every Kafka pod is gone,
+#    Citus, then the volume claims in the geopulse, kafka and monitoring namespaces
+#    (Strimzi keeps broker claims on purpose; monitoring has none), and waits until
+#    every EBS volume is gone. It ends by listing ingresses, LoadBalancer services,
+#    ScaledObjects, the GeoPulse monitoring objects, SparkApplications and Spark pods,
+#    Redis, the checkpoint object count, Kafka resources, PVCs and PVs: all must be
+#    empty (count 0).
 ..\..\kubernetes\eks\remove.ps1
 
 # 2. Anything else you created by hand (other namespaces, LoadBalancer services):
 kubectl get pvc,svc,ingress -A
 
-# 3. Destroy the cluster (10–15 minutes). Read the plan: 82 to destroy. Terraform
-#    removes KEDA, then the monitoring stack, the Strimzi operator and their
-#    namespaces, before the cluster.
+# 3. Destroy the cluster (10–15 minutes). Read the plan: 89 to destroy. Terraform
+#    removes KEDA, then the monitoring stack, the Strimzi operator, the Spark Operator
+#    and their namespaces, and the Spark checkpoint role, before the cluster.
 cd infra\terraform\aws
 terraform plan -destroy -out=tfplan-destroy
 terraform apply tfplan-destroy
@@ -334,15 +383,20 @@ aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available `
 aws ec2 describe-addresses --query "Addresses[].[PublicIp,AllocationId]"   # Elastic IPs
 aws logs describe-log-groups --log-group-name-prefix /aws/eks --query "logGroups[].logGroupName"
 aws ec2 describe-vpcs --filters Name=tag:project,Values=geopulse --query "Vpcs[].VpcId"
+aws iam list-roles --query "Roles[?starts_with(RoleName, 'geopulse')].RoleName"   # Pod Identity roles
+# Spark checkpoint files (expect 0; remove.ps1 deletes each session's prefix, and the
+# bucket's lifecycle rule deletes anything left under checkpoints/ after 3 days):
+$bucket = terraform -chdir=bootstrap output -raw data_bucket_name
+aws s3 ls "s3://$bucket/checkpoints/" --recursive --summarize | Select-String 'Total Objects'   # expect 0
 ```
 
 `aws elbv2 describe-target-groups` and the tag-filtered `describe-volumes` matter
 most after a Kafka session: the ALB's target groups and the six 20 GiB database and
 Kafka volumes are created by Kubernetes, not Terraform.
 
-These are meant to stay, so they are not in the list above: the state bucket (S3),
-the budgets, and the three ECR repositories (`aws ecr describe-repositories` lists
-geopulse-api, geopulse-spark and geopulse-airflow).
+These are meant to stay, so they are not in the list above: the state bucket and
+the data bucket (S3), the budgets, and the three ECR repositories (`aws ecr
+describe-repositories` lists geopulse-api, geopulse-spark and geopulse-airflow).
 
 In the AWS Console, the next day: **Billing and Cost Management → Bills** (or
 Cost Explorer, grouped by service) should show charges only for the hours the
@@ -370,6 +424,9 @@ again and read the error.
 | 3 × 20 GiB gp3 Kafka broker volumes | ~$0.007 |
 | **Cluster with GeoPulse (Citus, Kafka, writer, API)** | **~$0.79/h** |
 | KEDA and monitoring (Stage 4): pods on the same nodes, no new AWS resources (Prometheus has no volume) | $0.000 |
+| Redis 5 GiB gp3 volume (Stage 5) | ~$0.001 |
+| Spark checkpoint on S3: a few small writes per batch while traffic flows ($0.005 per 1,000 writes); storage is a few MB | up to ~$0.05 |
+| **Cluster with GeoPulse and live statistics (Stage 5)** | **~$0.80–0.85/h** |
 | Each extra core node | +$0.19/h |
 | With 2 core nodes and no Kafka (Stage 2 setup) | ~$0.58/h |
 | loadgen Spot node, only while scaled to 1 (Spot prices vary) | ~$0.05–0.10/h |
@@ -382,7 +439,9 @@ again and read the error.
   $50 after about 63.
 - **While destroyed:** close to $0. The state bucket holds a few KB (fractions of a
   cent), budgets are free, and ECR storage is $0.10 per GB-month (a few cents for a
-  handful of images; old images beyond the newest 10 per repository are deleted).
+  handful of images; old images beyond the newest 10 per repository are deleted; each
+  Spark image is about 1 GB compressed, so about $0.10 per month per version kept). The
+  data bucket is empty between sessions (checkpoints are deleted).
 
 ---
 
@@ -406,6 +465,12 @@ again and read the error.
 | ALB returns `404` for `/metrics` or `/internal/alerts` | Expected: only `/api/v1/*`, `/dashboard` and `/health` are routed. |
 | ALB request times out from your laptop | Your IP changed. Update `api_allowed_cidrs`, `terraform apply`, then rerun `deploy.ps1` (it rewrites the ALB's allowed CIDRs). |
 | Terraform `Error locating chart` / `no cached repo found` | Old Helm cache. This stack uses its own Helm settings under `.terraform/helm/`; run `terraform init` again if that folder was deleted. |
+| `deploy.ps1`: `The data bucket for the Spark checkpoint does not exist` | Apply the bootstrap stack (section a, step 2). The main stack does not create it. |
+| `spark-s3-check.ps1` fails with `AccessDenied` on the write | The Pod Identity association or role is missing or not yet active: `aws eks list-pod-identity-associations --cluster-name geopulse` should list `geopulse/geopulse-spark`. If it is there, wait a minute and rerun `deploy.ps1`. |
+| `spark-s3-check.ps1`: `Pod Identity credentials endpoint: not set` | The pod did not get Pod Identity: check that the `eks-pod-identity-agent` add-on is running (`kubectl -n kube-system get ds eks-pod-identity-agent`) and the pod used the `geopulse-spark` service account. |
+| `deploy.ps1`: `The Spark job is not running` | `kubectl -n geopulse describe sparkapplication geopulse-live-statistics` (events), then the driver log: `kubectl -n geopulse logs geopulse-live-statistics-driver`. |
+| Spark driver or executor `Pending` with `Insufficient cpu` | The nodes are full (see the capacity table in `docs/aws-results.md`, Stage 5). Scale the core node group to 4 ("Scaling during a session", above); the pod starts when the node is ready. |
+| `remove.ps1`: `Spark pods still exist after 180 seconds` | The Spark Operator must be running to stop them: `kubectl -n spark-operator get pods`. Then rerun `remove.ps1`. |
 | `Error: Invalid value for variable` on `api_allowed_cidrs` | It needs a list like `["203.0.113.10/32"]`; `0.0.0.0/0` is refused. |
 | `deploy.ps1`: `Kafka did not become ready` | Run `kubectl -n kafka get pods,pvc` and `kubectl -n kafka logs deployment/strimzi-cluster-operator`. A broker `Pending` with an unbound PVC usually means a node or the EBS CSI driver is not ready yet; wait and rerun `deploy.ps1` (it is safe to repeat). |
 | API pods restart (`CrashLoopBackOff`) with a Kafka error in `kubectl -n geopulse logs deployment/geopulse-api` | The API connects to Kafka when it starts. Kafka was not ready, or the topics are missing: `kubectl -n kafka get kafka,kafkatopic`. |

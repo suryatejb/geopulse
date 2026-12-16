@@ -1,31 +1,49 @@
 <#
-Builds the GeoPulse API image and pushes it to ECR (repository geopulse-api, created by
-the bootstrap stack). Called by deploy.ps1; can also be run on its own before the cluster
-exists, so cluster time is not spent building.
+Builds a GeoPulse image and pushes it to ECR (repositories created by the bootstrap
+stack). Called by deploy.ps1; can also be run on its own before the cluster exists, so
+cluster time is not spent building.
 
-The tag is the last git commit that changed the image's inputs (app/, Dockerfile,
-requirements.txt, .dockerignore), so each tag maps to exactly one version of the code,
-and commits that change only docs or infrastructure reuse the existing image.
-ECR tags are immutable: an existing tag is reused, never rebuilt.
+  -Image api    The API (also used by the writer): Dockerfile -> geopulse-api
+  -Image spark  The Spark live-statistics job: Dockerfile.streaming -> geopulse-spark
 
-Returns the full image name (<registry>/geopulse-api:<tag>).
+The tag is the last git commit that changed the image's inputs (the files its Dockerfile
+copies, plus the Dockerfile and .dockerignore), so each tag maps to exactly one version
+of the code, and commits that change only docs or infrastructure reuse the existing
+image. ECR tags are immutable: an existing tag is reused, never rebuilt.
+
+Returns the full image name (<registry>/<repository>:<tag>).
 #>
 param(
-    [string]$Region = 'us-east-1'
+    [string]$Region = 'us-east-1',
+    [ValidateSet('api', 'spark')]
+    [string]$Image = 'api'
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 
 # Everything the Dockerfile copies into the image, plus the files that control the build.
-$imageInputs = @('app', 'Dockerfile', 'requirements.txt', '.dockerignore')
+$settings = @{
+    api   = @{
+        Repository = 'geopulse-api'
+        Dockerfile = 'Dockerfile'
+        Inputs     = @('app', 'Dockerfile', 'requirements.txt', '.dockerignore')
+    }
+    spark = @{
+        Repository = 'geopulse-spark'
+        Dockerfile = 'Dockerfile.streaming'
+        Inputs     = @('app', 'streaming', 'Dockerfile.streaming', '.dockerignore')
+    }
+}[$Image]
+$repository = $settings.Repository
+$imageInputs = $settings.Inputs
 
 $dirty = & git -C $repoRoot status --porcelain -- @imageInputs
 if ($LASTEXITCODE -ne 0) {
     throw 'git status failed.'
 }
 if ($dirty) {
-    throw 'Commit your changes under app/, Dockerfile, requirements.txt or .dockerignore first, so the image tag matches the code.'
+    throw "Commit your changes to $($imageInputs -join ', ') first, so the image tag matches the code."
 }
 $tag = & git -C $repoRoot log -1 --abbrev=12 --format=%h -- @imageInputs
 if ($LASTEXITCODE -ne 0 -or -not $tag) {
@@ -37,22 +55,23 @@ if ($LASTEXITCODE -ne 0) {
     throw 'The AWS CLI is not signed in. Run aws login.'
 }
 $registry = "$account.dkr.ecr.$Region.amazonaws.com"
-$image = "$registry/geopulse-api:$tag"
+$imageName = "$registry/${repository}:$tag"
 
-$existing = & aws ecr list-images --region $Region --repository-name geopulse-api `
+$existing = & aws ecr list-images --region $Region --repository-name $repository `
     --filter tagStatus=TAGGED --query "length(imageIds[?imageTag=='$tag'])" --output text
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not list images in ECR. Was the bootstrap stack applied? It creates the repositories.'
 }
 if ($existing -ne '0') {
-    Write-Host "Image geopulse-api:$tag is already in ECR; not rebuilding."
-    return $image
+    Write-Host "Image ${repository}:$tag is already in ECR; not rebuilding."
+    return $imageName
 }
 
-Write-Host "Building geopulse-api:$tag"
+Write-Host "Building ${repository}:$tag"
 # Docker writes progress to stderr. Running it through cmd keeps Windows PowerShell 5.1
 # from turning those lines into errors (which would stop the script).
-& cmd /c "docker build --platform linux/amd64 --tag `"$image`" `"$repoRoot`" 2>&1" | Out-Host
+$dockerfile = Join-Path $repoRoot $settings.Dockerfile
+& cmd /c "docker build --platform linux/amd64 --file `"$dockerfile`" --tag `"$imageName`" `"$repoRoot`" 2>&1" | Out-Host
 if ($LASTEXITCODE -ne 0) {
     throw 'docker build failed.'
 }
@@ -94,8 +113,8 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'docker login to ECR failed.'
     }
-    Write-Host "Pushing geopulse-api:$tag"
-    & cmd /c "`"$dockerExe`" push `"$image`" 2>&1" | Out-Host
+    Write-Host "Pushing ${repository}:$tag"
+    & cmd /c "`"$dockerExe`" push `"$imageName`" 2>&1" | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw 'docker push failed.'
     }
@@ -104,4 +123,4 @@ try {
     $env:DOCKER_CONFIG = $previousDockerConfig
     Remove-Item -Recurse -Force $dockerConfig -ErrorAction SilentlyContinue
 }
-return $image
+return $imageName

@@ -1,0 +1,45 @@
+# Redis on EKS: holds the live area statistics that the Spark job writes and the API's
+# /api/v1/stats/area (and the dashboard) reads. The kind Phase 3 Redis, unchanged except
+# for its volume and resources.
+# Render with: kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses ../../phase3/redis.yaml, outside this folder).
+#
+# Volume: 5 GiB gp3 (encrypted, the cluster's default class; created in the nodes' zone).
+# The statistics themselves are small: one Redis hash per H3 cell and minute, kept 24
+# hours, a few MB for a session of traffic. Redis also keeps an append-only log of
+# every change (appendonly yes) and rewrites it when it has doubled, so the file stays
+# within a few times the data. 5 GiB leaves room for the Stage 7 load test and costs
+# about $0.40 per month while it exists (it is deleted at the end of each session).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - ../../phase3/redis.yaml
+
+patches:
+  - target:
+      kind: StatefulSet
+      name: geopulse-phase3-redis
+    patch: |-
+      - op: test
+        path: /spec/volumeClaimTemplates/0/metadata/name
+        value: data
+      - op: add
+        path: /spec/volumeClaimTemplates/0/spec/storageClassName
+        value: gp3
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 5Gi
+      # Requests reserve what Redis needs; the memory limit stops a runaway process
+      # from taking memory from Kafka or Citus on the same node. No CPU limit, as for
+      # the other GeoPulse pods on EKS.
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
