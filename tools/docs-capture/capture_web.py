@@ -14,6 +14,22 @@ JSON mode (--json): the endpoint is fetched once with a plain HTTP GET, its body
 re-indented one field per line (tokens are copied unchanged, and the result is checked to
 decode to exactly the same data), redacted, checked, and then drawn as a page by headless
 Edge. The header says "<label>, pretty-printed" so readers know the layout is ours.
+
+Grafana mode (--grafana-uid): a Grafana dashboard reached through
+`kubectl port-forward` on 127.0.0.1 only. The page is opened in kiosk mode (no menus)
+for a fixed UTC time range (--from/--to), so both page loads show exactly the same data.
+Grafana allows anonymous read-only (Viewer) access, so no password is used anywhere.
+The capture is used only when the page text shows every expected panel title (--expect)
+and none of the signs of an unfinished or failed page (see GRAFANA_PROBLEMS); otherwise
+it is retried with a longer wait, and refused after the third attempt. Panels draw their
+lines and axis labels on a canvas, which has no text to check, so the private-value
+check covers titles, legends and messages; the dashboard's queries only produce node
+IP addresses (private, 10.x) and GeoPulse names.
+
+  tools\\docs-capture\\.venv\\Scripts\\python tools\\docs-capture\\capture_web.py `
+      --grafana-uid geopulse-eks --from 2026-12-16T10:00:00Z --to 2026-12-16T10:20:00Z `
+      --expect "Kafka writer pods" --expect "Kafka consumer lag" `
+      --name stage4-grafana-autoscale --out-dir docs\\img\\aws\\stage4 --title "..."
 """
 
 from __future__ import annotations
@@ -69,7 +85,8 @@ def run_edge(extra: list[str], url: str, width: int, height: int, budget_ms: int
             "msAutomaticHttps,AutomaticHttps",
             *extra, url,
         ]
-        return subprocess.run(cmd, capture_output=True, timeout=120)
+        # The virtual-time budget can take about as long in real time, so allow for it.
+        return subprocess.run(cmd, capture_output=True, timeout=120 + 2 * budget_ms // 1000)
 
 
 def page_text(url: str, width: int, height: int, budget_ms: int) -> str:
@@ -307,9 +324,96 @@ def capture_json(url: str, name: str, out_dir: Path, title: str, label: str, wid
     return png
 
 
+# --- Grafana mode ----------------------------------------------------------------------
+
+# Text that means the dashboard is not (fully) shown: empty or failed panels, a missing
+# panel type, the sign-in page, or Grafana still starting.
+GRAFANA_PROBLEMS = [
+    "No data",
+    "Panel plugin not found",
+    "Failed to",
+    "Dashboard not found",
+    "Welcome to Grafana",
+    "Forgot your password",
+    "Loading Grafana",
+]
+LOCAL_BASES = ("http://127.0.0.1:", "http://localhost:")
+
+
+def parse_utc(text: str) -> dt.datetime:
+    """'2026-12-16T10:00:00Z' -> aware UTC datetime. Only this exact form is accepted, so
+    a time is never silently read in the local time zone."""
+    try:
+        return dt.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        raise SystemExit(f"Time must look like 2026-12-16T10:00:00Z (UTC): {text!r}") from None
+
+
+def grafana_url(base: str, uid: str, start: dt.datetime, end: dt.datetime, theme: str = "light") -> str:
+    """Dashboard URL: kiosk mode (no menus), fixed time range in epoch milliseconds, UTC.
+    Only a local port-forward address is accepted."""
+    if not base.startswith(LOCAL_BASES):
+        raise SystemExit(f"Grafana must be reached through kubectl port-forward on 127.0.0.1: {base}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", uid):
+        raise SystemExit(f"Unexpected dashboard uid: {uid!r}")
+    if end <= start:
+        raise SystemExit("--to must be later than --from")
+    start_ms, end_ms = int(start.timestamp() * 1000), int(end.timestamp() * 1000)
+    return f"{base.rstrip('/')}/d/{uid}?orgId=1&from={start_ms}&to={end_ms}&timezone=utc&kiosk&theme={theme}"
+
+
+def check_range_ended(end: dt.datetime, now: dt.datetime) -> None:
+    """Refuse a range that ends in the future. Prometheus still answers for future times
+    from the newest data it has, and rate() over a window that has not finished yet is
+    extrapolated: in Stage 4 a capture whose range ended 30 s ahead showed every node's
+    CPU jumping from about 8 % to 40 % at the last point, which never happened."""
+    if end > now:
+        raise SystemExit(f"--to {end:%H:%M:%S} UTC is in the future; wait until then or pick an earlier end.")
+
+
+def grafana_problems(text: str, expect: list[str]) -> list[str]:
+    """Empty list when the page text shows every expected panel title and no problem sign."""
+    problems = [f"panel title not shown: {title}" for title in expect if title not in text]
+    problems += [f'page shows "{sign}"' for sign in GRAFANA_PROBLEMS if sign in text]
+    return problems
+
+
+def capture_grafana(base: str, uid: str, start: dt.datetime, end: dt.datetime, expect: list[str],
+                    name: str, out_dir: Path, title: str, width: int, height: int, budget_ms: int,
+                    scale: float, attempts: int = 3) -> Path:
+    if not expect:
+        raise SystemExit("Give at least one --expect panel title, so an empty page is never accepted.")
+    check_range_ended(end, dt.datetime.now(dt.timezone.utc))
+    url = grafana_url(base, uid, start, end)
+    wait = budget_ms
+    for attempt in range(1, attempts + 1):
+        image, text, parts = _capture(url, title, width, height, wait, scale)  # exits on a private value
+        problems = grafana_problems(text, expect)
+        if not problems:
+            break
+        print(f"attempt {attempt}: dashboard not ready ({'; '.join(problems)})", file=sys.stderr)
+        wait += budget_ms
+    else:
+        raise SystemExit("The dashboard did not render fully; nothing was written.")
+    shown_range = f"{start:%Y-%m-%d %H:%M:%S} to {end:%H:%M:%S} UTC"
+    parts = [parts[0], f"Grafana dashboard {uid}, {shown_range}",
+             "headless browser capture (Edge) through kubectl port-forward on 127.0.0.1", parts[3]]
+    image = crop_to_content(image, margin=round(16 * scale), min_width=round(760 * scale))
+    image = add_header(image, parts, scale)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    png = out_dir / f"{name}.png"
+    image.save(png, optimize=True)
+    if png.stat().st_size > 500 * 1024:
+        image.convert("P", palette=Image.Palette.ADAPTIVE, colors=128).save(png, optimize=True)
+    (out_dir / f"{name}.txt").write_text(
+        f"# {parts[0]}\n# {parts[1]}\n# {parts[2]}, {parts[3]}\n{text}\n", encoding="utf-8")
+    print(f"wrote {png} ({png.stat().st_size // 1024} KB) and .txt")
+    return png
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--url", required=True)
+    parser.add_argument("--url", help="Page to capture (not used in Grafana mode)")
     parser.add_argument("--name", required=True)
     parser.add_argument("--out-dir", required=True, type=Path)
     parser.add_argument("--title", required=True)
@@ -322,7 +426,24 @@ def main() -> int:
                         help="Fetch JSON with one GET, pretty-print it, and draw it (see above)")
     parser.add_argument("--label", default="fetched with an HTTP GET",
                         help="JSON mode: how it was fetched, e.g. 'fetched through the ALB'")
+    parser.add_argument("--grafana-uid", help="Grafana mode: dashboard uid (see above)")
+    parser.add_argument("--grafana-base", default="http://127.0.0.1:3000",
+                        help="Grafana mode: the local port-forward address")
+    parser.add_argument("--from", dest="start", help="Grafana mode: range start, UTC, e.g. 2026-12-16T10:00:00Z")
+    parser.add_argument("--to", dest="end", help="Grafana mode: range end, UTC")
+    parser.add_argument("--expect", action="append", default=[],
+                        help="Grafana mode: a panel title that must be on the page (repeat for each)")
     args = parser.parse_args()
+    if args.grafana_uid:
+        if not (args.start and args.end):
+            parser.error("Grafana mode needs --from and --to")
+        wait = args.wait_ms if args.wait_ms != 5000 else 15000
+        capture_grafana(args.grafana_base, args.grafana_uid, parse_utc(args.start), parse_utc(args.end),
+                        args.expect, args.name, args.out_dir, args.title, args.width, args.height, wait,
+                        args.scale)
+        return 0
+    if not args.url:
+        parser.error("--url is required (except in Grafana mode)")
     if args.json:
         width = args.width if args.width != 1400 else 760
         capture_json(args.url, args.name, args.out_dir, args.title, args.label, width, args.scale)

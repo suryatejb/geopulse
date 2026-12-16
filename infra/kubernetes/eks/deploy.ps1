@@ -1,7 +1,8 @@
 <#
-Deploys GeoPulse (Citus, Kafka, the Kafka writer, the API and its ALB) to the EKS
-cluster built by infra/terraform/aws. Run it after `terraform apply` and the
-`configure_kubectl` command. Terraform has already installed the Strimzi operator.
+Deploys GeoPulse (Citus, Kafka, the Kafka writer and its autoscaling, the monitoring
+objects, the API and its ALB) to the EKS cluster built by infra/terraform/aws. Run it
+after `terraform apply` and the `configure_kubectl` command. Terraform has already
+installed the Strimzi operator, KEDA and kube-prometheus-stack.
 
 Order matters:
 - Citus must be ready and bootstrapped (workers registered, distributed pings table
@@ -9,6 +10,9 @@ Order matters:
 - Kafka and its topics must be ready before the writer and the API: automatic topic
   creation is off, and the API connects to Kafka when it starts.
 - The writer starts before the API, so pings are stored from the first one.
+- The KEDA ScaledObject needs the writer Deployment it scales; the monitoring objects
+  (scrape targets, alert rules, dashboard) need the Prometheus Operator. Both come
+  after the writer and before the API.
 
 Nothing private is stored in Git: the ECR registry (contains the AWS account ID) and the
 allowed CIDRs (your IP) are filled into the manifests at deploy time.
@@ -145,7 +149,30 @@ if ($LASTEXITCODE -ne 0) {
     throw "The writer did not become ready. Check: kubectl -n $namespace logs deployment/geopulse-kafka-writer"
 }
 
-# 8. API (publishing pings to Kafka) and its Ingress (the AWS Load Balancer Controller
+# 8. Writer autoscaling: KEDA (installed by Terraform) must be running, then the
+#    ScaledObject. KEDA creates the autoscaler keda-hpa-geopulse-kafka-writer from it.
+foreach ($deployment in @('keda-operator', 'keda-operator-metrics-apiserver', 'keda-admission-webhooks')) {
+    & kubectl -n keda rollout status "deployment/$deployment" --timeout=300s
+    if ($LASTEXITCODE -ne 0) {
+        throw "KEDA ($deployment) is not running. Check: kubectl -n keda get pods"
+    }
+}
+Invoke-KubectlApply (Get-RenderedManifests 'autoscaling') 'the writer ScaledObject'
+& kubectl -n $namespace wait scaledobject/geopulse-kafka-writer --for=condition=Ready --timeout=180s
+if ($LASTEXITCODE -ne 0) {
+    throw "The ScaledObject did not become ready. Check: kubectl -n $namespace describe scaledobject geopulse-kafka-writer"
+}
+
+# 9. Monitoring objects: scrape targets (API, Kafka Exporter, brokers), the Phase 6 alert
+#    rules and the dashboard. The Prometheus Operator (installed by Terraform) must be
+#    running; its admission webhook checks the alert rules when they are applied.
+& kubectl -n monitoring rollout status deployment/geopulse-monitoring-kube-p-operator --timeout=300s
+if ($LASTEXITCODE -ne 0) {
+    throw 'The Prometheus Operator is not running. Check: kubectl -n monitoring get pods'
+}
+Invoke-KubectlApply (Get-RenderedManifests 'monitoring') 'the monitoring objects'
+
+# 10. API (publishing pings to Kafka) and its Ingress (the AWS Load Balancer Controller
 #    turns the Ingress into an ALB).
 Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'api')) 'the API and its Ingress'
 & kubectl -n $namespace rollout status deployment/geopulse-api --timeout=300s
@@ -153,7 +180,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "The API did not become ready. Check: kubectl -n $namespace describe pods -l app=geopulse-api"
 }
 
-# 9. Wait for the ALB address.
+# 11. Wait for the ALB address.
 $hostname = ''
 for ($i = 0; ($i -lt 60) -and (-not $hostname); $i++) {
     $hostname = & kubectl -n $namespace get ingress geopulse-api `

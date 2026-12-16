@@ -118,6 +118,63 @@ def alb_header_checks(keep: Path | None) -> list[str]:
     return failures
 
 
+def grafana_checks() -> list[str]:
+    """Grafana mode: URL builder, readiness check, and the private-value check on a
+    dashboard page (no browser needed)."""
+    import datetime as dt
+    import capture_web
+    failures: list[str] = []
+    start = capture_web.parse_utc("2026-12-16T10:00:00Z")
+    end = capture_web.parse_utc("2026-12-16T10:20:00Z")
+    url = capture_web.grafana_url("http://127.0.0.1:3000", "geopulse-eks", start, end)
+    expected = ("http://127.0.0.1:3000/d/geopulse-eks?orgId=1&from=1797415200000&to=1797416400000"
+                "&timezone=utc&kiosk&theme=light")
+    if url != expected:
+        failures.append(f"grafana_url: {url!r}")
+    if start.tzinfo != dt.timezone.utc:
+        failures.append("parse_utc: not UTC")
+    # The 13-digit epoch milliseconds in the URL must not look like an account ID.
+    if find_leaks(url, FAKE):
+        failures.append("grafana_url: the leak check flagged a clean dashboard URL")
+    for bad in (lambda: capture_web.grafana_url("http://grafana.example.com", "geopulse-eks", start, end),
+                lambda: capture_web.grafana_url("http://127.0.0.1:3000", "../admin", start, end),
+                lambda: capture_web.grafana_url("http://127.0.0.1:3000", "geopulse-eks", end, start),
+                lambda: capture_web.parse_utc("2026-12-16 10:00")):
+        try:
+            bad()
+            failures.append("grafana mode accepted a non-local address, odd uid, reversed range or local time")
+        except SystemExit:
+            pass
+
+    try:
+        capture_web.check_range_ended(end, end + dt.timedelta(seconds=1))
+    except SystemExit:
+        failures.append("check_range_ended: refused a range that has ended")
+    try:
+        capture_web.check_range_ended(end, end - dt.timedelta(seconds=30))
+        failures.append("check_range_ended: accepted a range ending in the future")
+    except SystemExit:
+        pass
+
+    titles = ["Kafka consumer lag (pings waiting for the writer)", "Kafka writer pods"]
+    ready = "GeoPulse on EKS\nKafka consumer lag (pings waiting for the writer)\npings waiting\nKafka writer pods\nrunning"
+    if capture_web.grafana_problems(ready, titles):
+        failures.append("grafana_problems: a fully rendered page was rejected")
+    for text in (ready + "\nNo data", ready.replace("Kafka writer pods", ""),
+                 "Welcome to Grafana\nForgot your password?", "Loading Grafana"):
+        if not capture_web.grafana_problems(text, titles):
+            failures.append(f"grafana_problems: accepted {text[-40:]!r}")
+
+    # A node host name in a legend (for example from a changed query) refuses the capture.
+    page = ready + "\nip-10-40-7-126.ec2.internal\n10.40.9.3"
+    leaks = capture_web.check_page(url, "Dashboard", page, FAKE)[2]
+    if "node hostname" not in {l.rule for l in leaks}:
+        failures.append("grafana page: node host name in a legend was not refused")
+    if capture_web.check_page(url, "Dashboard", ready + "\n10.40.9.3", FAKE)[2]:
+        failures.append("grafana page: a private node IP was refused")
+    return failures
+
+
 def main() -> int:
     keep = Path(sys.argv[sys.argv.index('--keep') + 1]) if '--keep' in sys.argv else None
     failures = []
@@ -149,6 +206,7 @@ def main() -> int:
         if forbidden_reason(cmd):
             failures.append(f"harmless command refused: {cmd}")
     failures += alb_header_checks(keep)
+    failures += grafana_checks()
 
     # PowerShell CLIXML and user/computer names outside paths.
     clixml = '#< CLIXML\n<Objs Version="1.1.0.1"><S N="User">DESKTOP-TEST01\\testuser</S></Objs>'
@@ -169,7 +227,7 @@ def main() -> int:
         return 1
     print(f"SELFTEST PASSED ({len(MUST_NOT_REMAIN)} removals, {len(MUST_APPEAR)} placeholders, "
           f"{len(leaks_before)} leak rules triggered on the raw sample; fake ALB hostname redacted in "
-          f"title, URL and content for JSON, browser and terminal captures)")
+          f"title, URL and content for JSON, browser and terminal captures; Grafana URL, readiness and legend checks)")
     return 0
 
 

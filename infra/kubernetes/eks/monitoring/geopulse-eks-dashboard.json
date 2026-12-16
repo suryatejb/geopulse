@@ -1,0 +1,97 @@
+{
+  "annotations": {"list": []},
+  "editable": false,
+  "graphTooltip": 1,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Pings the API has put on the Kafka topic that the writers have not yet stored in Citus (Kafka Exporter). KEDA asks for one writer per 1,000 waiting pings.",
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "id": 1,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "sum(kafka_consumergroup_lag{consumergroup=\"geopulse-ping-writer\",topic=\"pings\"})", "legendFormat": "pings waiting"}
+      ],
+      "title": "Kafka consumer lag (pings waiting for the writer)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Writer pods KEDA's autoscaler wants, and writer pods running and available (kube-state-metrics). The autoscaler exists only while KEDA is not paused.",
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 7, "decimals": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "id": 2,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "max(kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"geopulse\",horizontalpodautoscaler=\"keda-hpa-geopulse-kafka-writer\"})", "legendFormat": "wanted by KEDA"},
+        {"refId": "B", "expr": "max(kube_deployment_status_replicas_available{namespace=\"geopulse\",deployment=\"geopulse-kafka-writer\"})", "legendFormat": "running"}
+      ],
+      "title": "Kafka writer pods",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Pings accepted by the API (HTTP 202), added to the Kafka topic, and stored by the writers (committed by the writer group), per second.",
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "id": 3,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "sum(rate(geopulse_http_requests_total{method=\"POST\",route=\"/api/v1/pings\",status_code=\"202\"}[1m]))", "legendFormat": "accepted by the API"},
+        {"refId": "B", "expr": "sum(rate(kafka_topic_partition_current_offset{topic=\"pings\"}[1m]))", "legendFormat": "added to Kafka"},
+        {"refId": "C", "expr": "sum(rate(kafka_consumergroup_current_offset{consumergroup=\"geopulse-ping-writer\",topic=\"pings\"}[1m]))", "legendFormat": "stored by the writers"}
+      ],
+      "title": "Pings per second",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "95th percentile of the API's own request time for POST /api/v1/pings (validate and publish to Kafka), from its /metrics endpoint.",
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "id": 4,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(geopulse_http_request_duration_seconds_bucket{method=\"POST\",route=\"/api/v1/pings\"}[1m])))", "legendFormat": "p95"}
+      ],
+      "title": "API latency, POST /api/v1/pings (p95)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Share of each node's CPU time that is not idle (node-exporter). Nodes are named by their private IP address.",
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "id": 5,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "100 * (1 - avg by (node) (label_replace(rate(node_cpu_seconds_total{mode=\"idle\"}[2m]), \"node\", \"$1\", \"instance\", \"([^:]+):.*\")))", "legendFormat": "{{node}}"}
+      ],
+      "title": "CPU used per node",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Share of each node's memory in use (1 - MemAvailable / MemTotal, node-exporter). Nodes are named by their private IP address.",
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "id": 6,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "100 * (1 - label_replace(node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes, \"node\", \"$1\", \"instance\", \"([^:]+):.*\"))", "legendFormat": "{{node}}"}
+      ],
+      "title": "Memory used per node",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": ["geopulse", "eks"],
+  "templating": {"list": []},
+  "time": {"from": "now-30m", "to": "now"},
+  "timezone": "utc",
+  "title": "GeoPulse on EKS: autoscaling and health",
+  "uid": "geopulse-eks",
+  "version": 1
+}

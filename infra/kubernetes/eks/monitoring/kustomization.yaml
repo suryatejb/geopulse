@@ -1,0 +1,37 @@
+# Monitoring objects for GeoPulse on EKS. Render with:
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone <this folder>
+# (it reuses the kind Phase 6 file from ../../../monitoring, outside this folder).
+# Applied by ../deploy.ps1 after the API; Terraform has installed kube-prometheus-stack
+# (infra/terraform/aws/monitoring.tf). ../remove.ps1 deletes them while the Prometheus
+# Operator still runs.
+#
+# Reused unchanged from kind (infra/monitoring/phase6-rules.yaml):
+# - ServiceMonitor geopulse-api: the API's /metrics, every 15 s.
+# - PodMonitor geopulse-kafka-exporter: Kafka Exporter (consumer lag), every 15 s.
+# - PrometheusRule geopulse-phase6: the three alerts (API 5xx rate above 5 %, writer
+#   backlog above 1,000 pings, no writer available), each for 2 minutes. Alertmanager
+#   sends them to the API's /internal/alerts (infra/monitoring/values.yaml).
+# The writer has no /metrics endpoint, so its lag comes from Kafka Exporter and KEDA.
+#
+# New for EKS:
+# - PodMonitor geopulse-kafka-brokers: the brokers' own metrics.
+# - The dashboard "GeoPulse on EKS: autoscaling and health" (uid geopulse-eks): lag,
+#   writer pods, pings per second, API latency, CPU and memory per node. Grafana's
+#   sidecar loads ConfigMaps labelled grafana_dashboard: "1" from this namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+resources:
+  - ../../../monitoring/phase6-rules.yaml
+  - kafka-brokers-podmonitor.yaml
+
+configMapGenerator:
+  - name: geopulse-eks-dashboard
+    files:
+      - geopulse-eks-dashboard.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

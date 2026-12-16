@@ -1,0 +1,65 @@
+# KEDA ScaledObject for the Kafka writer: the same settings as kind Phase 5
+# (infra/terraform/phase5/charts/writer-scaling), except the scale-down wait (see below).
+#
+# How it works: every 15 seconds Kubernetes asks KEDA how many pings the writer
+# group has not yet confirmed ("lag"). KEDA creates a Kubernetes autoscaler (HPA) named
+# keda-hpa-geopulse-kafka-writer that aims for at most lagThreshold pings per writer:
+#   writers wanted = ceil(lag / 1000), never below 1, never above 6.
+# So 6 writers need a lag above 5,000.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: geopulse-kafka-writer
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: geopulse-kafka-writer
+  # With minReplicaCount 1, this does not set how often scaling decisions are made.
+  # Kubernetes' autoscaler asks KEDA for the lag every 15 seconds (its own default), and
+  # KEDA reads it from Kafka at that moment. pollingInterval only matters for scaling to
+  # and from 0 (not used here) and for how often KEDA refreshes the ScaledObject's status.
+  # KEDA's admission webhook says so as a warning when this is applied on EKS (Stage 4).
+  # Kept at kind's 15 so the two setups stay the same.
+  pollingInterval: 15
+  # Always keep one writer. With 0, the first pings after a quiet spell would wait for a
+  # pod to start (about 10 s on EKS) before anything is stored.
+  minReplicaCount: 1
+  # The pings topic has 6 partitions, and Kafka gives each partition to only one writer
+  # in the group. A 7th writer would have nothing to read.
+  maxReplicaCount: 6
+  # KEDA's cooldownPeriod (default 300 s) is not set: it only applies to scaling from 1
+  # down to 0, which minReplicaCount 1 rules out. The wait before removing writers is the
+  # autoscaler's stabilization window below.
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          # Remove writers only after the lag has stayed low for 5 minutes, so a short
+          # pause in traffic does not stop writers that are needed again a moment later.
+          # Every change of writer count makes Kafka pause the group briefly to hand out
+          # partitions again (a "rebalance"), so fewer changes is better. Kind used 600 s;
+          # 300 s is Kubernetes' own default and makes each scale-down test 5 minutes
+          # shorter on paid nodes.
+          stabilizationWindowSeconds: 300
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: geopulse-kafka-bootstrap.kafka.svc:9092
+        consumerGroup: geopulse-ping-writer
+        topic: pings
+        # Target: at most 1,000 waiting pings per writer. Measured on EKS in Stage 4, one
+        # writer stores about 180 to 190 pings per second (six together about 930), so
+        # 1,000 is roughly 5 to 6 seconds of work. (The estimate before Stage 4, from a
+        # Stage 3 sample, was about 57 per second, 3 times too low.)
+        lagThreshold: "1000"
+        # Below 100 waiting pings KEDA counts the group as idle. Only matters for
+        # scaling to 0, which is off; kept from kind.
+        activationLagThreshold: "100"
+        # A partition the writer has never read from counts from its beginning, matching
+        # the writer's own setting, so its pings are counted as waiting.
+        offsetResetPolicy: earliest
+        # Never more writers than partitions (see maxReplicaCount).
+        allowIdleConsumers: "false"
+        # If an offset cannot be read, keep the writers instead of scaling to 0.
+        scaleToZeroOnInvalidOffset: "false"

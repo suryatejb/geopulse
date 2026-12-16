@@ -2,8 +2,9 @@
 
 This folder creates the AWS base for GeoPulse: a network (VPC), an EKS Kubernetes
 cluster, worker nodes, disk support, the AWS Load Balancer Controller, the Strimzi
-Kafka operator and the database credentials. GeoPulse itself (Citus, Kafka, the Kafka
-writer and the API behind an ALB) is then deployed with
+Kafka operator, KEDA, the monitoring stack (Prometheus, Alertmanager, Grafana) and the
+database and Grafana credentials. GeoPulse itself (Citus, Kafka, the Kafka writer and its
+autoscaling, the monitoring objects, and the API behind an ALB) is then deployed with
 [`infra/kubernetes/eks/deploy.ps1`](../../kubernetes/eks/deploy.ps1).
 
 There are two Terraform "stacks" (folders Terraform runs in):
@@ -11,11 +12,12 @@ There are two Terraform "stacks" (folders Terraform runs in):
 | Stack | Folder | Lifetime | Contains |
 |---|---|---|---|
 | bootstrap | `bootstrap/` | Created **once**, never destroyed | S3 bucket for Terraform state; $20 and $50 monthly budget alerts; ECR image repositories |
-| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups (3 core nodes), add-ons, gp3 StorageClass, AWS Load Balancer Controller, Strimzi operator 1.3.1, `geopulse` and `kafka` namespaces, Citus password |
+| main | this folder | Created at the **start** of each session, destroyed at the **end** | VPC, NAT gateway, EKS 1.36, node groups (3 core nodes), add-ons, gp3 StorageClass, AWS Load Balancer Controller, Strimzi operator 1.3.1, KEDA 2.21.1, kube-prometheus-stack 93.3.0, `geopulse`, `kafka`, `keda` and `monitoring` namespaces, Citus and Grafana passwords |
 
 Kubernetes manifests and scripts for the app live in
 [`infra/kubernetes/eks/`](../../kubernetes/eks/). They reuse the kind manifests
-(`phase4` for Citus and the API, `phase2` for the writer, `infra/kafka` for Kafka) and
+(`phase4` for Citus and the API, `phase2` for the writer, `infra/kafka` for Kafka,
+`infra/monitoring` for the alert rules and Alertmanager settings) and
 change only what EKS needs (gp3 volumes, sizes, resources, the ECR image, the ALB).
 
 **Rules for yourself:** never commit `terraform.tfvars`, `backend.hcl`, `*.tfstate`
@@ -74,7 +76,7 @@ bucket is protected by `prevent_destroy`, so Terraform refuses to delete it.
 
 ---
 
-## b) Start of a session (about 30–35 minutes)
+## b) Start of a session (about 35–40 minutes)
 
 ```powershell
 cd infra\terraform\aws
@@ -85,7 +87,7 @@ aws sts get-caller-identity       # if this fails, run: aws login
 (Invoke-RestMethod https://checkip.amazonaws.com).Trim()
 notepad terraform.tfvars          # api_allowed_cidrs = ["<that IP>/32"]
 
-# 2. Preview, then create. Read the plan: 76 resources to add, 0 to destroy.
+# 2. Preview, then create. Read the plan: 82 resources to add, 0 to destroy.
 terraform plan -out=tfplan
 terraform apply tfplan
 
@@ -144,9 +146,11 @@ the last commit that changed `app/`, `Dockerfile`, `requirements.txt` or
 `.dockerignore`. The script builds and pushes it only if that tag is not in ECR yet,
 so commits that touch only docs or infrastructure need no rebuild. Commit code
 changes first: it refuses to build from uncommitted image inputs. Then, in
-order: Citus (waits, registers the workers), Kafka (3 brokers, waits until Ready, then
-the `pings` and `pings-dlq` topics), the Kafka writer, and the API in Kafka mode with
-its ALB. It prints the ALB address. Kafka takes about 3–5 minutes of this.
+order: Citus (waits, registers the workers), Kafka (3 brokers and Kafka Exporter, waits
+until Ready, then the `pings` and `pings-dlq` topics), the Kafka writer, the writer's
+KEDA ScaledObject (waits until Ready), the monitoring objects (scrape targets, the Phase 6
+alert rules, the dashboard), and the API in Kafka mode with its ALB. It prints the ALB
+address. Kafka takes about 3–5 minutes of this.
 
 Tip: Docker Desktop must be running if the image needs building. To save cluster time, push the image *before*
 or *during* `terraform apply` (the ECR repositories are in the bootstrap stack):
@@ -157,6 +161,8 @@ in `docs/aws-lessons-learned.md`.
 ```powershell
 kubectl -n kube-system get deployment aws-load-balancer-controller   # expect READY 2/2
 kubectl -n kafka get deployment strimzi-cluster-operator              # expect READY 1/1
+kubectl -n keda get deployments                                       # expect 3, each READY 1/1
+kubectl -n monitoring get pods                                        # Prometheus, Alertmanager, Grafana, operator, kube-state-metrics, 3 node-exporters
 ..\..\kubernetes\eks\deploy.ps1
 ```
 
@@ -164,7 +170,9 @@ kubectl -n kafka get deployment strimzi-cluster-operator              # expect R
 
 ```powershell
 kubectl -n geopulse get pods,pvc,ingress          # 3 Citus, 2 API, 1 writer pod; 3 Bound PVCs
-kubectl -n kafka get kafka,kafkanodepool,kafkatopic,pods,pvc   # Ready; 3 brokers; 3 Bound 20Gi PVCs
+kubectl -n kafka get kafka,kafkanodepool,kafkatopic,pods,pvc   # Ready; 3 brokers, exporter; 3 Bound 20Gi PVCs
+kubectl -n geopulse get scaledobject,hpa         # READY True; keda-hpa-geopulse-kafka-writer 1/6
+kubectl get pvc -n monitoring                     # none: Prometheus keeps its data on the node's disk
 kubectl -n geopulse exec statefulset/geopulse-citus-coordinator -- `
   psql -U geopulse -d geopulse -c "SELECT nodename, isactive FROM pg_dist_node;"   # 2 workers
 
@@ -188,8 +196,8 @@ this order; each prints `RESULT: PASS` or `RESULT: FAIL`. They use the simulator
 coordinator; nothing prints a password.
 
 ```powershell
-.\infra\kubernetes\eks\kafka-tests.ps1 -Test EndToEnd       # a. 10 vehicles x 120 s; Citus gets every ping
-.\infra\kubernetes\eks\kafka-tests.ps1 -Test WriterOutage   # b. writer at 0: lag grows, count flat; back to 1: lag drains
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test EndToEnd       # a. 12 vehicles x 120 s (all 6 partitions); Citus gets every ping
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test WriterOutage   # b. writer at 0 (KEDA paused): lag grows, count flat; un-paused: lag drains
 .\infra\kubernetes\eks\kafka-tests.ps1 -Test BrokerLoss     # c. deletes one broker pod during light traffic
 .\infra\kubernetes\eks\kafka-tests.ps1 -Test DeadLetter     # d. three broken messages go to pings-dlq
 ```
@@ -205,6 +213,58 @@ kubectl -n kafka exec geopulse-brokers-0 -c kafka -- env 'KAFKA_HEAP_OPTS=-Xms32
 The tool runs inside the broker's container and shares its 2 GiB memory limit, so
 always give it the small heap shown. Without it, the tool can start with the
 broker's own 1 GiB heap settings and push the container over its limit.
+
+**10. Autoscaling and monitoring tests (Stage 4, about 35 minutes).** Run in this
+order, after `EndToEnd` (which gives every partition a committed offset). Each
+prints `RESULT: PASS` or `RESULT: FAIL`. Autoscale and Alert pause KEDA at 0 writers
+and always un-pause it, even after an error; if a run is interrupted, the next one
+refuses to start and prints the command that removes the pause.
+
+```powershell
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test Webhooks    # control plane reaches KEDA and the Prometheus Operator (dry runs; creates nothing)
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test Autoscale   # 150 vehicles x 80 s while paused, then un-pause: 1 -> up to 6 writers -> lag 0 -> back to 1 after 5 min (took 8 min on EKS, and reached 5)
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test Autoscale -Vehicles 150 -Duration 240   # 36,000 pings: reaches the cap of 6 (took 11 min on EKS)
+.\infra\kubernetes\eks\kafka-tests.ps1 -Test Alert       # 20 vehicles x 300 s while paused: WriterUnavailable fires, reaches the API log, then resolves (took 7 min on EKS)
+```
+
+Each prints a "Dashboard time range (UTC)" line for the Grafana captures. The
+Autoscale test needs one writer at the start, so wait for the scale-down after the
+Alert test, or run Autoscale first.
+
+**Grafana and Prometheus.** Neither has a public address. Reach them through
+`kubectl port-forward`, which listens on 127.0.0.1 only. Grafana lets visitors
+view dashboards without signing in (read-only Viewer), so no password is needed or
+printed. The admin password exists only in the `geopulse-grafana-admin` Secret and the
+Terraform state; do not read it out.
+
+```powershell
+kubectl -n monitoring port-forward svc/geopulse-monitoring-grafana 3000:80        # then http://127.0.0.1:3000/d/geopulse-eks
+kubectl -n monitoring port-forward svc/geopulse-monitoring-kube-p-prometheus 9090  # then http://127.0.0.1:9090/targets
+```
+
+The dashboard "GeoPulse on EKS: autoscaling and health" shows consumer lag, writer
+pods (wanted by KEDA and running), pings per second, API latency, and CPU and memory
+per node. For a documentation image, keep the Grafana port-forward running in
+another window and use the capture tool's Grafana mode (fixed time range, kiosk
+mode, retried until every panel has rendered). `--to` must already have passed: the
+tool refuses a time in the future, because a rate over a window that has not finished
+yet is extrapolated and can draw values that never happened (see lessons learned):
+
+```powershell
+tools\docs-capture\.venv\Scripts\python tools\docs-capture\capture_web.py --grafana-uid geopulse-eks `
+  --from <start>Z --to <end>Z --height 1000 --expect "Kafka writer pods" --expect "Kafka consumer lag (pings waiting for the writer)" `
+  --expect "Pings per second" --expect "CPU used per node" --name <name> --out-dir docs\img\aws\stage4 --title "<title>"
+```
+
+**Why the control plane can reach KEDA and the operator's webhook.** The EKS
+control plane calls KEDA's metrics API server (port 6443 on the pod), KEDA's admission
+webhook (9443) and the Prometheus Operator's webhook (10250). The EKS module's node
+security group already allows traffic from the cluster security group on 443 and 10250
+(its base rules) and on 4443, 6443, 8443, 9443 and 10251 (its "recommended" webhook
+rules, on unless `node_security_group_enable_recommended_rules = false`, which `eks.tf`
+does not set), so no rule is added. Pods use IP addresses on the node's own network
+interfaces, so these node rules cover them. Both webhooks let objects through unchecked if they cannot be reached,
+so the `Webhooks` test proves the path by having each one refuse an invalid object.
 
 **Scaling during a session.** `core_desired_size` in `terraform.tfvars` only
 applies when the cluster is created; the node group ignores later changes. To
@@ -228,19 +288,22 @@ Delete them **while the cluster is still running**, so the controllers inside it
 clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billing.
 
 ```powershell
-# 1. Remove the app. In order: the Ingress (the controller then deletes the ALB), the
-#    API and writer, the Kafka topics (while the Strimzi operator can still release
+# 1. Remove the app. In order: the writer's ScaledObject (while KEDA can still release
+#    it), the GeoPulse monitoring objects, the Ingress (the controller then deletes the
+#    ALB), the API and writer, the Kafka topics (while the Strimzi operator can still release
 #    them), the Kafka cluster, a wait until every Kafka pod is gone, Citus, then the
 #    volume claims in both the geopulse and kafka namespaces (Strimzi keeps broker
-#    claims on purpose), and waits until every EBS volume is gone. It ends by listing
-#    ingresses, LoadBalancer services, Kafka resources, PVCs and PVs: all must be empty.
+#    claims on purpose; monitoring has none), and waits until every EBS volume is gone.
+#    It ends by listing ingresses, LoadBalancer services, ScaledObjects, the GeoPulse
+#    monitoring objects, Kafka resources, PVCs and PVs: all must be empty.
 ..\..\kubernetes\eks\remove.ps1
 
 # 2. Anything else you created by hand (other namespaces, LoadBalancer services):
 kubectl get pvc,svc,ingress -A
 
-# 3. Destroy the cluster (10–15 minutes). Read the plan: 76 to destroy. Terraform
-#    removes the Strimzi operator and the kafka namespace before the cluster.
+# 3. Destroy the cluster (10–15 minutes). Read the plan: 82 to destroy. Terraform
+#    removes KEDA, then the monitoring stack, the Strimzi operator and their
+#    namespaces, before the cluster.
 cd infra\terraform\aws
 terraform plan -destroy -out=tfplan-destroy
 terraform apply tfplan-destroy
@@ -306,6 +369,7 @@ again and read the error.
 | 3 × 20 GiB gp3 Citus volumes | ~$0.007 |
 | 3 × 20 GiB gp3 Kafka broker volumes | ~$0.007 |
 | **Cluster with GeoPulse (Citus, Kafka, writer, API)** | **~$0.79/h** |
+| KEDA and monitoring (Stage 4): pods on the same nodes, no new AWS resources (Prometheus has no volume) | $0.000 |
 | Each extra core node | +$0.19/h |
 | With 2 core nodes and no Kafka (Stage 2 setup) | ~$0.58/h |
 | loadgen Spot node, only while scaled to 1 (Spot prices vary) | ~$0.05–0.10/h |
@@ -347,4 +411,9 @@ again and read the error.
 | API pods restart (`CrashLoopBackOff`) with a Kafka error in `kubectl -n geopulse logs deployment/geopulse-api` | The API connects to Kafka when it starts. Kafka was not ready, or the topics are missing: `kubectl -n kafka get kafka,kafkatopic`. |
 | `remove.ps1`: `The Kafka topics were not deleted` | Each KafkaTopic has a finalizer that the Strimzi entity operator removes. Check it is running (`kubectl -n kafka get pods`) and rerun. Only if the operator is gone for good: `kubectl -n kafka patch kafkatopic <name> --type=merge -p '{"metadata":{"finalizers":[]}}'`. |
 | `terraform destroy` waits a long time on `kubernetes_namespace_v1.kafka` | Kafka resources or volume claims are still in the namespace; `remove.ps1` was skipped or failed. Run it, then destroy again. |
+| `kafka-tests.ps1`: `KEDA is paused at 0 writers` | An Autoscale, Alert or WriterOutage run was interrupted before it could un-pause. Run the command it prints (`kubectl -n geopulse annotate scaledobject geopulse-kafka-writer autoscaling.keda.sh/paused-replicas-`). |
+| `kubectl scale` on the writer seems to be ignored | KEDA's autoscaler owns the replica count. Pause KEDA instead (annotation `autoscaling.keda.sh/paused-replicas`), as the tests do. |
+| `deploy.ps1`: `The ScaledObject did not become ready` | `kubectl -n geopulse describe scaledobject geopulse-kafka-writer` and `kubectl -n keda logs deployment/keda-operator`. Usually Kafka or the pings topic is not ready yet; rerun `deploy.ps1`. |
+| Grafana capture refused: `dashboard not ready (page shows "No data")` | A query returned nothing in the chosen time range (for example no traffic yet). Pick a range that covers a test, or check the targets at http://127.0.0.1:9090/targets. |
+| `terraform destroy` waits on `kubernetes_namespace_v1.keda` | The ScaledObject still exists and KEDA is gone, so its finalizer is never removed. Run `remove.ps1` before destroying. |
 | A broker pod restarts with `OOMKilled` during a lag check | A Kafka tool was started without the small heap. Always pass `env 'KAFKA_HEAP_OPTS=-Xms32m -Xmx128m'` (see b-9). |

@@ -1,0 +1,24 @@
+# Broker metrics: each Kafka broker serves its own metrics on port 9404 (named
+# tcp-prometheus) through the Strimzi Metrics Reporter, turned on in ../kafka. The labels
+# below are the ones Strimzi puts on the broker pods of the "brokers" node pool.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: geopulse-kafka-brokers
+  namespace: monitoring
+  labels:
+    release: geopulse-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - kafka
+  selector:
+    matchLabels:
+      strimzi.io/cluster: geopulse
+      strimzi.io/pool-name: brokers
+  podMetricsEndpoints:
+    - port: tcp-prometheus
+      path: /metrics
+      # Every 30 s (the Prometheus default): broker metrics are for context, not for
+      # the autoscaling timeline.
+      interval: 30s

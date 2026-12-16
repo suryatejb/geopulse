@@ -13,6 +13,7 @@
 # - deleteClaim: false. Deleting the Kafka resource keeps the volumes, so
 #   ../remove.ps1 deletes the volume claims (and with them the EBS volumes) itself.
 # - The dead-letter topic pings-dlq for messages the writer cannot read.
+# - Kafka Exporter, for the consumer-lag metric (removed in Stage 3, back in Stage 4).
 #
 # Changed for EKS (see the comments on each patch).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -78,11 +79,24 @@ patches:
       - op: add
         path: /spec/kafka/version
         value: 4.3.2
-      # Kafka Exporter publishes lag metrics for Prometheus. Monitoring is a later stage,
-      # and Strimzi 1.4.0 deprecates it, so it is not deployed here. Lag is checked with
-      # Kafka's own tools inside a broker pod instead.
-      - op: remove
-        path: /spec/kafkaExporter
+      # Kafka Exporter (kept from kind, 50m CPU and 64 MiB) publishes the writer's
+      # consumer lag for Prometheus as kafka_consumergroup_lag. The Phase 6 backlog alert
+      # and the dashboard's lag panel use it. It reads lag from Kafka directly, so it
+      # keeps reporting while KEDA is paused or the writer is stopped. (Strimzi 1.4.0
+      # deprecates it; this cluster runs 1.3.1.)
+      #
+      # Broker metrics: each broker serves its own Kafka metrics for Prometheus through
+      # the Strimzi Metrics Reporter (port 9404, named tcp-prometheus), scraped by the
+      # PodMonitor in ../monitoring. All metrics are allowed. Measured in Stage 4: about
+      # 24,000 series for 3 brokers (a quarter of what Prometheus held), with Prometheus
+      # using about 335 MiB of its 2 GiB.
+      - op: add
+        path: /spec/kafka/metricsConfig
+        value:
+          type: strimziMetricsReporter
+          values:
+            allowList:
+              - ".*"
   - target:
       kind: KafkaTopic
       name: pings

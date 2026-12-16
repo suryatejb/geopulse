@@ -1,0 +1,16 @@
+# Writer autoscaling on EKS: the KEDA ScaledObject for the Kafka writer.
+# Render with: kubectl kustomize <this folder>
+# Applied by ../deploy.ps1 after the writer is running; KEDA itself is installed by
+# Terraform (infra/terraform/aws/keda.tf). ../remove.ps1 deletes it first, while KEDA
+# still runs and can release it.
+#
+# The kind version (infra/terraform/phase5/charts/writer-scaling) is a Helm chart; this is
+# the same ScaledObject as a plain manifest, so deploy.ps1 and remove.ps1 handle it like
+# the other overlays.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: geopulse
+
+resources:
+  - scaledobject.yaml
