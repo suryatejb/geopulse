@@ -410,3 +410,255 @@ def test_retry_dlq_publish_does_not_succeed_when_message_is_too_large(
     )
     assert not result
     producer.send_and_wait.assert_awaited_once()
+
+
+# ---------------------------------------------------------------- batch mode (Stage 7)
+
+from app.kafka_writer import (  # noqa: E402
+    batch_offsets,
+    retry_batch_insert,
+    run_batches,
+    save_pings,
+    writer_batch_settings,
+)
+
+
+def ping_bytes(vehicle: str, sequence: int) -> bytes:
+    return json.dumps(
+        {
+            "vehicle_id": vehicle,
+            "sequence_number": sequence,
+            "latitude": 40.7128,
+            "longitude": -74.006,
+            "speed_kmh": 32.5,
+        }
+    ).encode()
+
+
+def batch_record(value: bytes | None, partition: int, offset: int):
+    return ConsumerRecord(
+        topic="pings",
+        partition=partition,
+        offset=offset,
+        timestamp=0,
+        timestamp_type=0,
+        key=b"vehicle",
+        value=value,
+        checksum=None,
+        serialized_key_size=7,
+        serialized_value_size=len(value) if value is not None else -1,
+        headers=[],
+    )
+
+
+def test_batch_settings_default_to_one_at_a_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("WRITER_BATCH_SIZE", raising=False)
+    monkeypatch.delenv("WRITER_BATCH_WAIT_MS", raising=False)
+    assert writer_batch_settings() == (1, 100)
+    monkeypatch.setenv("WRITER_BATCH_SIZE", "500")
+    monkeypatch.setenv("WRITER_BATCH_WAIT_MS", "50")
+    assert writer_batch_settings() == (500, 50)
+
+
+@pytest.mark.parametrize(
+    ("size", "wait"), [("0", "100"), ("1001", "100"), ("10", "0"), ("10", "10001")]
+)
+def test_batch_settings_reject_out_of_range(
+    monkeypatch: pytest.MonkeyPatch, size: str, wait: str
+) -> None:
+    monkeypatch.setenv("WRITER_BATCH_SIZE", size)
+    monkeypatch.setenv("WRITER_BATCH_WAIT_MS", wait)
+    with pytest.raises(ValueError):
+        writer_batch_settings()
+
+
+class FakeConnection:
+    def __init__(self, returned_rows: int) -> None:
+        self.calls: list[tuple[str, list]] = []
+        self.returned_rows = returned_rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args) -> None:
+        return None
+
+    def execute(self, sql: str, parameters: list):
+        self.calls.append((sql, parameters))
+        result = MagicMock()
+        result.fetchall.return_value = [{"id": n} for n in range(self.returned_rows)]
+        return result
+
+
+def test_save_pings_uses_one_insert_and_drops_repeats_in_the_batch() -> None:
+    connection = FakeConnection(returned_rows=2)
+    pool = MagicMock()
+    pool.connection.return_value = connection
+    pings = [
+        parse_ping(ping_bytes("v-1", 1)),
+        parse_ping(ping_bytes("v-1", 1)),
+        parse_ping(ping_bytes("v-2", 7)),
+    ]
+
+    assert save_pings(pool, pings) == 2
+    assert len(connection.calls) == 1
+    sql, parameters = connection.calls[0]
+    assert sql.count("(%s, %s, %s, %s, %s, %s)") == 2
+    assert "ON CONFLICT (vehicle_id, sequence_number)" in sql
+    assert "DO NOTHING" in sql
+    assert parameters[0:2] == ["v-1", 1]
+    assert parameters[6:8] == ["v-2", 7]
+
+
+def test_save_pings_rejects_missing_sequence_number() -> None:
+    ping = parse_ping(ping_bytes("v-1", 1))
+    ping.sequence_number = None
+    with pytest.raises(ValueError, match="sequence_number"):
+        save_pings(MagicMock(), [ping])
+
+
+def test_batch_offsets_are_next_offset_per_partition() -> None:
+    records = [
+        batch_record(b"x", 0, 5),
+        batch_record(b"x", 0, 6),
+        batch_record(b"x", 3, 9),
+    ]
+    assert batch_offsets(records) == {
+        TopicPartition("pings", 0): 7,
+        TopicPartition("pings", 3): 10,
+    }
+
+
+def test_batch_stores_then_commits_and_sends_invalid_to_dlq_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopping = asyncio.Event()
+    # Invalid pings sit between valid ones in the same partition: one is not JSON, one
+    # is JSON without the required fields. Both go to the DLQ; the valid ones around
+    # them are still stored, and the whole batch is committed.
+    batch = {
+        TopicPartition("pings", 0): [
+            batch_record(ping_bytes("v-1", 1), 0, 5),
+            batch_record(b"not json", 0, 6),
+            batch_record(ping_bytes("v-2", 1), 0, 7),
+            batch_record(b'{"vehicle_id": "v-3"}', 0, 8),
+            batch_record(ping_bytes("v-4", 1), 0, 9),
+        ],
+        TopicPartition("pings", 1): [batch_record(ping_bytes("v-5", 1), 1, 9)],
+    }
+    stored: list[str] = []
+    calls = {"getmany": 0}
+    events: list[str] = []
+
+    async def getmany(timeout_ms: int, max_records: int):
+        calls["getmany"] += 1
+        assert max_records == 500
+        if calls["getmany"] == 1:
+            return batch
+        stopping.set()
+        return {}
+
+    def fake_save(pool: object, pings: list) -> int:
+        events.append(f"insert {len(pings)}")
+        stored.extend(ping.vehicle_id for ping in pings)
+        return len(pings)
+
+    async def publish(*args, **kwargs) -> None:
+        events.append("dlq")
+
+    async def commit(offsets: dict) -> None:
+        events.append("commit")
+        assert offsets == {
+            TopicPartition("pings", 0): 10,
+            TopicPartition("pings", 1): 10,
+        }
+
+    consumer = MagicMock()
+    consumer.getmany = AsyncMock(side_effect=getmany)
+    consumer.commit = AsyncMock(side_effect=commit)
+    producer = MagicMock()
+    producer.send_and_wait = AsyncMock(side_effect=publish)
+    monkeypatch.setattr("app.kafka_writer.save_pings", fake_save)
+
+    asyncio.run(run_batches(consumer, producer, object(), stopping, 500, 100))
+
+    assert events == ["dlq", "dlq", "insert 4", "commit"]
+    assert sorted(stored) == ["v-1", "v-2", "v-4", "v-5"]
+    assert all(call.args == ("pings-dlq",) for call in producer.send_and_wait.await_args_list)
+
+
+def test_batch_is_not_committed_when_stopping_during_insert_retries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stopping = asyncio.Event()
+    batch = {TopicPartition("pings", 0): [batch_record(ping_bytes("v-1", 1), 0, 5)]}
+
+    async def getmany(timeout_ms: int, max_records: int):
+        return batch
+
+    def failing_save(pool: object, pings: list) -> int:
+        stopping.set()
+        raise RuntimeError("database unavailable")
+
+    original_sleep = asyncio.sleep
+    consumer = MagicMock()
+    consumer.getmany = AsyncMock(side_effect=getmany)
+    consumer.commit = AsyncMock()
+    monkeypatch.setattr("app.kafka_writer.save_pings", failing_save)
+    monkeypatch.setattr("app.kafka_writer.asyncio.sleep", lambda _: original_sleep(0))
+
+    asyncio.run(run_batches(consumer, MagicMock(), object(), stopping, 10, 100))
+
+    consumer.commit.assert_not_awaited()
+
+
+def test_retry_batch_insert_retries_the_same_pings_until_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    attempts = []
+    pings = [parse_ping(ping_bytes("v-1", 1)), parse_ping(ping_bytes("v-1", 2))]
+
+    def flaky_save(pool: object, value: list) -> int:
+        attempts.append(list(value))
+        if len(attempts) == 1:
+            raise RuntimeError("database unavailable")
+        return len(value)
+
+    original_sleep = asyncio.sleep
+    monkeypatch.setattr("app.kafka_writer.save_pings", flaky_save)
+    monkeypatch.setattr("app.kafka_writer.asyncio.sleep", lambda _: original_sleep(0))
+
+    assert asyncio.run(retry_batch_insert(object(), pings, asyncio.Event())) == 2
+    assert attempts[0] == attempts[1] == pings
+
+
+def test_run_writer_uses_batch_mode_only_when_asked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    used = []
+
+    async def fake_batches(consumer, producer, pool, stopping, size, wait_ms) -> None:
+        used.append((size, wait_ms))
+
+    consumer = MagicMock()
+    consumer.start = AsyncMock()
+    consumer.stop = AsyncMock()
+    producer = MagicMock()
+    producer.start = AsyncMock()
+    producer.stop = AsyncMock()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://test")
+    monkeypatch.setenv("WRITER_BATCH_SIZE", "250")
+    monkeypatch.setattr("app.kafka_writer.AIOKafkaProducer", lambda **kwargs: producer)
+    monkeypatch.setattr(
+        "app.kafka_writer.AIOKafkaConsumer", lambda *args, **kwargs: consumer
+    )
+    monkeypatch.setattr("app.kafka_writer.ConnectionPool", lambda **kwargs: MagicMock())
+    monkeypatch.setattr("app.kafka_writer.initialize_database", lambda pool: None)
+    monkeypatch.setattr("app.kafka_writer.run_batches", fake_batches)
+
+    asyncio.run(run_writer())
+
+    assert used == [(250, 100)]
+    consumer.__aiter__.assert_not_called()

@@ -26,6 +26,7 @@ Order matters:
 - The lake archiver needs Kafka (it reads the pings topic from the start, so it misses
   nothing however late it starts) and the lake permissions.
 - Airflow comes last: its DAG starts lake jobs, which need the archived table.
+  -SkipAirflow leaves it out (the Stage 7 load test does not use it).
 
 Nothing private is stored in Git: the ECR registry and the data bucket (both contain the
 AWS account ID) and the allowed CIDRs (your IP) are filled into the manifests at deploy
@@ -33,7 +34,8 @@ time. No Secret value is read or printed: Airflow's come from a Secret Terraform
 #>
 param(
     [string]$Region = 'us-east-1',
-    [string]$ClusterName = 'geopulse'
+    [string]$ClusterName = 'geopulse',
+    [switch]$SkipAirflow
 )
 
 $ErrorActionPreference = 'Stop'
@@ -352,13 +354,21 @@ if (-not $hostname) {
 
 # 14. Airflow (Stage 6): the nightly lake batch. One pod (API server, scheduler, DAG
 #     processor) on a 2Gi gp3 volume; its Secret and namespace come from Terraform.
-Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'airflow')) 'Airflow'
-& kubectl -n airflow rollout status deployment/geopulse-airflow --timeout=600s
-if ($LASTEXITCODE -ne 0) {
-    throw 'Airflow did not become ready. Check: kubectl -n airflow describe pods, and kubectl -n airflow logs deployment/geopulse-airflow -c init'
+#     -SkipAirflow leaves it out: the load test (Stage 7) does not use it, and its
+#     requests stay free for the writers at their peak.
+if ($SkipAirflow) {
+    Write-Host 'Airflow skipped (-SkipAirflow).'
+} else {
+    Invoke-KubectlApply (Set-Placeholders (Get-RenderedManifests 'airflow')) 'Airflow'
+    & kubectl -n airflow rollout status deployment/geopulse-airflow --timeout=600s
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Airflow did not become ready. Check: kubectl -n airflow describe pods, and kubectl -n airflow logs deployment/geopulse-airflow -c init'
+    }
 }
 
 Write-Host ''
 Write-Host "GeoPulse API: http://$hostname/health"
 Write-Host 'A new ALB can take a few more minutes before its address resolves and its targets are healthy.'
-Write-Host 'Airflow UI (this computer only): kubectl -n airflow port-forward --address 127.0.0.1 service/geopulse-airflow 8080:8080'
+if (-not $SkipAirflow) {
+    Write-Host 'Airflow UI (this computer only): kubectl -n airflow port-forward --address 127.0.0.1 service/geopulse-airflow 8080:8080'
+}

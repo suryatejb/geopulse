@@ -83,6 +83,24 @@
       ],
       "title": "Memory used per node",
       "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "CPU cores used by each part of GeoPulse (kubelet, 2-minute rate). Added for the load test (Stage 7) to show which part runs out first. k6 is the load generator, on its own Spot node.",
+      "fieldConfig": {"defaults": {"unit": "none", "min": 0, "decimals": 2}, "overrides": []},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 24},
+      "id": 7,
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
+      "targets": [
+        {"refId": "A", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"geopulse\",pod=~\"geopulse-api-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "API (all pods)"},
+        {"refId": "B", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"geopulse\",pod=~\"geopulse-kafka-writer-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "Writers (all pods)"},
+        {"refId": "C", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"kafka\",pod=~\"geopulse-brokers-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "Kafka brokers"},
+        {"refId": "D", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"geopulse\",pod=~\"geopulse-citus-(coordinator|workers)-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "Citus"},
+        {"refId": "E", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"geopulse\",pod=~\"geopulse-(live-statistics|lake-archiver)-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "Spark (live statistics and archiver)"},
+        {"refId": "F", "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"geopulse\",pod=~\"geopulse-k6-.*\",container!=\"\",container!=\"POD\"}[2m]))", "legendFormat": "k6 (load generator)"}
+      ],
+      "title": "CPU used per component (cores)",
+      "type": "timeseries"
     }
   ],
   "refresh": "",

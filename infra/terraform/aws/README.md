@@ -379,6 +379,30 @@ aws eks update-nodegroup-config --cluster-name geopulse --nodegroup-name <loadge
   --scaling-config minSize=0,maxSize=1,desiredSize=1      # set back to 0 when the load test ends
 ```
 
+**Load test (Stage 7).** k6 runs as a Kubernetes Job on the loadgen Spot node (its own
+taint and label, so nothing else lands there) and sends pings to the API's in-cluster
+Service, not the ALB: the result measures GeoPulse, not the laptop's upload or the ALB.
+Deploy without Airflow (it is not part of the ingest path and its CPU is better left to
+the writers), run the steps in this order, and scale the node back to 0 before
+`remove.ps1`. Each step's k6 log and one JSON line per step go to
+`%LOCALAPPDATA%\geopulse-load\ladder-<date>\`, outside the repository.
+
+```powershell
+cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File infra\kubernetes\eks\deploy.ps1 -SkipAirflow > %TEMP%\geopulse-deploy.txt 2>&1"
+.\infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 1   # Spot node Ready (3–5 min)
+.\infra\kubernetes\eks\load-tests.ps1 -Test Ladder             # 250 → 3,000 pings/s, 3 min each, stops at the first failing step (≤ 60 min)
+.\infra\kubernetes\eks\load-tests.ps1 -Test FollowUp           # the stop rate again, writers in batch mode (only change)
+.\infra\kubernetes\eks\load-tests.ps1 -Test ZeroLoss           # every accepted ping stored exactly once
+.\infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 0   # before remove.ps1
+```
+
+The ladder prints a table at the end and the Grafana time range covering every step
+(`--from ... --to ...`), for the capture tool's Grafana mode. A step fails when more
+than 1 % of pings fail or are not sent, k6's p95 is above 250 ms, or the Kafka lag is
+still growing at the end of the step (at least 2,000 waiting and 1,000 more than 60 s
+earlier). `remove.ps1` also deletes the k6 Job and its script, and lists any loadgen
+node that is still running.
+
 ---
 
 ## c) End of a session
@@ -389,7 +413,8 @@ Delete them **while the cluster is still running**, so the controllers inside it
 clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billing.
 
 ```powershell
-# 1. Remove the app. In order: Airflow (waits until its pod is gone, so it cannot start
+# 0. If a load test ran: scale the loadgen node back to 0 (load-tests.ps1 -Test Loadgen -Nodes 0).
+# 1. Remove the app. In order: the k6 load-test Job, Airflow (waits until its pod is gone, so it cannot start
 #    another job), the writer's ScaledObject (while KEDA can still release it), the
 #    GeoPulse monitoring objects, the Ingress (the controller then deletes the ALB), the
 #    API and writer, every SparkApplication (the live-statistics job, the lake archiver
@@ -401,7 +426,7 @@ clean them up. Otherwise `terraform destroy` can hang, fail, or leave them billi
 #    namespaces (Strimzi keeps broker claims on purpose; monitoring has none), and waits
 #    until every EBS volume is gone. It ends by listing ingresses, LoadBalancer services,
 #    ScaledObjects, the GeoPulse monitoring objects, SparkApplications, Spark pods and
-#    the lake-query pod, Airflow, Redis, the object counts of the three S3 prefixes,
+#    the lake-query pod, the k6 Job and loadgen nodes, Airflow, Redis, the object counts of the three S3 prefixes,
 #    Kafka resources, PVCs and PVs: all must be empty (count 0). It also prints how many
 #    tables the Glue database still has; they go with the database at destroy.
 ..\..\kubernetes\eks\remove.ps1

@@ -1,5 +1,5 @@
 <#
-Removes GeoPulse (Airflow, autoscaling, monitoring objects, API, writer, the Spark jobs,
+Removes GeoPulse (the k6 load-test Job, Airflow, autoscaling, monitoring objects, API, writer, the Spark jobs,
 the lake-query pod, Redis, Kafka, Citus) from EKS before `terraform destroy`, and deletes
 this session's files from S3: the Spark checkpoints (live statistics and lake archiver)
 and the lake's table files (lake/session-<id>/). The lake is reset every session; its
@@ -114,6 +114,18 @@ try {
     Pop-Location
 }
 
+# Load test (Stage 7): the k6 Job and its script, so no load is still being sent while
+# the app is removed. The loadgen node group itself is scaled to 0 with
+# load-tests.ps1 -Test Loadgen -Nodes 0 (checked at the end).
+& kubectl -n $namespace delete job -l app=geopulse-k6 --ignore-not-found --wait=true --timeout=120s
+if ($LASTEXITCODE -ne 0) {
+    throw 'Failed to delete the k6 load-test Job.'
+}
+& kubectl -n $namespace delete configmap geopulse-k6-script --ignore-not-found
+if ($LASTEXITCODE -ne 0) {
+    throw 'Failed to delete the k6 script ConfigMap.'
+}
+
 # 0. Airflow (Stage 6), so it starts no new SparkApplication. Its volume claim goes in
 #    step 10, with the others; its namespace and Secret go with terraform destroy.
 Remove-Overlay 'airflow'
@@ -223,6 +235,10 @@ Write-Host '--- SparkApplications, Spark pods and the lake-query pod (expect non
 & kubectl -n $namespace get pod geopulse-lake-query --ignore-not-found
 Write-Host '--- Airflow (expect none)'
 & kubectl -n $airflowNamespace get deployment,pods,pvc --ignore-not-found
+Write-Host '--- k6 load-test Job and pods (expect none)'
+& kubectl -n $namespace get job,pods -l app=geopulse-k6 --ignore-not-found
+Write-Host '--- Load generator nodes (expect none; if any: load-tests.ps1 -Test Loadgen -Nodes 0)'
+& kubectl get nodes -l geopulse.io/pool=loadgen
 Write-Host '--- Redis (expect none)'
 & kubectl -n $namespace get statefulset geopulse-phase3-redis --ignore-not-found
 Write-Host "--- Objects in this session's live-statistics checkpoint on S3 (expect 0)"
