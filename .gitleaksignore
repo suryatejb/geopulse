@@ -4,3 +4,6 @@
 # Fake test data for the capture tool's redaction self-test: 111122223333 is AWS's
 # documented example account ID and abc123def456 a made-up image tag.
 ca847ced99b3f700502ab4ccf6f463137a6027a8:tools/docs-capture/selftest.py:generic-api-key:29
+
+# The same fake test data, quoted in the upgrade lessons (entry 4).
+78e736ea6009dcef51c5793fde36cb7e3978e60a:docs/upgrade-lessons.md:generic-api-key:115

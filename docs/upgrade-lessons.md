@@ -124,6 +124,10 @@ made-up tag. gitleaks' general rule matched the `name:value` shape.
 its fingerprint (commit, file, rule and line) with the reason. Anything new, even in
 the same file, still fails CI. The next run scanned 87 commits with no leaks found.
 
+Quoting that line in this file, as above, tripped the scan again on main: a new commit
+and file give a new fingerprint. It was accepted the same way, with its own line in
+`.gitleaksignore`.
+
 **Takeaway:** fake secrets in tests will be found by real scanners. Silence them one by
 one, with a reason, never by file or by rule.
 
