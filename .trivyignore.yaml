@@ -1,0 +1,436 @@
+# Trivy findings accepted on purpose, each with its reason and limited to the files
+# where it was found: the same problem in any other file still fails CI.
+# Decided when CI was added (upgrade 6). Container-hardening entries expire on
+# 2027-03-17, after which CI reports them again until they are fixed (upgrade 7).
+# Used by .github/workflows/ci.yml (trivy config --ignorefile .trivyignore.yaml).
+
+misconfigurations:
+  - id: AWS-0040
+    paths:
+      - "terraform-aws-modules/eks/aws/main.tf"
+    statement: >-
+      The public EKS endpoint accepts only the allowed address (api_allowed_cidrs) and
+      private access is on; this is how kubectl reaches the cluster without a VPN. Trivy
+      cannot see the variable's value in CI.
+  - id: AWS-0104
+    paths:
+      - "terraform-aws-modules/eks/aws/node_groups.tf"
+    statement: >-
+      Nodes download images and call AWS services through the NAT gateway. Restricting
+      egress needs VPC endpoints and an allowlist, planned with the multi-AZ and security
+      upgrades.
+  - id: AWS-0039
+    paths:
+      - "terraform-aws-modules/eks/aws/main.tf"
+    statement: >-
+      No customer-managed KMS key on purpose: a paid key outlives a cluster that is
+      created and destroyed each session (lessons learned, entry 11).
+  - id: AWS-0038
+    paths:
+      - "terraform-aws-modules/eks/aws/main.tf"
+    statement: >-
+      Control-plane logs off on purpose: the CloudWatch log group outlives the per-session
+      cluster (lessons learned, entry 11).
+  - id: AWS-0178
+    paths:
+      - "terraform-aws-modules/vpc/aws/main.tf"
+    statement: >-
+      No VPC flow logs: the network exists only during a session, and the log group would
+      outlive it (lessons learned, entry 11).
+  - id: AWS-0132
+    paths:
+      - "infra/terraform/aws/bootstrap/data-bucket.tf"
+      - "infra/terraform/aws/bootstrap/main.tf"
+    statement: >-
+      Buckets are encrypted with AWS-managed keys (SSE-S3); a customer-managed KMS key is
+      a paid resource that outlives sessions (lessons learned, entry 11).
+  - id: AWS-0089
+    paths:
+      - "infra/terraform/aws/bootstrap/data-bucket.tf"
+      - "infra/terraform/aws/bootstrap/main.tf"
+    statement: >-
+      No S3 access logs: a learning setup with one user; access logs would need another
+      bucket kept between sessions.
+  - id: AWS-0090
+    paths:
+      - "infra/terraform/aws/bootstrap/data-bucket.tf"
+    statement: >-
+      The lake data is deleted every session, so versioning would only keep deleted files
+      around.
+  - id: AWS-0033
+    paths:
+      - "infra/terraform/aws/bootstrap/ecr.tf"
+    statement: >-
+      ECR repositories are encrypted with AWS-managed keys; a customer-managed KMS key is
+      a paid resource that outlives sessions (lessons learned, entry 11).
+  - id: KSV-0048
+    paths:
+      - "infra/kubernetes/eks/airflow/rbac.yaml"
+    statement: >-
+      Airflow's Spark operator labels the driver pods it has finished checking, which
+      needs patch on pods. The Role is limited to the geopulse namespace.
+  - id: KSV-01010
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+    statement: >-
+      False positive: the flagged key is AIRFLOW__API__PORT ("8080"). The real secrets
+      come from a Kubernetes Secret.
+  - id: KSV-0125
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    statement: >-
+      The images come from the project's own ECR (written as the __ECR_REGISTRY__
+      placeholder) or are official upstream images (Citus, MinIO, Jaeger).
+  - id: DS-0026
+    paths:
+      - "Dockerfile"
+      - "Dockerfile.streaming"
+      - "infra/airflow/Dockerfile"
+    statement: >-
+      Kubernetes ignores Docker's HEALTHCHECK; the pods use liveness and readiness probes
+      instead.
+  - id: KSV-0001
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0003
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0004
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0011
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Resource requests and limits are reviewed with the rest of the pod spec under
+      upgrade 7 (the API has no CPU limit on purpose, to avoid CPU throttling).
+  - id: KSV-0012
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0014
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0015
+    paths:
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Resource requests and limits are reviewed with the rest of the pod spec under
+      upgrade 7 (the API has no CPU limit on purpose, to avoid CPU throttling).
+  - id: KSV-0016
+    paths:
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Resource requests and limits are reviewed with the rest of the pod spec under
+      upgrade 7 (the API has no CPU limit on purpose, to avoid CPU throttling).
+  - id: KSV-0018
+    paths:
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Resource requests and limits are reviewed with the rest of the pod spec under
+      upgrade 7 (the API has no CPU limit on purpose, to avoid CPU throttling).
+  - id: KSV-0020
+    paths:
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0021
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0030
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0104
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0106
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0116
+    paths:
+      - "infra/kubernetes/eks/airflow/airflow.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.
+  - id: KSV-0118
+    paths:
+      - "infra/kubernetes/eks/api/api-patch.yaml"
+      - "infra/kubernetes/eks/lake-query/pod.yaml"
+      - "infra/kubernetes/eks/spark-s3-check/pod.yaml"
+      - "infra/kubernetes/phase1/api.yaml"
+      - "infra/kubernetes/phase1/database.yaml"
+      - "infra/kubernetes/phase2/writer.yaml"
+      - "infra/kubernetes/phase3/recovery-redis.yaml"
+      - "infra/kubernetes/phase3/redis.yaml"
+      - "infra/kubernetes/phase4/api-citus.yaml"
+      - "infra/kubernetes/phase4/bootstrap-job.yaml"
+      - "infra/kubernetes/phase4/citus.yaml"
+      - "infra/kubernetes/phase4/migrate.yaml"
+      - "infra/kubernetes/phase7/airflow.yaml"
+      - "infra/kubernetes/phase7/bucket-job.yaml"
+      - "infra/kubernetes/phase7/minio.yaml"
+      - "infra/monitoring/phase6-jaeger.yaml"
+    expired_at: 2027-03-17
+    statement: >-
+      Container hardening, upgrade 7 (Security): the manifests do not set a
+      securityContext; the images already run as non-root users. Changing pod security
+      settings without a cluster to test on could stop pods starting (Citus starts as root
+      and switches user; a named user such as `app` fails a non-root check without a
+      numeric ID), so this is fixed and tested in an EKS session.

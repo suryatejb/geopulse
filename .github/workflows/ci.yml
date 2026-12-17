@@ -9,7 +9,9 @@
 #   powershell  parse every .ps1 with Windows PowerShell 5.1, PSScriptAnalyzer at error
 #               level, and the docs-capture tool's self-test (Windows is its target).
 #   security    secret scan of the whole history (gitleaks) and an infrastructure scan
-#               of Terraform, Kubernetes and Dockerfiles (Trivy, report-only for now).
+#               of Terraform, Kubernetes and Dockerfiles (Trivy). Accepted findings are
+#               in .gitleaksignore and .trivyignore.yaml; anything new at HIGH or
+#               CRITICAL fails.
 #   api-image   build the API image and fail on CRITICAL vulnerabilities with a fix.
 #   docs        Markdown link check and a lint of this workflow (actionlint).
 #   large-images  weekly and on demand only: build and scan the Spark and Airflow
@@ -268,18 +270,26 @@ jobs:
           rm gitleaks.tar.gz trivy.tar.gz
       - name: Secret scan of every commit (gitleaks)
         run: gitleaks git --redact --no-banner --verbose --exit-code 1 .
-      - name: Infrastructure scan (Trivy config, report-only)
+      # Accepted findings, each with its reason and limited to specific files, are in
+      # .trivyignore.yaml. The full report goes to the job summary; the gate fails on
+      # any HIGH or CRITICAL finding that is not accepted.
+      - name: Infrastructure scan report (Trivy config)
         if: ${{ !cancelled() }} # also when the secret scan has failed
         run: |
-          trivy config --exit-code 0 --format table --output trivy-config.txt .
+          trivy config --ignorefile .trivyignore.yaml --exit-code 0 \
+            --format table --output trivy-config.txt .
           cat trivy-config.txt
           {
-            echo "## Trivy infrastructure scan (report-only)"
+            echo "## Trivy infrastructure scan (accepted findings in .trivyignore.yaml)"
             echo '```text'
             cat trivy-config.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::notice title=Trivy config::Report-only. The full table is in this job's summary."
+      - name: Infrastructure scan gate (HIGH and CRITICAL)
+        if: ${{ !cancelled() }}
+        run: |
+          trivy config --ignorefile .trivyignore.yaml --severity HIGH,CRITICAL \
+            --exit-code 1 .
 
   api-image:
     name: API image scan

@@ -1,0 +1,6 @@
+# Secret-scan findings accepted on purpose (gitleaks). Each line silences exactly one
+# finding, by its fingerprint (commit:file:rule:line); anything new still fails CI.
+#
+# Fake test data for the capture tool's redaction self-test: 111122223333 is AWS's
+# documented example account ID and abc123def456 a made-up image tag.
+ca847ced99b3f700502ab4ccf6f463137a6027a8:tools/docs-capture/selftest.py:generic-api-key:29
