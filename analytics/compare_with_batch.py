@@ -3,12 +3,13 @@
 Runs streaming.batch_analytics.cell_minute_stats (the real Spark code) on the sample
 twice and compares it with the dbt table in the "build" schema:
 
-  1. deduplicated input (valid pings, first copy of each vehicle + sequence number):
-     every column of every (minute, cell) row must be equal (floats to 1e-9);
-  2. the raw input, as the batch job reads the archive today: the vehicle and speed
-     columns must still be equal, and the extra pings the batch counts must be exactly
-     the duplicates planted. The batch job does not deduplicate, so a retried message
-     is counted twice in ping_count and in the late counts; dbt counts it once.
+  1. deduplicated input (valid pings, first copy of each vehicle + sequence number);
+  2. the raw input, duplicates included, as the batch job reads the archive.
+
+In both, every column of every (minute, cell) row must be equal (floats to 1e-9).
+Until upgrade 1 the batch job counted a retried message twice, so the raw run differed
+by exactly the duplicates planted (upgrade lessons, entry 8); it now keeps the first
+copy of each ping, as dbt does, and the raw run must match too.
 
 Run pipeline.py (or dbt build) first. Exit code 0 when both comparisons hold.
 """
@@ -39,8 +40,6 @@ COLUMNS = ["event_day", "minute_start", "h3_cell", "vehicle_count", "average_spe
            "ping_count", "late_pings", "borderline_pings", "on_time_vehicle_count",
            "on_time_average_speed_kmh"]
 FLOATS = {"average_speed_kmh", "on_time_average_speed_kmh"}
-STATISTICS = ["event_day", "vehicle_count", "average_speed_kmh", "on_time_vehicle_count",
-              "on_time_average_speed_kmh"]
 
 
 def spark_session() -> SparkSession:
@@ -134,7 +133,7 @@ def main() -> int:
         con = duckdb.connect(str(args.db), read_only=True)
         con.execute("SET TimeZone = 'UTC'")
         same_input = differences(con, dedup_csv, COLUMNS[:1] + COLUMNS[3:])
-        raw_input = differences(con, raw_csv, STATISTICS)
+        raw_input = differences(con, raw_csv, COLUMNS[:1] + COLUMNS[3:])
         con.close()
 
     extra_pings = raw_input["batch_ping_count"] - raw_input["dbt_ping_count"]
@@ -142,15 +141,15 @@ def main() -> int:
         "deduplicated input: identical": same_input["rows_only_in_one"] == 0
         and same_input["rows_with_different_values"] == 0
         and same_input["batch_ping_count"] == same_input["dbt_ping_count"],
-        "raw input: same vehicles and speeds": raw_input["rows_only_in_one"] == 0
-        and raw_input["rows_with_different_values"] == 0,
-        "raw input: extra pings = duplicates planted": extra_pings == manifest["duplicates_planted"],
+        "raw input (duplicates included): identical": raw_input["rows_only_in_one"] == 0
+        and raw_input["rows_with_different_values"] == 0
+        and extra_pings == 0,
     }
     print(json.dumps({
         "deduplicated_input": same_input,
         "raw_input": raw_input,
-        "batch_extra_pings_from_duplicates": extra_pings,
-        "duplicates_planted": manifest["duplicates_planted"],
+        "batch_extra_pings": extra_pings,
+        "duplicates_in_raw_input": manifest["duplicates_planted"],
         "checks": checks,
     }, indent=2, default=str))
     return 0 if all(checks.values()) else 1

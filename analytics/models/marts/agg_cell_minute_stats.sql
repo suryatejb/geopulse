@@ -3,9 +3,10 @@
 -- each vehicle's latest ping (by recorded_at, then sequence number, then speed) counts
 -- once; average_speed_kmh is the mean of those latest speeds. The on_time_ columns use
 -- only pings that reached Kafka within on_time_limit_seconds.
--- One difference by design: this reads deduplicated pings, so ping_count and the late
--- counts do not count a retried message twice. compare_with_batch.py proves the numbers
--- equal the batch job's on deduplicated input and measures the gap on the raw input.
+-- Both count a retried message once (the batch job since upgrade 1): this model reads
+-- deduplicated pings, and the batch job keeps the first copy to reach Kafka.
+-- compare_with_batch.py proves the numbers equal the batch job's on deduplicated input
+-- and on the raw input with its planted duplicates.
 with latest as (
     select
         *,

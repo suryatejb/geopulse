@@ -1,0 +1,36 @@
+# Read by infra/lakehouse/session.ps1 (terraform output -json). Some contain the
+# account ID (inside the bucket name); session.ps1 keeps them in memory and never
+# writes them to a file.
+
+output "region" {
+  value = var.region
+}
+
+output "instance_id" {
+  value = aws_instance.machine.id
+}
+
+output "spot" {
+  value = var.use_spot
+}
+
+output "data_bucket" {
+  value = local.data_bucket_name
+}
+
+output "session_prefix" {
+  description = "Everything this session writes is under this prefix of the data bucket."
+  value       = local.session_prefix
+}
+
+output "warehouse" {
+  value = local.warehouse
+}
+
+output "lake_database" {
+  value = aws_glue_catalog_database.lake.name
+}
+
+output "athena_workgroup" {
+  value = aws_athena_workgroup.lake.name
+}
