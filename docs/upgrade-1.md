@@ -5,9 +5,10 @@ the areas that matter most for large-scale data and backend systems: lakehouse d
 data modelling and quality, orchestration, streaming correctness, throughput, and
 engineering practice.
 
-**Status:** upgrade 6 (CI/CD) is done. The rest of the plan has not been built yet.
+**Status:** upgrades 6 (CI/CD) and 2 (data modelling, quality and contracts) are done.
+The rest of the plan has not been built yet.
 
-Current focus: upgrades 2, 1 and 3, in that order, followed by 12. The rest of the
+Current focus: upgrades 1 and 3, in that order, followed by 12. The rest of the
 plan comes afterwards.
 
 ---
@@ -74,6 +75,10 @@ Setup tasks:
   upserts, row-level deletes (delete one vehicle's data on request), branches and tags.
 - **Write-Audit-Publish:** write to a branch, validate it, then publish to main. The
   pattern was popularised at Netflix, where Iceberg originated.
+- Deduplicate in the batch job by (vehicle_id, sequence_number), keeping the first copy
+  to reach Kafka (the writer's rule), for all three reports, with a test. Today a
+  retried message is counted twice
+  ([upgrade lessons, entry 8](upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)).
 
 **Evidence:** a before/after table of query times and file counts; a WAP run where a
 failed validation blocks publishing.
@@ -83,21 +88,28 @@ ideally Spot.
 
 ### 2. Data modelling, quality and contracts
 
-**Goal:** turn raw pings into trustworthy, documented analytics tables.
+**Done.** A dbt project on DuckDB in [analytics/](../analytics/README.md), built from a
+generated sample shaped like the lake's `raw_pings` table:
 
-- A dbt project with a star schema: `fact_pings`, `fact_trips` (pings grouped into
-  trips), `dim_vehicle` with history (SCD Type 2) and `dim_cell`.
-- Tests as a gate: if they fail, nothing is published. Freshness checks alert on stale
-  data.
-- Data contracts: an Avro or Protobuf schema with a schema registry for the Kafka topic,
-  and a test showing that a breaking schema change is rejected. (Avro and a schema
-  registry were part of the original project plan.)
+- a deterministic sample generator that plants duplicate deliveries, late pings,
+  invalid messages and a vehicle whose details change halfway through the day;
+- a star schema: `fact_pings`, `fact_trips` (a new trip after more than 5 minutes
+  without a ping), `dim_vehicle` with history (SCD Type 2), `dim_cell`, and
+  `agg_cell_minute_stats`, which equals the Spark batch job's output on deduplicated
+  input; invalid messages are kept with a reason, not dropped;
+- tests as a gate: built-in, generic and six custom tests, plus source freshness.
+  Nothing is published unless all pass; a run with pings from an unknown vehicle and a
+  run with stale data are both blocked, and the published tables stay unchanged;
+- every model and column documented, checked in CI;
+- a data contract for the `pings` topic in JSON Schema (the topic carries JSON, and
+  its format was not to change), with drift tests against the API's model and a
+  compatibility check that passes an added optional field and rejects a removed or
+  retyped one. Runtime enforcement is a [written proposal](../analytics/contracts/README.md);
+- a CI job that runs all of it with every package pinned.
 
-**Evidence:** a dbt test run blocking a bad batch; an SCD Type 2 history for a changed
-vehicle; a rejected breaking schema change.
-
-**Runs on:** the dev machine with DuckDB for development, then Athena against the real
-lake.
+Not done yet: running the models against the real lake with Athena, which needs a lake
+session (with upgrade 1). What came up is in
+[the upgrade lessons](upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice).
 
 ### 3. Orchestration done properly
 
@@ -229,7 +241,7 @@ batch).
 | Step | Work |
 |---|---|
 | 1 | Dev machine setup and script porting; CI/CD (6) |
-| 2 | Data modelling, quality and contracts (2) |
+| 2 | Data modelling, quality and contracts (2), done |
 | 3 | Lakehouse at scale with Write-Audit-Publish (1) |
 | 4 | Orchestration (3) |
 | 5 | Open-source contribution (12) |

@@ -119,6 +119,11 @@ the billed amounts are in the [results](docs/aws-results.md#billed-cost)).
   tests on Python 3.11 and 3.12 (none skipped), Terraform validation, the EKS
   manifests against Kubernetes schemas, the PowerShell scripts on Windows PowerShell
   5.1, secret and infrastructure scans, an API image scan, and the docs' links.
+- [Analytics](analytics/README.md): a dbt star schema over the archived pings (trips,
+  vehicle history, cells) behind a test gate that blocks bad or stale data, with a
+  JSON Schema contract for the pings topic. Comparing it with the batch job showed the
+  batch counts a retried ping twice
+  ([upgrade lessons, entry 8](docs/upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)).
 
 ## Run it locally
 
@@ -164,6 +169,7 @@ and the local results are in [docs/local-setup.md](docs/local-setup.md).
 app/         API, models, and database writer
 simulator/   Vehicle ping generator
 streaming/   Spark jobs: live statistics, lake archiver, batch
+analytics/   dbt models, quality tests and the pings data contract
 infra/       Kubernetes (kind and EKS), Kafka, monitoring, Airflow, Terraform, and load tests
 tools/       Documentation capture tool (images from real, redacted output) and link checker
 tests/       Automated tests

@@ -24,6 +24,12 @@ which decisions were mine. Times are UTC.
   - [5. 298 infrastructure findings, accepted file by file](#5-298-infrastructure-findings-accepted-file-by-file)
   - [6. Hardening the pods without a cluster could have stopped them starting](#6-hardening-the-pods-without-a-cluster-could-have-stopped-them-starting)
   - [7. Smaller observations from upgrade 6](#7-smaller-observations-from-upgrade-6)
+- Upgrade 2 (data modelling, quality and contracts)
+  - [8. The batch job counts a retried ping twice](#8-the-batch-job-counts-a-retried-ping-twice)
+  - [9. DuckDB needed numpy to use the API's cell function](#9-duckdb-needed-numpy-to-use-the-apis-cell-function)
+  - [10. A package that Windows never installs](#10-a-package-that-windows-never-installs)
+  - [11. A quality check that cannot fail proves nothing](#11-a-quality-check-that-cannot-fail-proves-nothing)
+  - [12. Smaller observations from upgrade 2](#12-smaller-observations-from-upgrade-2)
 
 ---
 
@@ -210,3 +216,157 @@ finding for a limited time is better than an untested change.
   without one, but not logs. Reading logs from the terminal needed the GitHub CLI.
 - **No merge commit.** The `ci` branch was fast-forwarded into main once all jobs were
   green, and CI then passed on main as well.
+
+---
+
+## 8. The batch job counts a retried ping twice
+
+**Status:** Encountered (December 17, 2026, on the laptop). Found by
+`analytics/compare_with_batch.py`.
+
+**Problem:** the comparison runs the real Spark batch job
+(`streaming/batch_analytics.py`) on the upgrade 2 sample twice. On deduplicated input,
+all 44,276 cell-minute rows equal the dbt model. On the raw input, as the batch reads
+the lake today, its totals were higher (lines from its output):
+
+```text
+"batch_ping_count": 225949,
+"dbt_ping_count": 225518,
+"batch_late_pings": 688,
+"dbt_late_pings": 684,
+"batch_borderline_pings": 230,
+"dbt_borderline_pings": 229
+"batch_extra_pings_from_duplicates": 431,
+"duplicates_planted": 431,
+```
+
+**Why it happened:** when the API retries a message, Kafka receives the same vehicle and
+sequence number twice. The writer stores it once, because the database ignores the
+second insert. The archiver keeps both copies, which is right for an archive. The batch
+job filters invalid rows but never removes the second copy.
+
+A retry also arrives later than the original, so a borderline copy can count as late.
+That explains the 4 extra late pings and the 1 extra borderline one. Vehicle counts and
+average speeds are not affected: both copies carry the same position, time and speed.
+All three batch reports share the same input filter, so `busiest_cells` and
+`hourly_traffic_heatmap` count the copies too, not just `cell_minute_stats`.
+
+**Do the published Stage 6 results stand?** Yes. The cluster and the lake no longer
+exist, so this is from the recorded Stage 6 output, not a new query:
+
+- **Test a:** 18,000 pings were looked up one by one. "Pings Kafka received twice: 0"
+  ([Stage 6, test a](aws-results.md#test-a-archive)).
+- **Test c:** the lake held 90,007 messages and Citus 90,007 distinct pings. Equal
+  totals mean no duplicates, provided no ping was missing from the lake. Test c did not
+  check that one by one; test a did for its run.
+- **What test c compared:** vehicle counts and average speeds, which duplicates cannot
+  change. Its late-ping count, 6, matched the 6 sent on purpose.
+
+**Decision (mine):** record it here, leave the batch job as it is for now, and fix it
+in upgrade 1. The fix: deduplicate by (vehicle_id, sequence_number), keeping the first
+copy to reach Kafka, for all three reports, with a test. That rule matches the writer
+exactly: messages are keyed by vehicle, so both copies land in the same partition, and
+the first by offset is the copy the writer stores. Once fixed, `compare_with_batch.py`
+can require the raw-input run to match dbt exactly.
+
+**Takeaway:** "0 duplicates stored" is a property of the database, not of everything
+downstream of Kafka. Every reader of the raw topic needs its own deduplication.
+
+---
+
+## 9. DuckDB needed numpy to use the API's cell function
+
+**Status:** Encountered (December 17, 2026, the first `dbt run`).
+
+**Problem:** the models assign H3 cells with the API's own function
+(`app.geo.location_cell`), registered in DuckDB by a dbt plugin. The first run failed
+while opening the database:
+
+```text
+_duckdb.InvalidInputException: Invalid Input Error: 'numpy' is required for this
+operation, but it wasn't installed
+```
+
+**Why it happened:** DuckDB 2.0 needs numpy to register a Python function, even one
+that only takes and returns plain numbers and strings. Nothing in the project used
+numpy before.
+
+**Fix:** `numpy==2.4.6` in `analytics/requirements.txt`, with a comment saying why.
+
+**Takeaway:** reusing the application's own code in the warehouse (here, one cell
+function for the API, the batch job and dbt) is worth an extra dependency. Three
+copies of the cell rule could drift apart.
+
+---
+
+## 10. A package that Windows never installs
+
+**Status:** Caught before it happened (December 17, 2026, before the first CI run).
+
+**Problem:** the CI job was to install every package at a pinned version, from
+`analytics/constraints.txt`, which is `pip freeze` of the laptop's environment. But the
+API's `uvicorn[standard]` installs `uvloop` only on Linux and macOS. On Windows it is
+never installed, so `pip freeze` could not list it. CI would have installed whatever
+version was newest that day.
+
+**How I found it:** reading the API's requirements before the first push.
+
+**Fix:** `uvloop==0.24.0` is pinned by hand, with a comment. The CI job also has a step
+that fails if any installed package is missing from the constraints file or has a
+different version. The first CI run installed `uvloop` 0.24.0 and passed that step.
+
+**Takeaway:** a lock file made on one operating system is not complete for another
+(the same lesson as entry 2, from Python this time). A check in CI catches the next
+one.
+
+---
+
+## 11. A quality check that cannot fail proves nothing
+
+**Status:** Anticipated, not yet encountered.
+
+**Problem:** a custom test that queries the wrong table, or a condition that is never
+true, passes for ever. It looks exactly like a test that found nothing wrong. The AWS
+stages met this once: the duplicate check could not fail on its own
+([AWS lessons learned, entry 25](aws-lessons-learned.md#25-the-duplicate-check-cannot-fail-on-its-own)).
+dbt's `relationships` test has a version of it: it ignores nulls. A ping from a vehicle
+missing from the registry gets a null vehicle key, and `relationships` on that key
+would pass.
+
+**How it was handled:**
+
+- Each of the six custom tests has a pytest case
+  (`analytics/tests/test_quality_checks.py`). It copies the built database, breaks one
+  thing, such as overlapping vehicle versions, an overlapping trip or a lost invalid
+  row, and requires the real dbt test to fail. An untouched copy must pass.
+- `fact_pings.vehicle_key` has `not_null` as well as `relationships`.
+- The publish-gate run shows `not_null` catching the 60 pings from an unknown vehicle.
+
+**Takeaway:** for every check, also run the input it is meant to reject.
+
+---
+
+## 12. Smaller observations from upgrade 2
+
+- **JSON Schema, not Avro, for the pings contract. Decision (mine).** The topic carries
+  JSON, and its format was not to change. JSON Schema describes those bytes as they are
+  and expresses the API's limits (lengths, ranges, a required time zone). A schema
+  registry is in the
+  [runtime-enforcement proposal](../analytics/contracts/README.md#proposal-enforcing-the-contract-at-runtime-not-implemented)
+  for later. Confluent's serializers add a schema ID to every message, which would
+  change the format.
+- **The vehicle history is a model, not a dbt snapshot.** The registry provides its
+  full change log, so the history can be rebuilt the same way on every run. A snapshot
+  only records the state at each run and misses changes in between.
+- **The laptop was enough.** Building, testing and running Spark on 226,000 messages
+  lowered free memory by about 1.1 GB at its peak, with Docker and kind not running. No
+  cloud machine was needed.
+- **Same numbers on Windows and Linux.** CI produced exactly the local counts (225,518
+  pings, 1,012 trips, 431 duplicates), because the generator's seed and time origin are
+  fixed to the minute.
+- **dbt's catalog skips sources that are files.** `dbt docs generate` lists only tables
+  and views, so the documentation check reads the sample's Parquet and JSON files
+  directly. That way their columns are checked too.
+- **A figure written from memory was wrong.** The first draft of the contract proposal
+  said the API handled 2,000 pings/s on EKS. The README says about 1,000 with 4 pods.
+  It was corrected before any commit.
