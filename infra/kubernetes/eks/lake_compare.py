@@ -35,7 +35,6 @@ Commands:
 """
 
 import argparse
-import json
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone

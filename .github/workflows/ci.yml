@@ -1,0 +1,352 @@
+# GeoPulse CI: checks every push and pull request to main. No AWS access, no secrets.
+#
+# Jobs (they run in parallel):
+#   python      ruff lint, then every test on Python 3.11 (API image) and 3.12 (Spark
+#               image), with Java 21 for Spark and a Redis service. A skipped test fails.
+#   terraform   fmt -check, then init (no backend) and validate for every stack.
+#   kubernetes  render every EKS overlay as deploy.ps1 does, then validate the output
+#               against Kubernetes 1.36 and the operators' schemas (kubeconform).
+#   powershell  parse every .ps1 with Windows PowerShell 5.1, PSScriptAnalyzer at error
+#               level, and the docs-capture tool's self-test (Windows is its target).
+#   security    secret scan of the whole history (gitleaks) and an infrastructure scan
+#               of Terraform, Kubernetes and Dockerfiles (Trivy, report-only for now).
+#   api-image   build the API image and fail on CRITICAL vulnerabilities with a fix.
+#   docs        Markdown link check and a lint of this workflow (actionlint).
+#   large-images  weekly and on demand only: build and scan the Spark and Airflow
+#               images (report-only).
+#
+# Third-party actions are pinned to commit SHAs. Tools are downloaded at fixed
+# versions and checked against their published SHA-256 before use.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC: new vulnerabilities appear without code changes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUFF_VERSION: "0.17.7"
+  TERRAFORM_VERSION: "1.17.3"
+  KUBECTL_VERSION: "1.36.1"
+  KUBECTL_SHA256: "629d3f410e09bf49b64ae7079f7f0bda1191efed311f7d37fdbab0ad5b0ec2b7"
+  KUBECONFORM_VERSION: "0.8.0"
+  KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+  # Schemas for the operators' resources (Strimzi, Spark operator, Prometheus operator,
+  # KEDA), from a fixed commit of the community CRD catalog.
+  CRDS_CATALOG_COMMIT: "c8d113b36f975e6aa942b34a80a2074d242dea08"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TRIVY_VERSION: "0.77.0"
+  TRIVY_SHA256: "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6"
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  PSSCRIPTANALYZER_VERSION: "1.25.0"
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
+    env:
+      # The Spark-to-Redis recovery test needs a dedicated Redis; database 15 of the
+      # service above is used only by that test.
+      GEOPULSE_TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            streaming/requirements.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21" # the Spark image's Java (eclipse-temurin:21-jre)
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r streaming/requirements.txt "ruff==${RUFF_VERSION}"
+      - name: Lint (ruff)
+        if: matrix.python == '3.11'
+        run: ruff check --output-format github .
+      - name: Tests (pytest)
+        run: python -m pytest -rs --junitxml=pytest-results.xml
+      - name: Fail if any test was skipped
+        if: always()
+        run: |
+          python - <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("pytest-results.xml").getroot()
+          cases = list(root.iter("testcase"))
+          skipped = [
+              f"{case.get('classname')}.{case.get('name')}: {skip.get('message')}"
+              for case in cases
+              for skip in case.findall("skipped")
+          ]
+          print(f"{len(cases)} tests, {len(skipped)} skipped")
+          for item in skipped:
+              print(f"::error title=Skipped test::{item}")
+          sys.exit(1 if skipped else 0)
+          EOF
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: Format check
+        run: terraform fmt -check -recursive -diff infra/terraform
+      - name: Init and validate every stack (no backend, no AWS credentials)
+        run: |
+          for stack in infra/terraform/aws/bootstrap infra/terraform/aws infra/terraform/phase5; do
+            echo "::group::$stack"
+            terraform -chdir="$stack" init -backend=false -lockfile=readonly -input=false -no-color
+            terraform -chdir="$stack" validate -no-color
+            echo "::endgroup::"
+          done
+
+  kubernetes:
+    name: Kubernetes manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install kubectl and kubeconform
+        run: |
+          curl -sSfL -o kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
+          echo "${KUBECTL_SHA256}  kubectl" | sha256sum -c -
+          sudo install -m 0755 kubectl /usr/local/bin/kubectl
+          curl -sSfL -o kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum -c -
+          sudo tar -xzf kubeconform.tar.gz -C /usr/local/bin kubeconform
+          rm kubectl kubeconform.tar.gz
+      - name: Render every EKS overlay
+        run: |
+          mkdir -p "$RUNNER_TEMP/rendered"
+          for kustomization in $(git ls-files 'infra/kubernetes/eks/*/kustomization.yaml'); do
+            dir=$(dirname "$kustomization")
+            echo "$dir"
+            # The same flag deploy.ps1 uses: the overlays reuse manifests from ../phase4.
+            kubectl kustomize --load-restrictor LoadRestrictionsNone "$dir" > "$RUNNER_TEMP/rendered/$(basename "$dir").yaml"
+          done
+      - name: Fill the placeholders deploy.ps1 fills, with example values
+        run: |
+          cd "$RUNNER_TEMP/rendered"
+          sed -i \
+            -e 's#__ECR_REGISTRY__#registry.example.com#g' \
+            -e 's#__SPARK_IMAGE_TAG__#ci#g' \
+            -e 's#__AIRFLOW_IMAGE_TAG__#ci#g' \
+            -e 's#__IMAGE_TAG__#ci#g' \
+            -e 's#__SPARK_CHECKPOINT_LOCATION__#s3a://example-bucket/ci/live-stats#g' \
+            -e 's#__ARCHIVER_CHECKPOINT_LOCATION__#s3a://example-bucket/ci/archiver#g' \
+            -e 's#__LAKE_WAREHOUSE__#s3://example-bucket/ci/lake#g' \
+            -e 's#__LAKE_DATABASE__#geopulse_ci#g' \
+            -e 's#__ALLOWED_CIDRS__#192.0.2.0/24#g' \
+            ./*.yaml
+          # The same check as deploy.ps1: a whole-word __NAME__ left over is an error.
+          # Airflow settings such as AIRFLOW__CORE__EXECUTOR are part of a longer word.
+          if grep -nP '(?<![A-Za-z0-9])__[A-Z][A-Z_]*__(?![A-Za-z0-9])' ./*.yaml; then
+            echo "::error::A placeholder was not filled in (see above)."
+            exit 1
+          fi
+      - name: Validate against Kubernetes 1.36 and the operators' schemas
+        run: |
+          kubeconform -strict -summary -kubernetes-version 1.36.0 \
+            -schema-location default \
+            -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_COMMIT}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+            "$RUNNER_TEMP"/rendered/*.yaml
+
+  powershell:
+    name: PowerShell 5.1 and docs-capture
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Parse every script
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(git ls-files '*.ps1')
+          $bad = 0
+          foreach ($file in $files) {
+              $tokens = $null; $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path, [ref]$tokens, [ref]$errors)
+              foreach ($e in $errors) {
+                  $bad++
+                  Write-Output "::error file=$file,line=$($e.Extent.StartLineNumber)::$($e.Message)"
+              }
+          }
+          Write-Output "PowerShell $($PSVersionTable.PSVersion): $($files.Count) scripts parsed, $bad errors"
+          if ($bad -gt 0) { exit 1 }
+      - name: PSScriptAnalyzer (errors only)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-PSRepository -Name PSGallery -InstallationPolicy Trusted
+          Install-Module -Name PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION
+          $files = @(git ls-files '*.ps1')
+          $results = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error })
+          foreach ($r in $results) {
+              $path = (Resolve-Path -Relative $r.ScriptPath) -replace '^\.\\', '' -replace '\\', '/'
+              Write-Output "::error file=$path,line=$($r.Line)::$($r.RuleName): $($r.Message)"
+          }
+          Write-Output "PSScriptAnalyzer $env:PSSCRIPTANALYZER_VERSION`: $($files.Count) scripts, $($results.Count) errors"
+          if ($results.Count -gt 0) { exit 1 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: docs-capture self-test
+        shell: powershell
+        run: |
+          python -m pip install -r tools/docs-capture/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python tools/docs-capture/selftest.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  security:
+    name: Secret and infrastructure scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the whole history, for the secret scan
+          persist-credentials: false
+      - name: Install gitleaks and Trivy
+        run: |
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          sudo tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
+          curl -sSfL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          sudo tar -xzf trivy.tar.gz -C /usr/local/bin trivy
+          rm gitleaks.tar.gz trivy.tar.gz
+      - name: Secret scan of every commit (gitleaks)
+        run: gitleaks git --redact --no-banner --verbose --exit-code 1 .
+      - name: Infrastructure scan (Trivy config, report-only)
+        run: |
+          trivy config --exit-code 0 --format table --output trivy-config.txt .
+          cat trivy-config.txt
+          {
+            echo "## Trivy infrastructure scan (report-only)"
+            echo '```text'
+            cat trivy-config.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Trivy config::Report-only. The full table is in this job's summary."
+
+  api-image:
+    name: API image scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: |
+          curl -sSfL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          sudo tar -xzf trivy.tar.gz -C /usr/local/bin trivy
+          rm trivy.tar.gz
+      - name: Build the API image
+        run: docker build -t geopulse-api:ci .
+      - name: Fail on CRITICAL vulnerabilities that have a fix
+        run: |
+          trivy image --scanners vuln --severity CRITICAL --ignore-unfixed \
+            --exit-code 1 --no-progress geopulse-api:ci
+
+  docs:
+    name: Docs links and workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Markdown links and anchors
+        run: python3 tools/check_links.py
+      - name: Lint this workflow (actionlint)
+        run: |
+          curl -sSfL -o actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color
+
+  large-images:
+    name: Scan ${{ matrix.name }} image (weekly, report-only)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Spark
+            dockerfile: Dockerfile.streaming
+          - name: Airflow
+            dockerfile: infra/airflow/Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy
+        run: |
+          curl -sSfL -o trivy.tar.gz "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  trivy.tar.gz" | sha256sum -c -
+          sudo tar -xzf trivy.tar.gz -C /usr/local/bin trivy
+          rm trivy.tar.gz
+      - name: Build
+        run: docker build -f "${{ matrix.dockerfile }}" -t "geopulse-scan:ci" .
+      - name: Scan (report-only)
+        run: |
+          trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed \
+            --exit-code 0 --no-progress --format table --output scan.txt geopulse-scan:ci
+          cat scan.txt
+          {
+            echo "## ${{ matrix.name }} image: CRITICAL and HIGH with a fix (report-only)"
+            echo '```text'
+            cat scan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

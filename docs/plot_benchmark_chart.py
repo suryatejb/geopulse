@@ -34,11 +34,11 @@ def render_chart() -> str:
     )
     baseline_points = tuple(
         (x, chart_y(value, minimum, maximum))
-        for x, value in zip(x_positions, BASELINE_P95_MS)
+        for x, value in zip(x_positions, BASELINE_P95_MS, strict=True)
     )
     kafka_points = tuple(
         (x, chart_y(value, minimum, maximum))
-        for x, value in zip(x_positions, KAFKA_P95_MS)
+        for x, value in zip(x_positions, KAFKA_P95_MS, strict=True)
     )
 
     def point_list(points: tuple[tuple[float, float], ...]) -> str:
@@ -65,7 +65,7 @@ def render_chart() -> str:
         f'y2="{PLOT_BOTTOM}" class="grid"/>',
     ]
 
-    for x, rate in zip(x_positions, TARGET_RATES):
+    for x, rate in zip(x_positions, TARGET_RATES, strict=True):
         elements.append(
             f'<line x1="{x:.1f}" y1="{PLOT_BOTTOM}" x2="{x:.1f}" '
             f'y2="{PLOT_BOTTOM + 6}" class="grid"/>'
@@ -87,7 +87,7 @@ def render_chart() -> str:
         ]
     )
 
-    for (x, y), rate, value in zip(baseline_points, TARGET_RATES, BASELINE_P95_MS):
+    for (x, y), rate, value in zip(baseline_points, TARGET_RATES, BASELINE_P95_MS, strict=True):
         elements.append(
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="#b42318"/>'
         )
@@ -99,7 +99,7 @@ def render_chart() -> str:
             f'class="value"{anchor}>{label}</text>'
         )
 
-    for (x, y), rate, value in zip(kafka_points, TARGET_RATES, KAFKA_P95_MS):
+    for (x, y), rate, value in zip(kafka_points, TARGET_RATES, KAFKA_P95_MS, strict=True):
         elements.append(
             f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="#175cd3"/>'
         )
