@@ -38,7 +38,7 @@ param(
 
     [string]$Region = 'us-east-1',
     [string]$InstanceType = 'm6i.4xlarge',
-    [string]$AvailabilityZone = 'us-east-1a',
+    [string]$AvailabilityZone = 'us-east-1f',
     [string]$BucketPrefix = 'geopulse-data',
     [string]$StackName = 'geopulse-lakehouse',
     [string]$Database = 'geopulse_lakehouse'

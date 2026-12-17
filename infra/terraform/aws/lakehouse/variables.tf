@@ -5,9 +5,9 @@ variable "region" {
 }
 
 variable "availability_zone" {
-  description = "The one zone that holds the subnet and the machine. If Spot has no capacity for the instance type here, try another zone or set use_spot = false."
+  description = "The one zone that holds the subnet and the machine. us-east-1f because on the first session AWS had no m6i.4xlarge capacity in us-east-1a and named 1b, 1c, 1d and 1f instead. If Spot has no capacity for the instance type here, try another zone or set use_spot = false."
   type        = string
-  default     = "us-east-1a"
+  default     = "us-east-1f"
 }
 
 variable "vpc_cidr" {
