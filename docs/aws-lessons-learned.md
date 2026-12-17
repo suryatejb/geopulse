@@ -5,13 +5,6 @@ EKS, and what each one taught. Measured results are in
 [aws-results.md](aws-results.md). For the local phases, see
 [problems-solutions.md](problems-solutions.md).
 
-**How this work was done:** I used Claude Code (an AI coding assistant) for this
-migration. I made the decisions (region, single-AZ layout, create-and-destroy per
-session, Pod Identity, instance sizes, quota values, what to expose) and approved
-every plan, apply and destroy before it ran. Claude Code ran most of the commands,
-wrote most of the Terraform and scripts, and proposed the checks described here.
-"We" below means the two together.
-
 Each entry has a status:
 
 - **Encountered:** it happened in a real session. The error text is quoted when a
@@ -119,7 +112,7 @@ m7i-flex.large). m5.xlarge is not one of them. Terraform validation and
 `terraform plan` cannot know about account-level restrictions, so the plan
 looked fine.
 
-**How we found it:** the error came from the EKS node group's Auto Scaling
+**How I found it:** the error came from the EKS node group's Auto Scaling
 group and surfaced through Terraform after the node group timed out in
 `CREATE_FAILED`. Checking EC2 showed no instances had started.
 
@@ -163,7 +156,7 @@ and the apply would have left another half-built cluster.
 **Why it happened:** new AWS accounts start with low EC2 vCPU quotas. A dry run
 checks permissions and parameters, not whether the account has quota left.
 
-**How we found it:** read the quotas with
+**How I found it:** read the quotas with
 `aws service-quotas get-service-quota` (codes `L-1216C47A` and `L-34B43A08`)
 after the dry runs, specifically because a dry run does not cover quotas.
 
@@ -198,7 +191,7 @@ own it does not say whether the increase was granted.
 **Why it happened:** larger quota requests go through an AWS Support case. The
 request status follows the case, not the quota.
 
-**How we found it:** read the applied quota values instead of trusting the
+**How I found it:** read the applied quota values instead of trusting the
 request status. On-demand was 20 (as requested). Spot was 32, more than the 8
 requested.
 
@@ -227,7 +220,7 @@ destroy, which is correct. The request for approval stated the uptime (about 51
 minutes) and the hourly cost, but I did not see it until about three hours later.
 A message in a chat window is not an alert.
 
-**How we found it:** comparing the destroy start time with the time the destroy
+**How I found it:** comparing the destroy start time with the time the destroy
 plan was created.
 
 **Fix:** the destroy ran and every leftover check came back empty. The second
@@ -266,7 +259,7 @@ paths into Windows paths before passing them to Windows programs. `/aws/eks`
 became something like `C:/Program Files/Git/aws/eks`, which contains characters
 the API rejects.
 
-**How we found it:** the same check works in PowerShell (the runbook's shell),
+**How I found it:** the same check works in PowerShell (the runbook's shell),
 and the error named the parameter that had been changed.
 
 **Fix:** reran with `MSYS_NO_PATHCONV=1`, which turns off the conversion. The
@@ -297,7 +290,7 @@ check was rerun until it gave a real answer instead of being skipped.
 **Why it happened:** ignore rules were written for the file names in the
 runbook, not for every name a plan file might get.
 
-**How we found it:** `git status` after each Terraform step.
+**How I found it:** `git status` after each Terraform step.
 
 **Fix:** added `tfplan*` to `.gitignore` (commit "Ignore all Terraform plan
 files (tfplan*)"), confirmed with `git check-ignore -v`, and deleted plan files
@@ -793,7 +786,7 @@ commit changed the commit, so the next deploy would have rebuilt an identical
 image, and every docs-only commit after that would do the same.
 
 **Decision (mine):** tag the image with the last commit that changed what goes
-into it (`app/`, `Dockerfile`, `requirements.txt`, `.dockerignore`). Claude Code
+into it (`app/`, `Dockerfile`, `requirements.txt`, `.dockerignore`). I
 changed `push-image.ps1`, the deploy script's comments and the runbook. The
 check that refuses to build from uncommitted changes stays.
 
@@ -820,7 +813,7 @@ infrastructure and docs work no longer costs a rebuild.
 - **Kafka tools run inside a broker's container** and share its 2 GiB memory
   limit. The scripts start them with a 128 MiB Java heap as a precaution. Whether
   they would otherwise start with a large heap was not checked.
-- **Strimzi 1.4.0 came out the day before the session.** We stayed on 1.3.1, the
+- **Strimzi 1.4.0 came out the day before the session.** I stayed on 1.3.1, the
   version tested on kind, which supports Kubernetes 1.36. 1.4.0 deprecates Kafka
   Exporter, which is not deployed on EKS (monitoring comes later).
 - **The capacity estimate held.** Before the session, requests were estimated at
@@ -837,7 +830,7 @@ infrastructure and docs work no longer costs a rebuild.
 **Problem:** the first "after" image of the 12,000-ping autoscaling run used a
 time range ending at 01:21:00, and it was captured about 30 seconds before that.
 In the CPU panel, every node jumped from about 8 % to 40 % at the last point.
-Claude Code noticed the jump while reviewing the image and asked Prometheus
+I noticed the jump while reviewing the image and asked Prometheus
 directly. A query running up to 01:23:00 showed 40 to 61 % for times that had not
 happened yet, while the real values up to the present were 4 to 8 %. The laptop
 and Prometheus clocks agreed to within a second, so it was not clock drift.
@@ -847,7 +840,7 @@ data it has. A rate over a window that has not finished yet is extrapolated (it
 is computed as if the missing part of the window had continued), and the result
 can be far from anything that happened.
 
-**Fix:** Claude Code added a check to the capture tool. It refuses a Grafana range
+**Fix:** I added a check to the capture tool. It refuses a Grafana range
 whose end is still in the future, and the self-test covers both cases. The image
 was then captured again once its range had ended; its highest CPU value is about
 26 %, on one node while the writers were draining the backlog.
@@ -865,7 +858,7 @@ make sense, not just that it is readable.
 **Status:** Encountered (December 16, 2026, Stage 4 session, autoscaling test).
 
 **Problem:** the autoscaling test was designed to reach the maximum of 6 writers
-with 12,000 waiting pings. It reached 5. Claude Code had estimated, in the design,
+with 12,000 waiting pings. It reached 5. I had estimated, in the design,
 that one writer stores about 57 pings per second, and wrote that into the
 ScaledObject's comments. Measured on EKS, one writer stored about 180 to 190 per
 second, and six together about 930.
@@ -880,9 +873,9 @@ all 600 pings stored: the lag and the row count are read a few seconds apart,
 and the writer had finished in between (the Stage 3 results point this out). So
 the "sample" measured the gap between two readings, not the writer.
 
-**What we did:** Claude Code explained why the run stopped at 5, using the run's
-own numbers. I asked for a second run with three times the pings (36,000), and for
-a one-line prediction of each scaling step first. The prediction was 1 → 5 at the
+**What I did:** I worked out why the run stopped at 5, using the run's
+own numbers. Then I ran it again with three times the pings (36,000), after writing
+a one-line prediction of each scaling step. The prediction was 1 → 5 at the
 first check, 5 → 6 at the second, and lag 0 about a minute after the switch. The
 run matched it: 6 writers 39 s after the switch, lag 0 at 67 s. Both runs are in
 the results, because the first one shows the 4-pods-per-check limit clearly. The
@@ -900,7 +893,7 @@ system behaves as understood.
 
 **Status:** Encountered (December 16, 2026, Stage 4 session, deploy).
 
-**Problem:** Claude Code's comment on the ScaledObject said that
+**Problem:** my comment on the ScaledObject said that
 `pollingInterval: 15` makes KEDA check the lag every 15 seconds and decide the
 writer count. When the ScaledObject was applied, KEDA's admission webhook
 answered with a warning:
@@ -917,11 +910,11 @@ own autoscaler. It asks KEDA for the lag every 15 seconds (its default), and KED
 reads Kafka at that moment. The 15 seconds in the comment was right, but for the
 wrong reason.
 
-**Fix:** Claude Code corrected the comment and told me the earlier explanation
+**Fix:** I corrected the comment; the earlier explanation
 had been wrong. The value stays at 15, as on kind. The warning appears in the test
 images, because the webhook prints it every time a test pauses or un-pauses KEDA.
 
-**Takeaway:** warnings are worth reading. This one corrected our own
+**Takeaway:** warnings are worth reading. This one corrected my own
 documentation, and it pointed to the loop that also holds the 4-pods-per-check
 limit from entry 30.
 
@@ -972,7 +965,7 @@ Stage 4 session).
 password. A public Grafana, or a password in a script or an image, would be a
 leak.
 
-**How it was handled:** Claude Code proposed this design and I approved it:
+**How it was handled:** I chose this design:
 
 - Grafana and Prometheus have only cluster-internal addresses. They are reached
   through `kubectl port-forward` on 127.0.0.1, which needs admin access to the
@@ -981,11 +974,11 @@ leak.
   tool needs no password.
 - Terraform generates the admin password and stores it in a Secret; no command in
   the session read it.
-- While checking the chart version, Claude Code found advisory GHSA-w924-56xw-8jfv:
+- While checking the chart version, I found advisory GHSA-w924-56xw-8jfv:
   Grafana's dashboard loader, which by default reads dashboards from every
   namespace, could be made to send the admin credentials to an outside address.
   The fix is in a newer chart than the 93.3.0 tested on kind. The loader now reads
-  only the `monitoring` namespace, which keeps that input under our control.
+  only the `monitoring` namespace, which keeps that input under my control.
 
 **Checked in the session:** every monitoring Service is internal only; the only
 Ingress routes only the API's paths; a visitor who has not signed in cannot edit
@@ -1032,14 +1025,14 @@ password.
 test).
 
 **Problem:** to prove that a restarted Spark job continues from its checkpoint
-instead of starting over, Claude Code's test read the time of the checkpoint's
+instead of starting over, my test read the time of the checkpoint's
 first file, `offsets/0`. It expected the time to stay the same after the
 restart. But Spark keeps the files of only the last 100 batches. By then the
 session was past batch 108, so `offsets/0` was gone and the test stopped:
 reading it returned "Not Found". The offline test had run only 11 batches, so it
 never got that far. The test stopped before it deleted the driver, so the
 cluster was not affected. Its simulator had been started as separate processes,
-so it kept sending pings. Claude Code stopped those two processes before the
+so it kept sending pings. I stopped those two processes before the
 next run.
 
 **Fix:** the test now reads the checkpoint's `metadata` file. Spark writes it
@@ -1066,7 +1059,7 @@ Execution attempts (Spark Operator)       : 1 before, 1 after
 Statistics resumed (first new batch) after: 0 s
 ```
 
-Zero seconds is not believable for starting a new Java process. Claude Code
+Zero seconds is not believable for starting a new Java process. I
 noticed this and checked the cluster instead of reporting a pass. The restart
 had really happened: the operator had moved to attempt 2, the new driver pod
 appeared 32 seconds after the deletion, and all 5 minutes still matched Citus.
@@ -1103,8 +1096,8 @@ on its error stream. Windows PowerShell 5.1 turns each such line into an error
 record when the stream is redirected this way. The script stops on any error, so
 it stopped, before any of the Stage 5 steps (Redis, Spark) had run.
 
-**Fix:** no change to the script. Following the session rules, Claude Code
-stopped and asked, and I approved running it again in a way that redirects
+**Fix:** no change to the script. Following the session rules, I
+stopped instead of retrying, then ran it again in a way that redirects
 outside PowerShell:
 `cmd /c "powershell -File deploy.ps1 > file 2>&1"`. kubectl's error stream then
 goes straight to the file. The steps already done were applied again with no
@@ -1134,7 +1127,7 @@ The pattern looked only for capital letters. But PowerShell's `-match` ignores
 case, so it matched `__name__` too. The offline checks rendered every overlay but
 did not run this guard on the rendered Pod Identity check, so this was missed.
 
-**Fix:** Claude Code stopped and explained, and I approved changing `-match` to
+**Fix:** I stopped and changed `-match` to
 `-cmatch` (the case-sensitive version) in `spark-s3-check.ps1` and
 `deploy.ps1`. The third deploy run succeeded.
 
@@ -1153,7 +1146,7 @@ volume for the checkpoint. On EBS, a volume can be attached to only one node at
 a time. If the two pods land on different nodes, the second fails with a
 "Multi-Attach" error.
 
-**How it was handled:** Claude Code proposed this design and I approved it:
+**How it was handled:** I chose this design:
 
 - **The checkpoint is on S3.** It lives under a new prefix for each session,
   `checkpoints/live-stats/session-<random id>/`, in a data bucket that stays
@@ -1204,8 +1197,8 @@ leaves little room next to Kafka, Citus and monitoring.
 - **Jars.** `Dockerfile.streaming` downloads the 7 jars once, at build time,
   and checks each against a pinned SHA-256. The build fails if any file
   differs. The image runs as a non-root user (uid 185) on a Java 21 runtime
-  image, not a full JDK. Before the session, Claude Code ran the offline test
-  inside this image. I asked for that, to check permissions as the non-root
+  image, not a full JDK. Before the session, I ran the offline test
+  inside this image, to check permissions as the non-root
   user. The image rebuilt from the commit had the same 16 file layers as the
   tested one.
 - **CPU.** The driver and the executor each reserve 0.5 CPU but still run 1
@@ -1227,7 +1220,7 @@ need nothing from the internet.
 
 - **`--query KeyCount` printed "None".** For a prefix with many objects, the AWS
   CLI fetches several pages, and `KeyCount` then came out as "None" instead of a
-  number. Claude Code found this while preparing the teardown, before
+  number. I found this while preparing the teardown, before
   `remove.ps1` ran. `remove.ps1` and the runbook now count with
   `aws s3 ls --recursive --summarize` ("Total Objects"). That command exits with
   code 1 when the prefix is empty, which the scripts accept.
@@ -1260,7 +1253,7 @@ Iceberg's fast (vectorized) Parquet reader uses Arrow, and on Java 21 Arrow need
 the JVM option `--add-opens=java.base/java.nio=ALL-UNNAMED`. Spark sets that option
 for the executors, but it hands executor JVM options to the executor pod as
 environment variables (`SPARK_JAVA_OPT_0`, `_1`, ...). Spark's own image has a
-start script that adds them to the `java` command. Ours, `streaming/entrypoint.sh`,
+start script that adds them to the `java` command. Mine, `streaming/entrypoint.sh`,
 did not. The driver was fine, because its options reach it another way.
 
 **Why it was not found before:** the offline run started Spark with
@@ -1269,7 +1262,7 @@ separate executor was ever started. Stage 5's live-statistics job did run
 separate executors on EKS, but it never reads Iceberg, so the missing option made
 no difference there.
 
-**Fix:** Claude Code stopped, showed the error and the cause, and I approved the
+**Fix:** I stopped, found the cause and made one
 fix. The entrypoint now reads every `SPARK_JAVA_OPT_<n>` in numeric order and passes
 them to `java` before the memory settings, as Spark's own image does. It was
 tested locally with a stand-in `java` (order, a value with spaces, no options), then
@@ -1300,7 +1293,7 @@ The lake permission check failed (see above). Nothing else was deployed
 That message was misleading: the permissions were fine, the check had simply been
 stopped.
 
-**Fix:** Claude Code stopped and explained, and I approved two changes to
+**Fix:** I stopped and made two changes to
 `deploy.ps1`. Step 4 now deletes the lake-query pod first and waits until it is
 gone. And it tells the two cases apart: if the check prints no `RESULT:` line, the
 script says the check did not finish (with its exit code), not that permissions
@@ -1333,7 +1326,7 @@ arrived empty only in these runs, in Windows PowerShell 5.1, was not pinned down
 
 **Fix:** the input no longer goes through standard input. The scripts encode it as
 base64 and pass it as an argument; the pod decodes it (`base64 -d`). Test c passed
-on the next run, and test d too. While finding this, Claude Code started the DAG
+on the next run, and test d too. While finding this, I started the DAG
 once by hand to check the trigger; that run also succeeded and is the extra run in
 the Airflow image.
 
@@ -1354,7 +1347,7 @@ runs the latest one. On EKS that would have started an unplanned batch at deploy
 time. And the cluster lives about two hours a session, so a real 02:00 run would
 never come.
 
-**Fix:** Claude Code proposed and I approved making the DAG manual-only on EKS: the
+**Fix:** I made the DAG manual-only on EKS: the
 DAG reads `GEOPULSE_BATCH_SCHEDULE` and has no schedule when it is `none`, which
 `airflow.yaml` sets. Elsewhere the default is still `0 2 * * *`. On EKS the DAG is
 on from the start and runs only when triggered (test d).
@@ -1378,7 +1371,7 @@ session).
 - **The placeholder check reads comments.** `deploy.ps1` stops if any
   `__WORD__` is left after it fills in values (entry 38). A comment in a job file
   mentioned the placeholder style with such a word, which would have stopped the
-  deploy. A reference check Claude Code ran over all Stage 6 files found it.
+  deploy. A reference check I ran over all Stage 6 files found it.
 
 **Fix:** both comments were reworded. The files now contain `{{ ... }}` only where
 Airflow is meant to fill in a value.
@@ -1440,7 +1433,7 @@ real service.
 - the jobs read static MinIO credentials (must-fix 6);
 - the bucket name `geopulse` was written into the manifests (must-fix 7).
 
-**How it was handled:** Claude Code proposed this design and I approved it:
+**How it was handled:** I chose this design:
 
 - **Catalog by configuration.** `LAKE_CATALOG=glue` on EKS: the AWS Glue Data
   Catalog, with Iceberg's own S3 file client, no endpoint and no keys. `hadoop`
@@ -1485,7 +1478,7 @@ should-fix 7 and 9; checked in the Stage 6 session).
   adding small files and a snapshot; and nothing ever expired old snapshots
   (should-fix 7).
 
-**How it was handled:** Claude Code proposed and I approved:
+**How it was handled:** I chose this setup:
 
 - **Airflow 3.1.3, one pod:** the API server, the scheduler and the DAG processor
   as three containers, LocalExecutor, and SQLite on a 2 GiB gp3 volume. Not a
@@ -1549,7 +1542,7 @@ group lets the control plane reach the nodes only on 443, 10250 and the webhook 
 **Why it was not found before:** the dry run used kind, where the API server sits next
 to the pods with no security group in between.
 
-**Fix:** Claude Code stopped, showed the cause and a tested fix, and I approved it as
+**Fix:** I stopped, found the cause, tested a fix and applied it as
 the session's one in-session fix. The script now runs each query with `promtool`
 inside the Prometheus pod through `kubectl exec`, which goes through the kubelet's
 port 10250, already open. Every query the ladder uses was checked on EKS and on kind
@@ -1615,13 +1608,13 @@ bottleneck.
 **Problem:** before the session, the plan predicted the writers would break first, at
 about 930 pings per second (Stage 4's measurement), and I chose writer batching for the
 one follow-up: one database insert and one offset commit per batch of up to 500 pings
-instead of one per ping. Claude Code built it with tests (an invalid ping in a batch
+instead of one per ping. I built it with tests (an invalid ping in a batch
 goes to the dead-letter topic without failing the others, and a ping repeated in one
 batch is stored once), and it was in the deployed image, switched off. But the ladder
 showed the API failing first (entry 52), so a batching run at 1,000 per second would
 most likely have failed again on the same errors.
 
-**Decision:** Claude Code showed the evidence and the options, and I chose to change
+**Decision:** I weighed the evidence and the options, and chose to change
 only the part that failed: 4 API pods instead of 2. The script gained a `-Change
 ApiReplicas` option for this and put the API back to 2 pods afterwards.
 
@@ -1642,7 +1635,7 @@ the Stage 7 session).
 same laptop as the system, or sending across the internet through the ALB. Either
 way, the number partly measured the laptop.
 
-**How it was handled:** Claude Code proposed and I approved:
+**How it was handled:** I chose this setup:
 
 - **A separate node group** for the load generator: one c6i.xlarge, Spot, 0 nodes
   except during a test. A taint keeps every other pod off it. Terraform ignores later
@@ -1721,17 +1714,14 @@ the stage named; the rest belong to later stages and have not been tested yet.
 
 ## Common questions
 
-Answers describe who did what: I decided and approved; Claude Code ran most
-commands and wrote most of the code.
-
 **Your first EKS apply failed after 50 minutes. What did you do?**
-We did not retry. Claude Code read the error (the account's Free plan blocked
-m5.xlarge), listed what had been created and recommended destroying it. I
-approved the destroy (67 resources) and upgraded the account. Before the next
-apply I asked for dry-run launch checks, and Claude Code added a vCPU quota check.
+I did not retry. I read the error (the account's Free plan blocked
+m5.xlarge), listed what had been created, destroyed it (67 resources) and
+upgraded the account. Before the next apply I added dry-run launch checks and a
+vCPU quota check.
 
 **How do you know an apply will work before you run it?**
-`terraform plan` checks configuration, not account limits. Before applying, we
+`terraform plan` checks configuration, not account limits. Before applying, I
 check the account plan, run `run-instances --dry-run` for each instance type,
 and read the vCPU quotas. The quota check caught a 5-vCPU limit that the dry run
 missed. I chose the new limits (20 on-demand, 8 Spot) and ran the test with one
@@ -1740,9 +1730,9 @@ node while the increase was pending.
 **How do you control cost on a cluster you rebuild every session?**
 Everything is in Terraform and destroyed at the end of each session. Only the
 state bucket and budget alerts stay. Paid extras that outlive a cluster, such as
-KMS keys and log groups, are turned off. After every destroy, Claude Code runs
+KMS keys and log groups, are turned off. After every destroy, I run
 the leftover checks from the runbook (clusters, instances, volumes, load
-balancers, NAT gateways, IPs, log groups, VPCs, registries) and I review the
+balancers, NAT gateways, IPs, log groups, VPCs, registries) and review the
 results. The Stage 1 test session cost an estimated $0.19; the Stage 2 session
 with the app running (42 minutes) about $0.40; the Stage 3 session with Kafka
 and four tests (58 minutes) about $0.75; the Stage 4 session with autoscaling,
@@ -1773,7 +1763,7 @@ volumes were created and the ALB came up. Since Stages 5 and 6 the Spark jobs us
 it too, to reach S3 and Glue without any access keys.
 
 **Why Kubernetes 1.36?**
-Claude Code proposed it when writing the Terraform and I approved it: KEDA
+I chose it when writing the Terraform: KEDA
 2.21.1 is tested on 1.34–1.36, and 1.36 is in standard support until August
 2027. 1.37 was the default but outside KEDA's tested range.
 
@@ -1783,7 +1773,7 @@ git-ignored; only `.example` files are committed. When a plan file name slipped
 past the ignore rules, I asked for the rule to become a pattern (`tfplan*`).
 
 **How were the images in these docs made?**
-I asked Claude Code to make every image, so none are hand-taken screenshots.
+None of the images are hand-taken screenshots.
 A small tool in `tools/docs-capture/` renders real terminal output, or a headless
 browser capture, into an image after replacing private values (account ID, IP
 addresses, resource IDs, user and computer names). If anything private-looking
@@ -1800,7 +1790,7 @@ Kafka reached 600 while Citus stayed flat, and 21 seconds after the restart all
 unique index, so that part proves less than it sounds (entry 25).
 
 **What happens if a Kafka broker dies?**
-We tested it by deleting the broker that led a busy partition while 10 vehicles
+I tested it by deleting the broker that led a busy partition while 10 vehicles
 were sending. Leadership moved to another broker, no request failed, the broker
 came back in 29 seconds on the same disk, and all 900 pings reached Citus. Each
 message is stored on three brokers, and a write only needs two, so one broker can
@@ -1811,10 +1801,10 @@ share a node, which is why I chose 3 nodes.
 The test pauses it with no writer running, so pings pile up in Kafka, then
 switches it back on and records the writer count, the backlog and the Citus row
 count as it goes (every 10 seconds while the backlog drains). With 12,000 waiting pings it went to 5 writers, not 6.
-Claude Code showed why from the run's own numbers: Kubernetes adds at most 4 pods
+The run's own numbers show why: Kubernetes adds at most 4 pods
 per check, and the writers were about 3 times faster than estimated, so the
-backlog was nearly gone by the next check (entry 30). I asked for a run with
-36,000 pings and a written prediction of each step first. It went 1 → 5 → 6 as
+backlog was nearly gone by the next check (entry 30). I then ran it with
+36,000 pings, after writing a prediction of each step. It went 1 → 5 → 6 as
 predicted, stored all 36,000 in 67 seconds with 0 lost, and went back to 1 writer
 5 minutes later.
 

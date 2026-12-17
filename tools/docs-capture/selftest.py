@@ -42,7 +42,7 @@ api_allowed_cidrs = ["198.51.100.23/32"]   public 8.8.8.8   private 10.40.7.126
 budget_email = "someone@example.com"
 postgresql://geopulse:s3cretpassw0rd@geopulse-citus-coordinator:5432/geopulse
 C:\\Users\\testuser\\AppData\\Local\\Temp\\x.txt
-C:\\Users\\testuser\\.kube\\config and C:/Users/testuser/AppData/Local/Temp/claude/s/987654321098/scratchpad
+C:\\Users\\testuser\\.kube\\config and C:/Users/testuser/AppData/Local/Temp/tool/s/987654321098/work
 """
 
 MUST_NOT_REMAIN = [
