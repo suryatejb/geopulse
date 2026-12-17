@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:geopulse:contract:pings:v1-example-remove",
+  "title": "GeoPulse ping message (Kafka topic: pings)",
+  "description": "The JSON value the API publishes for each accepted ping in Kafka mode (app/main.py): PingCreate as JSON plus the H3 cell. The key is the vehicle ID as UTF-8 bytes. Consumers must ignore fields they do not know, so adding an optional field is a compatible change.",
+  "type": "object",
+  "properties": {
+    "vehicle_id": {
+      "description": "Vehicle that sent the ping.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "latitude": {
+      "description": "Latitude in degrees.",
+      "type": "number",
+      "minimum": -90,
+      "maximum": 90
+    },
+    "longitude": {
+      "description": "Longitude in degrees.",
+      "type": "number",
+      "minimum": -180,
+      "maximum": 180
+    },
+    "speed_kmh": {
+      "description": "Speed in km/h.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 300
+    },
+    "recorded_at": {
+      "description": "When the vehicle recorded the ping: RFC 3339 with a time zone (Z or an offset).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "h3_cell": {
+      "description": "H3 cell of the position at resolution 8, added by the API (app.geo.location_cell).",
+      "type": "string",
+      "pattern": "^88[0-9a-f]{8}fffff$"
+    }
+  },
+  "required": [
+    "vehicle_id",
+    "latitude",
+    "longitude",
+    "speed_kmh",
+    "recorded_at",
+    "h3_cell"
+  ],
+  "additionalProperties": true
+}

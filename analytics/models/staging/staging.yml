@@ -1,0 +1,167 @@
+version: 2
+
+models:
+  - name: stg_raw_pings_checked
+    description: >
+      Every archived message with reject_reason added: null when the ping is valid,
+      otherwise the first rule it breaks. The rules are the batch job's
+      (streaming/batch_analytics.py, _valid_pings) and the API's PingCreate model.
+    columns:
+      - name: source_topic
+        description: Kafka topic the message was read from.
+      - name: source_partition
+        description: Kafka partition.
+      - name: source_offset
+        description: Offset within the partition.
+      - name: kafka_timestamp
+        description: When the message reached Kafka (UTC).
+      - name: message_key
+        description: Kafka message key (the vehicle ID as bytes).
+      - name: raw_payload
+        description: The message as received.
+      - name: vehicle_id
+        description: Parsed vehicle ID.
+      - name: sequence_number
+        description: Parsed per-vehicle sequence number.
+      - name: latitude
+        description: Parsed latitude in degrees.
+      - name: longitude
+        description: Parsed longitude in degrees.
+      - name: speed_kmh
+        description: Parsed speed in km/h.
+      - name: recorded_at
+        description: When the vehicle recorded the ping (UTC).
+      - name: event_day
+        description: Partition day of the archive.
+      - name: reject_reason
+        description: Why the row is invalid, or null when it is valid.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: &reasons
+                  - unparseable_payload
+                  - missing_vehicle_id
+                  - missing_sequence_number
+                  - invalid_sequence_number
+                  - missing_recorded_at
+                  - latitude_out_of_range
+                  - longitude_out_of_range
+                  - speed_out_of_range
+
+  - name: stg_pings_rejected
+    description: >
+      Invalid messages, kept with the reason instead of being dropped silently. Published
+      next to the marts so they can be inspected and counted.
+    columns:
+      - name: reject_reason
+        description: The first validation rule the message breaks.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: *reasons
+      - name: source_topic
+        description: Kafka topic the message was read from.
+      - name: source_partition
+        description: Kafka partition; with source_offset, where to find the message.
+        data_tests: [not_null]
+      - name: source_offset
+        description: Offset within the partition.
+        data_tests: [not_null]
+      - name: kafka_timestamp
+        description: When the message reached Kafka (UTC).
+      - name: raw_payload
+        description: The message as received, for inspection.
+      - name: vehicle_id
+        description: Parsed vehicle ID, if any.
+      - name: sequence_number
+        description: Parsed sequence number, if any.
+      - name: latitude
+        description: Parsed latitude, if any.
+      - name: longitude
+        description: Parsed longitude, if any.
+      - name: speed_kmh
+        description: Parsed speed, if any.
+      - name: recorded_at
+        description: Parsed recording time, if any.
+
+  - name: stg_pings
+    description: >
+      Valid pings, typed and deduplicated: one row per (vehicle_id, sequence_number).
+      When the API retries a message, the copy that reached Kafka first is kept, as the
+      writer keeps the first copy it stores. copies_received says how many arrived.
+    columns:
+      - name: vehicle_id
+        description: Vehicle that sent the ping.
+        data_tests: [not_null]
+      - name: sequence_number
+        description: Per-vehicle sequence number; with vehicle_id, the ping's identity.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 1, max_value: 9223372036854775807}
+      - name: latitude
+        description: Latitude in degrees.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: -90, max_value: 90}
+      - name: longitude
+        description: Longitude in degrees.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: -180, max_value: 180}
+      - name: speed_kmh
+        description: Speed in km/h.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 0, max_value: 300}
+      - name: recorded_at
+        description: When the vehicle recorded the ping (UTC).
+        data_tests: [not_null]
+      - name: h3_cell
+        description: H3 cell (resolution 8) of the position, from app.geo.location_cell.
+        data_tests: [not_null]
+      - name: kafka_timestamp
+        description: When the kept copy reached Kafka (UTC).
+      - name: arrival_delay_seconds
+        description: Seconds from recording to reaching Kafka, computed as the batch job does.
+      - name: event_day
+        description: Partition day of the archive.
+      - name: source_topic
+        description: Kafka topic of the kept copy.
+      - name: source_partition
+        description: Kafka partition of the kept copy.
+      - name: source_offset
+        description: Kafka offset of the kept copy.
+      - name: copies_received
+        description: How many valid copies of this ping arrived (more than 1 means retries).
+        data_tests:
+          - value_between:
+              arguments: {min_value: 1, max_value: 1000}
+
+  - name: stg_vehicle_changes
+    description: The vehicle registry's change log, as received.
+    columns:
+      - name: vehicle_id
+        description: Vehicle ID.
+        data_tests: [not_null]
+      - name: depot
+        description: Depot from changed_at on.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [north, south, east, west]
+      - name: vehicle_type
+        description: Vehicle type from changed_at on.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [van, car, truck]
+      - name: changed_at
+        description: When the details took effect (UTC).
+        data_tests: [not_null]

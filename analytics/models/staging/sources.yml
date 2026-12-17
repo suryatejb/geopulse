@@ -1,0 +1,99 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      The sample written by generate_sample.py, in the shape of the lake's archive. On AWS
+      the same tables are Iceberg tables in the Glue catalog; here they are Parquet files.
+    tables:
+      - name: raw_pings
+        description: >
+          Every message read from the pings topic, as streaming/lake_archive.py stores it:
+          Kafka position and timestamp, the raw bytes, and the parsed ping fields (null
+          when the payload could not be parsed). Nothing is filtered or deduplicated.
+        config:
+          meta:
+            external_location: "read_parquet('{{ env_var(\"GEOPULSE_SAMPLE_DIR\", \"data\") }}/raw_pings.parquet')"
+          loaded_at_field: kafka_timestamp
+          freshness:
+            warn_after: {count: 12, period: hour}
+            error_after: {count: 24, period: hour}
+        columns:
+          - name: source_topic
+            description: Kafka topic the message was read from (always "pings").
+          - name: source_partition
+            description: Kafka partition (0 to 5); the API keys messages by vehicle ID.
+          - name: source_offset
+            description: Offset within the partition, in arrival order.
+          - name: kafka_timestamp
+            description: When the message reached Kafka (UTC).
+          - name: message_key
+            description: Kafka message key, the vehicle ID as bytes.
+          - name: raw_payload
+            description: The message exactly as received, JSON as bytes.
+          - name: vehicle_id
+            description: Parsed vehicle ID (null if the payload could not be parsed).
+          - name: sequence_number
+            description: Parsed per-vehicle sequence number; the API's retry key.
+          - name: latitude
+            description: Parsed latitude in degrees.
+          - name: longitude
+            description: Parsed longitude in degrees.
+          - name: speed_kmh
+            description: Parsed speed in km/h.
+          - name: recorded_at
+            description: When the vehicle recorded the ping (UTC).
+          - name: event_day
+            description: Partition day, the UTC date of recorded_at, or of kafka_timestamp if that is null.
+
+      - name: vehicle_changes
+        description: >
+          The vehicle registry's change log: a row each time a vehicle's depot or type
+          changes. dim_vehicle turns it into a history (SCD Type 2).
+        config:
+          meta:
+            external_location: "read_parquet('{{ env_var(\"GEOPULSE_SAMPLE_DIR\", \"data\") }}/vehicle_changes.parquet')"
+        columns:
+          - name: vehicle_id
+            description: Vehicle ID, as sent in pings.
+          - name: depot
+            description: Depot the vehicle belongs to from changed_at on.
+          - name: vehicle_type
+            description: Vehicle type (van, car or truck) from changed_at on.
+          - name: changed_at
+            description: When these details took effect (UTC).
+
+      - name: sample_manifest
+        description: >
+          What generate_sample.py planted (duplicates, invalid rows, trips, the changed
+          vehicle). Only the tests read it, to check the models find exactly what was planted.
+        config:
+          meta:
+            external_location: "read_json('{{ env_var(\"GEOPULSE_SAMPLE_DIR\", \"data\") }}/manifest.json')"
+        columns:
+          - name: seed
+            description: Random seed of the generator.
+          - name: day_start
+            description: Start of the simulated driving day.
+          - name: vehicles
+            description: Number of vehicles simulated.
+          - name: messages
+            description: Rows written to raw_pings.
+          - name: valid_unique_pings
+            description: Distinct valid pings, before duplicates and invalid rows were added.
+          - name: trips_driven
+            description: Trips the simulated vehicles drove.
+          - name: duplicates_planted
+            description: Extra copies of valid pings (API retries).
+          - name: late_planted
+            description: Pings that reached Kafka more than 90 s after recording.
+          - name: borderline_planted
+            description: Pings that reached Kafka 45 to 90 s after recording.
+          - name: invalid_planted
+            description: Invalid rows planted, per reason.
+          - name: changed_vehicle
+            description: The vehicle whose depot and type change during the day.
+          - name: vehicle_changed_at
+            description: When that change took effect.
+          - name: broken
+            description: The deliberately broken input added, or null for a normal sample.

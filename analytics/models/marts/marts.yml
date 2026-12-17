@@ -1,0 +1,252 @@
+version: 2
+
+models:
+  - name: fact_pings
+    description: >
+      One row per valid, deduplicated ping: the star schema's central fact. Joined to
+      dim_vehicle (the version valid when the ping was recorded), dim_cell and fact_trips.
+    columns:
+      - name: ping_key
+        description: Unique key, vehicle_id#sequence_number.
+        data_tests: [unique, not_null]
+      - name: vehicle_id
+        description: Vehicle that sent the ping; must be in the vehicle registry.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vehicle')
+                field: vehicle_id
+      - name: sequence_number
+        description: Per-vehicle sequence number.
+        data_tests: [not_null]
+      - name: vehicle_key
+        description: >
+          The dim_vehicle version valid at recorded_at. Null would mean the vehicle had no
+          registry entry at that time, so the test makes that an error.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vehicle')
+                field: vehicle_key
+      - name: trip_id
+        description: The trip this ping belongs to (vehicle_id/trip-NNN).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_trips')
+                field: trip_id
+      - name: recorded_at
+        description: When the vehicle recorded the ping (UTC).
+        data_tests: [not_null]
+      - name: minute_start
+        description: recorded_at truncated to the UTC minute; the statistics' time grain.
+        data_tests: [not_null]
+      - name: event_day
+        description: Partition day of the archive.
+      - name: kafka_timestamp
+        description: When the ping reached Kafka (UTC).
+      - name: arrival_delay_seconds
+        description: Seconds from recording to reaching Kafka.
+      - name: arrival_status
+        description: on_time (45 s or less), borderline (45 to 90 s) or late (over 90 s), the batch job's lines.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [on_time, borderline, late]
+      - name: latitude
+        description: Latitude in degrees; must be inside the service area.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: "{{ var('service_area')['lat_min'] }}"
+                max_value: "{{ var('service_area')['lat_max'] }}"
+      - name: longitude
+        description: Longitude in degrees; must be inside the service area.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments:
+                min_value: "{{ var('service_area')['lon_min'] }}"
+                max_value: "{{ var('service_area')['lon_max'] }}"
+      - name: speed_kmh
+        description: Speed in km/h.
+        data_tests:
+          - not_null
+          - value_between:
+              arguments: {min_value: 0, max_value: 300}
+      - name: h3_cell
+        description: H3 cell (resolution 8) of the position.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cell')
+                field: h3_cell
+      - name: copies_received
+        description: How many valid copies of this ping arrived.
+        data_tests: [not_null]
+
+  - name: fact_trips
+    description: >
+      One row per trip. A trip is a run of a vehicle's pings with no gap longer than
+      trip_gap_minutes (5); see int_pings_with_trips.
+    columns:
+      - name: trip_id
+        description: Unique trip key, vehicle_id/trip-NNN.
+        data_tests: [unique, not_null]
+      - name: vehicle_id
+        description: Vehicle that made the trip.
+        data_tests: [not_null]
+      - name: vehicle_key
+        description: The dim_vehicle version valid when the trip started.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_vehicle')
+                field: vehicle_key
+      - name: started_at
+        description: recorded_at of the trip's first ping.
+        data_tests: [not_null]
+      - name: ended_at
+        description: recorded_at of the trip's last ping.
+        data_tests: [not_null]
+      - name: duration_seconds
+        description: Seconds from the first to the last ping.
+        data_tests:
+          - value_between:
+              arguments: {min_value: 0, max_value: 86400}
+      - name: ping_count
+        description: Pings in the trip.
+        data_tests:
+          - value_between:
+              arguments: {min_value: 1, max_value: 100000}
+      - name: distance_km
+        description: Straight-line (great-circle) distance summed between consecutive pings.
+        data_tests:
+          - value_between:
+              arguments: {min_value: 0, max_value: 2000}
+      - name: average_speed_kmh
+        description: Mean of the trip's ping speeds.
+      - name: max_speed_kmh
+        description: Highest ping speed in the trip.
+      - name: start_h3_cell
+        description: Cell of the first ping.
+      - name: end_h3_cell
+        description: Cell of the last ping.
+
+  - name: dim_vehicle
+    description: >
+      Vehicle history as SCD Type 2: one row per version of a vehicle's depot and type,
+      valid from valid_from (inclusive) to valid_to (exclusive). Rebuilt from the
+      registry's full change log on every run.
+    columns:
+      - name: vehicle_key
+        description: Unique key of the version, vehicle_id#version_number.
+        data_tests: [unique, not_null]
+      - name: vehicle_id
+        description: Vehicle ID.
+        data_tests: [not_null]
+      - name: version_number
+        description: 1 for the first known details, then 2, 3, ...
+        data_tests: [not_null]
+      - name: depot
+        description: Depot in this version.
+        data_tests: [not_null]
+      - name: vehicle_type
+        description: Vehicle type in this version.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [van, car, truck]
+      - name: valid_from
+        description: When this version took effect (UTC).
+        data_tests: [not_null]
+      - name: valid_to
+        description: When the next version took effect; null for the current version.
+      - name: is_current
+        description: True for the version in effect now.
+        data_tests: [not_null]
+
+  - name: dim_cell
+    description: >
+      Every H3 cell with at least one ping, at the API's resolution (8). Cells come from
+      app.geo.location_cell, the function the API and the batch job use.
+    columns:
+      - name: h3_cell
+        description: H3 cell ID.
+        data_tests: [unique, not_null]
+      - name: h3_resolution
+        description: H3 resolution (8).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [8]
+      - name: center_latitude
+        description: Latitude of the cell's centre.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: "{{ var('service_area')['lat_min'] }}"
+                max_value: "{{ var('service_area')['lat_max'] }}"
+      - name: center_longitude
+        description: Longitude of the cell's centre.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: "{{ var('service_area')['lon_min'] }}"
+                max_value: "{{ var('service_area')['lon_max'] }}"
+      - name: ping_count
+        description: Pings recorded in the cell.
+      - name: first_ping_at
+        description: Earliest ping in the cell (UTC).
+      - name: last_ping_at
+        description: Latest ping in the cell (UTC).
+
+  - name: agg_cell_minute_stats
+    description: >
+      Vehicles and average speed per H3 cell and UTC minute, with the same columns and
+      rules as the batch job's cell_minute_stats. compare_with_batch.py proves the two give
+      the same numbers on the sample.
+    data_tests:
+      - unique:
+          arguments:
+            column_name: "minute_start || '/' || h3_cell"
+    columns:
+      - name: event_day
+        description: UTC date of minute_start.
+        data_tests: [not_null]
+      - name: minute_start
+        description: Start of the UTC minute.
+        data_tests: [not_null]
+      - name: h3_cell
+        description: H3 cell.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_cell')
+                field: h3_cell
+      - name: vehicle_count
+        description: Vehicles with a ping in the cell and minute (each counted once).
+        data_tests:
+          - value_between:
+              arguments: {min_value: 1, max_value: 1000000}
+      - name: average_speed_kmh
+        description: Mean of each vehicle's latest speed in the cell and minute.
+      - name: ping_count
+        description: Pings in the cell and minute (each delivery counted once).
+      - name: late_pings
+        description: Pings that reached Kafka more than 90 s after recording.
+      - name: borderline_pings
+        description: Pings that reached Kafka 45 to 90 s after recording.
+      - name: on_time_vehicle_count
+        description: vehicle_count over on-time pings only (what the live job should show).
+      - name: on_time_average_speed_kmh
+        description: average_speed_kmh over on-time pings only (null when there are none).

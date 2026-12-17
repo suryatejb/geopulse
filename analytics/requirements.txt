@@ -1,0 +1,9 @@
+# Upgrade 2 (data modelling, quality and contracts). Exact versions; every other
+# package is pinned in constraints.txt. Installed with the API's and the Spark jobs'
+# requirements, because the models use the API's H3 cell function and the comparison
+# runs the real batch job.
+dbt-core==1.12.8
+dbt-duckdb==1.12.0
+duckdb==2.0.1
+numpy==2.4.6 # DuckDB needs it to register Python functions (the H3 cell function)
+jsonschema==4.26.0

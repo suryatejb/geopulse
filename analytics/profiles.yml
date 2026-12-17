@@ -1,0 +1,15 @@
+# Local DuckDB file; no credentials. Run dbt from analytics/ (pipeline.py does).
+geopulse_analytics:
+  target: build
+  outputs:
+    build:
+      type: duckdb
+      path: "{{ env_var('GEOPULSE_DUCKDB_PATH', 'target/geopulse.duckdb') }}"
+      schema: build # dbt builds and tests here; pipeline.py publishes to "published"
+      threads: 4
+      # ".." makes app.geo importable: the models use the API's own H3 cell function.
+      module_paths: ["..", "plugins"]
+      plugins:
+        - module: geopulse_udfs
+      settings:
+        TimeZone: UTC

@@ -22,3 +22,10 @@ kubeconfig
 .kube/
 GeoPulse_Project_Plan.*
 *.py[cod]
+
+# Analytics (upgrade 2): the generated sample and dbt output stay local.
+analytics/data/
+analytics/target/
+analytics/logs/
+analytics/dbt_packages/
+analytics/.user.yml

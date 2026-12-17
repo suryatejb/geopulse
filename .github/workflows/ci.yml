@@ -14,6 +14,10 @@
 #               CRITICAL fails.
 #   api-image   build the API image and fail on CRITICAL vulnerabilities with a fix.
 #   docs        Markdown link check and a lint of this workflow (actionlint).
+#   analytics   the dbt project on a generated sample: freshness, build and every test,
+#               then publish; the same numbers as the Spark batch job; every column
+#               documented; the data-contract tests and compatibility check; and the
+#               publish gate blocking bad inputs. Every package is pinned.
 #   large-images  weekly and on demand only: build and scan the Spark and Airflow
 #               images (report-only).
 #
@@ -328,6 +332,97 @@ jobs:
           echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color
+
+  analytics:
+    name: Analytics (dbt, data contract)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9" # the version analytics/constraints.txt was frozen with
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            streaming/requirements.txt
+            analytics/requirements.txt
+            analytics/constraints.txt
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21" # for the batch comparison (Spark)
+      - name: Install dependencies (every version pinned)
+        run: |
+          python -m pip install "pip==26.3.1"
+          pip install -r requirements.txt -r streaming/requirements.txt \
+            -r analytics/requirements.txt -c analytics/constraints.txt
+      - name: Fail if an installed package is not pinned
+        run: |
+          python - <<'EOF'
+          import re
+          import sys
+          from importlib.metadata import distributions
+
+          def norm(name):
+              return re.sub(r"[-_.]+", "-", name).lower()
+
+          pinned = {}
+          for line in open("analytics/constraints.txt", encoding="utf-8"):
+              line = line.split("#")[0].strip()
+              if line:
+                  name, version = line.split("==")
+                  pinned[norm(name)] = version
+          problems = []
+          for dist in distributions():
+              name = norm(dist.metadata["Name"])
+              if name in ("pip", "setuptools", "wheel"):
+                  continue
+              if pinned.get(name) != dist.version:
+                  problems.append(f"{name}=={dist.version} (pinned: {pinned.get(name)})")
+          for problem in problems:
+              print(f"::error title=Unpinned package::{problem}")
+          sys.exit(1 if problems else 0)
+          EOF
+      - name: Generate the sample
+        run: python analytics/generate_sample.py
+      - name: Freshness, build, test and publish (dbt)
+        run: python analytics/pipeline.py
+      - name: Same numbers as the Spark batch job
+        run: python analytics/compare_with_batch.py
+      - name: Every model and column documented
+        run: python analytics/check_docs.py
+      - name: Contract and quality-check tests (pytest)
+        run: python -m pytest analytics/tests -rs --junitxml=analytics-results.xml
+      - name: Fail if any test was skipped
+        if: always()
+        run: |
+          python - <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("analytics-results.xml").getroot()
+          cases = list(root.iter("testcase"))
+          skipped = [case.get("name") for case in cases if case.find("skipped") is not None]
+          print(f"{len(cases)} tests, {len(skipped)} skipped")
+          for name in skipped:
+              print(f"::error title=Skipped test::{name}")
+          sys.exit(1 if skipped else 0)
+          EOF
+      - name: Contract compatibility check
+        run: |
+          contracts=analytics/contracts
+          python "$contracts/compatibility.py" "$contracts/pings.v1.schema.json" "$contracts/examples/compatible-add-optional-field.schema.json"
+          for example in breaking-remove-field breaking-retype-field; do
+            if python "$contracts/compatibility.py" "$contracts/pings.v1.schema.json" "$contracts/examples/$example.schema.json"; then
+              echo "::error title=Contract check::$example was accepted but is a breaking change"
+              exit 1
+            fi
+          done
+      - name: Publish gate blocks bad inputs
+        run: python analytics/check_publish_gate.py
 
   large-images:
     name: Scan ${{ matrix.name }} image (weekly, report-only)

@@ -1,0 +1,32 @@
+name: geopulse_analytics
+version: "1.0.0"
+config-version: 2
+profile: geopulse_analytics
+
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [data_tests]
+target-path: target
+clean-targets: [target]
+
+flags:
+  send_anonymous_usage_stats: false # nothing is sent to outside services
+  version_check: false
+
+vars:
+  # A trip ends when a vehicle sends nothing for longer than this (see fact_trips).
+  trip_gap_minutes: 5
+  # The batch job's thresholds (streaming/batch_analytics.py).
+  late_after_seconds: 90
+  on_time_limit_seconds: 45
+  # The service area: the simulator's box around Manhattan, with a small margin.
+  service_area: {lat_min: 40.69, lat_max: 40.81, lon_min: -74.03, lon_max: -73.89}
+
+models:
+  geopulse_analytics:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
