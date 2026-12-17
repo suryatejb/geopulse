@@ -116,7 +116,7 @@ def test_table_marks_the_stop_step():
          "writer_cores": 0.9, "k6_cores": 0.6, "writer_batch": 500},
     ]
     table = load_check.format_table(steps).splitlines()
-    assert table[0].split()[:3] == ["WRITERS", "STORE", "TARGET/S"]
+    assert table[0].split()[:5] == ["WRITERS", "STORE", "API", "PODS", "TARGET/S"]
     assert table[1].endswith("pass") and table[2].endswith("STOP")
     assert "9,000" in table[2]
     # Ladder steps (no writer_batch) store one ping at a time; follow-up steps say batch size.

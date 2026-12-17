@@ -17,18 +17,19 @@ the ALB), so the load generator never competes with GeoPulse for CPU.
             Per step: k6's numbers, Kafka lag and writer count every 15 s, rows stored per
             second (writers' Kafka offsets), the API's own p95, and CPU and memory per
             component and node, all over the last 2 minutes of sending.
-  FollowUp  A second ladder with the writers in batch mode (-WriterBatchSize, default 500),
-            the only change: from -Rate (default: the rate where the latest ladder
-            stopped) up through the remaining -Rates, same hold and stop rules, stopping
-            at the first failing step. Afterwards the writers go back to one ping at a
-            time. Prints both ladders in one table.
+  FollowUp  A second ladder with one change (-Change): the writers in batch mode
+            (WriterBatch, -WriterBatchSize, default 500) or more API pods (ApiReplicas,
+            -ApiReplicas, default 4). From -Rate (default: the rate where the latest
+            ladder stopped) up through the remaining -Rates, same hold and stop rules,
+            stopping at the first failing step. Afterwards the change is undone. Prints
+            both ladders in one table.
   ZeroLoss  For the highest passing step of the ladder and of the follow-up (or -RunId): waits
             until the writers have caught up, then looks up every ping k6 sent in Citus
             (load_check.py pairs): 0 lost, 0 unexpected, 0 duplicates.
 
 Results (k6 logs and one JSON line per step) go to %LOCALAPPDATA%\geopulse-load, outside
 the repository. Nothing here prints a password, a Secret or the ALB address. Prometheus is
-read through the Kubernetes API (no port-forward); Citus through psql in its pod.
+read with promtool in its pod (no port-forward); Citus through psql in its pod.
 
 -Local runs the same steps on the local kind cluster (no Spot node, small k6 requests),
 for the offline dry run. Example (EKS):
@@ -44,8 +45,13 @@ param(
     # Comma-separated, as text: powershell -File would read 20,40 as the number 2040.
     [string]$Rates = '250,500,750,1000,1500,2000,3000',
     [int]$Rate = 0,
+    # The follow-up's one change: the writers in batch mode, or more API pods.
+    [ValidateSet('WriterBatch', 'ApiReplicas')]
+    [string]$Change = 'WriterBatch',
     [ValidateRange(2, 1000)]
     [int]$WriterBatchSize = 500,
+    [ValidateRange(1, 10)]
+    [int]$ApiReplicas = 4,
     [string]$RunId = '',
     [ValidateRange(30, 600)]
     [int]$HoldSeconds = 180,
@@ -73,7 +79,7 @@ $jobName = 'geopulse-k6'
 $configMap = 'geopulse-k6-script'
 $k6Image = 'grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276'
 $apiUrl = 'http://geopulse-api.geopulse.svc.cluster.local:8000/api/v1/pings'
-$promPath = '/api/v1/namespaces/monitoring/services/geopulse-monitoring-kube-p-prometheus:9090/proxy/api/v1/query'
+$promPod = $null
 $resultsRoot = Join-Path $env:LOCALAPPDATA 'geopulse-load'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $rateList = @($Rates -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { [int]$_ })
@@ -127,16 +133,28 @@ function Invoke-Citus {
 }
 function Get-CitusTotal { return [long](@(Invoke-Citus 'SELECT count(*) FROM pings;')[0]) }
 
-# One Prometheus instant query through the Kubernetes API's service proxy. Returns the
-# result vector (each item: .metric and .value = [time, "number"]).
+# One Prometheus instant query, run by promtool inside the Prometheus pod (kubectl exec goes
+# through the kubelet port, which the EKS control plane can reach; its service proxy to
+# port 9090 is blocked by the node security group). Returns the result vector (each item:
+# .metric and .value = [time, "number"]). Windows PowerShell 5.1 drops double quotes inside
+# native arguments unless they are written as \".
 function Invoke-Prom {
     param([string]$Query, [long]$At = 0)
-    $path = $promPath + '?query=' + [Uri]::EscapeDataString($Query)
-    if ($At -gt 0) { $path += "&time=$At" }
-    $json = Invoke-Quiet 'Prometheus query' { & kubectl get --raw $path }
-    $answer = ($json -join '') | ConvertFrom-Json
-    if ($answer.status -ne 'success') { throw "Prometheus refused: $Query" }
-    return @($answer.data.result)
+    if (-not $script:promPod) {
+        $script:promPod = "$((Invoke-Quiet 'find the Prometheus pod' {
+            & kubectl -n monitoring get pods -l app.kubernetes.io/name=prometheus -o 'jsonpath={.items[0].metadata.name}'
+        }) -join '')"
+        if (-not $script:promPod) { throw 'No Prometheus pod in the monitoring namespace.' }
+    }
+    $expr = if ($PSVersionTable.PSVersion.Major -lt 7) { $Query.Replace('"', '\"') } else { $Query }
+    $time = if ($At -gt 0) { $At } else { Get-Epoch }
+    $json = Invoke-Quiet 'Prometheus query' {
+        & kubectl -n monitoring exec $script:promPod -c prometheus --request-timeout=60s -- `
+            promtool query instant --format=json "--time=$time" http://localhost:9090 $expr
+    }
+    $answer = ConvertFrom-Json ($json -join '')
+    if ($null -eq $answer) { return @() }
+    return @($answer)
 }
 function Get-PromNumber {
     param([string]$Query, [long]$At = 0)
@@ -356,6 +374,7 @@ function Invoke-LoadStep {
     $extra = [ordered]@{
         label            = $Label
         writer_batch     = $WriterBatch
+        api_replicas     = [int]"$((Invoke-Lenient { & kubectl -n $namespace get deployment geopulse-api -o 'jsonpath={.status.readyReplicas}' }) -join '')"
         start_utc        = Format-Utc $start
         end_utc          = Format-Utc $end
         lag_before       = [math]::Round($settled)
@@ -490,10 +509,20 @@ switch ($Test) {
         if (Test-Path -LiteralPath $followFile) { throw "A follow-up already ran for this ladder ($followFile)." }
         $start = Get-Epoch
         $deadline = $start + 60 * $MaxMinutes
-        Write-Step ("Follow-up ladder: the writers in batch mode (WRITER_BATCH_SIZE={0}), everything else unchanged; {1} pings/s, same stop rules" -f `
-            $WriterBatchSize, ($followRates -join ', '))
-        $null = Invoke-Quiet 'kubectl set env' { & kubectl -n $namespace set env "deployment/$writer" "WRITER_BATCH_SIZE=$WriterBatchSize" }
-        $null = Invoke-Quiet 'writer rollout' { & kubectl -n $namespace rollout status "deployment/$writer" --timeout=300s }
+        $apiBefore = [int]"$((Invoke-Quiet 'kubectl get deployment' { & kubectl -n $namespace get deployment geopulse-api -o 'jsonpath={.spec.replicas}' }) -join '')"
+        $batch = 1
+        if ($Change -eq 'WriterBatch') {
+            $batch = $WriterBatchSize
+            Write-Step ("Follow-up ladder: the writers in batch mode (WRITER_BATCH_SIZE={0}), everything else unchanged; {1} pings/s, same stop rules" -f `
+                $WriterBatchSize, ($followRates -join ', '))
+            $null = Invoke-Quiet 'kubectl set env' { & kubectl -n $namespace set env "deployment/$writer" "WRITER_BATCH_SIZE=$WriterBatchSize" }
+            $null = Invoke-Quiet 'writer rollout' { & kubectl -n $namespace rollout status "deployment/$writer" --timeout=300s }
+        } else {
+            Write-Step ("Follow-up ladder: {0} API pods instead of {1}, everything else unchanged; {2} pings/s, same stop rules" -f `
+                $ApiReplicas, $apiBefore, ($followRates -join ', '))
+            $null = Invoke-Quiet 'kubectl scale' { & kubectl -n $namespace scale deployment/geopulse-api "--replicas=$ApiReplicas" }
+            $null = Invoke-Quiet 'API rollout' { & kubectl -n $namespace rollout status deployment/geopulse-api --timeout=300s }
+        }
         $stoppedAt = $null
         try {
             foreach ($stepRate in $followRates) {
@@ -501,27 +530,33 @@ switch ($Test) {
                     Write-Step "Time limit: not starting $stepRate pings/s (the follow-up may take at most $MaxMinutes min)."
                     break
                 }
-                $record = Invoke-LoadStep $stepRate 'follow-up' $followFile $folder $WriterBatchSize
+                $record = Invoke-LoadStep $stepRate 'follow-up' $followFile $folder $batch
                 if (-not $record.passed) { $stoppedAt = $stepRate; break }
             }
             Write-Step 'Waiting for the writers to store everything (lag 0)'
             $null = Wait-LagBelow 1 600 'after the follow-up'
         } finally {
-            Write-Step 'The writers go back to one ping at a time'
-            $null = Invoke-Quiet 'kubectl set env' { & kubectl -n $namespace set env "deployment/$writer" 'WRITER_BATCH_SIZE-' }
-            $null = Invoke-Quiet 'writer rollout' { & kubectl -n $namespace rollout status "deployment/$writer" --timeout=300s }
+            if ($Change -eq 'WriterBatch') {
+                Write-Step 'The writers go back to one ping at a time'
+                $null = Invoke-Quiet 'kubectl set env' { & kubectl -n $namespace set env "deployment/$writer" 'WRITER_BATCH_SIZE-' }
+                $null = Invoke-Quiet 'writer rollout' { & kubectl -n $namespace rollout status "deployment/$writer" --timeout=300s }
+            } else {
+                Write-Step "The API goes back to $apiBefore pods"
+                $null = Invoke-Quiet 'kubectl scale' { & kubectl -n $namespace scale deployment/geopulse-api "--replicas=$apiBefore" }
+                $null = Invoke-Quiet 'API rollout' { & kubectl -n $namespace rollout status deployment/geopulse-api --timeout=300s }
+            }
         }
         $followEnd = Get-Epoch
         $compare = Join-Path $folder 'compare.jsonl'
         $rows = @($ladder | ForEach-Object { $_ | ConvertTo-Json -Compress -Depth 4 }) + @(Get-Content -LiteralPath $followFile)
         [IO.File]::WriteAllLines($compare, [string[]]$rows, $utf8)
         Write-Host ''
-        Write-Host 'The ladder (writers store one ping at a time), then the follow-up (batch mode):'
+        Write-Host "The ladder, then the follow-up ($Change):"
         Show-Table $compare
         $passing = @(Read-Steps $followFile | Where-Object { $_.passed })
         $highest = if ($passing.Count) { ($passing | Sort-Object target_rate | Select-Object -Last 1).target_rate } else { 'none' }
         Write-Host ''
-        Write-Host "Batch mode: highest passing step $highest pings/s. Stopped at: $(if ($stoppedAt) { "$stoppedAt pings/s" } else { 'no stop (all steps passed)' })."
+        Write-Host "Follow-up: highest passing step $highest pings/s. Stopped at: $(if ($stoppedAt) { "$stoppedAt pings/s" } else { 'no stop (all steps passed)' })."
         Write-Host "Grafana range: --from $(Format-Utc ($start - 60)) --to $(Format-Utc ($followEnd + 120))"
     }
 

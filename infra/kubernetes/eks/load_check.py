@@ -168,7 +168,7 @@ def evaluate_step(result, lag_samples, p95_limit_ms, error_limit_pct,
 
 def format_table(steps):
     header = (
-        "WRITERS STORE", "TARGET/S", "SENT/S", "ACCEPTED", "ERRORS", "P50 MS", "P95 MS", "P99 MS",
+        "WRITERS STORE", "API PODS", "TARGET/S", "SENT/S", "ACCEPTED", "ERRORS", "P50 MS", "P95 MS", "P99 MS",
         "LAG END", "WRITERS", "STORED/S", "API CPU", "WRITER CPU", "K6 CPU", "RESULT",
     )
     rows = [header]
@@ -176,6 +176,7 @@ def format_table(steps):
         batch = int(step.get("writer_batch") or 1)
         rows.append((
             "1 at a time" if batch == 1 else f"batches of {batch}",
+            f"{step.get('api_replicas') or '-'}",
             f"{step['target_rate']:,}",
             f"{step['achieved_per_s']:,.0f}",
             f"{step['accepted']:,}",
