@@ -27,7 +27,7 @@ from Spark, read from Redis. Headless browser capture, sped up: frames 5 s apart
 each shown for 0.5 s.*
 
 **Details:** [AWS results](docs/aws-results.md) ·
-[AWS lessons learned](docs/aws-lessons-learned.md) ·
+[AWS lessons learned](docs/aws-lessons-learned.md#highlights) ·
 [Terraform runbook](infra/terraform/aws/README.md) ·
 [Run it locally](docs/local-setup.md) ·
 [Engineering notes](docs/engineering-notes.md)

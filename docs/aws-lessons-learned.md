@@ -5,6 +5,43 @@ EKS, and what each one taught. Measured results are in
 [aws-results.md](aws-results.md). For the local phases, see
 [problems-solutions.md](problems-solutions.md).
 
+## Highlights
+
+Six lessons that matter most, each linked to its full entry:
+
+- **[A health check made an overload worse](#52-the-health-check-turned-an-overloaded-api-into-a-restarting-one)**
+  (Stage 7). At 1,000 pings per second both API pods were at about 0.9 CPU core, the
+  most one Python process can use. The liveness check waited behind the queued
+  requests and failed, Kubernetes restarted the containers 3 and 4 times, and 23.7 %
+  of the pings failed. With 4 pods the same rate had 0 errors. A liveness probe
+  should catch a stuck process, not a busy one.
+- **[The backlog blamed the wrong component](#53-the-autoscaler-removed-writers-in-the-middle-of-the-overload)**
+  (Stage 7). In the same step, KEDA's 5-minute scale-down window ran out in the
+  middle of the overload and it cut the writers from 6 to 2, so the Kafka backlog
+  grew. The writers' CPU (0.1 to 0.27 core each) and the events showed they were not
+  the limit. Read the events before naming the bottleneck.
+- **[A test passed before the restart had happened](#36-the-restart-test-passed-before-the-restart-had-happened)**
+  (Stage 5). The Spark restart test reported recovery in 0 seconds. That was too good
+  to believe, so I checked the cluster: the old driver had finished one more batch
+  while shutting down. The test now waits for a new execution attempt, a new driver
+  pod and a batch newer than that pod.
+- **[A chart showed a CPU spike that never happened](#29-a-grafana-image-showed-a-cpu-jump-that-never-happened)**
+  (Stage 4). A Grafana image captured about 30 seconds before its range ended showed
+  every node jumping to 40 % CPU; the real values were 4 to 8 %. Prometheus answers
+  for future times by extrapolating. The capture tool now refuses a range that has
+  not ended.
+- **[The writers were 3 times faster than estimated](#30-the-writers-were-about-3-times-faster-than-estimated)**
+  (Stage 4). My estimate of 57 pings per second per writer came from two readings
+  taken at different moments; measured on EKS, it was 180 to 190. Before the second
+  run I wrote down a prediction of each scaling step (1 → 5 → 6, lag 0 about a minute
+  after the switch), and the run matched it.
+- **[A valid plan is not proof the account can run it](#1-the-aws-free-plan-blocked-the-node-instance-type)**
+  (Stage 1). The first apply failed after 50 minutes: the AWS Free plan blocks
+  m5.xlarge. I destroyed the partial cluster instead of retrying. Before applying, I
+  now check the account plan, run a dry-run launch for each instance type and read
+  the vCPU quotas; the quota check then caught a 5-vCPU limit the dry run missed
+  ([entry 2](#2-a-5-vcpu-quota-would-have-broken-the-second-attempt)).
+
 Each entry has a status:
 
 - **Encountered:** it happened in a real session. The error text is quoted when a
