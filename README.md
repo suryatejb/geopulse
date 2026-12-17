@@ -1,5 +1,7 @@
 # GeoPulse
 
+[![CI](https://github.com/suryatejb/geopulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/suryatejb/geopulse/actions/workflows/ci.yml)
+
 GeoPulse is a real-time vehicle-tracking data platform. Vehicles send GPS pings to an
 API; Kafka buffers them; a writer stores them in sharded PostgreSQL (Citus); Spark
 turns them into live per-area statistics; and an Iceberg data lake on S3 keeps the
@@ -113,6 +115,10 @@ the billed amounts are in the [results](docs/aws-results.md#billed-cost)).
   sequence numbers and idempotent inserts address this at the database.
 - Kafka decouples ingestion from database writes and can buffer pings during a
   writer outage; the small recovery tests are not a guarantee for every failure.
+- [CI](.github/workflows/ci.yml) checks every push and pull request: lint and all
+  tests on Python 3.11 and 3.12 (none skipped), Terraform validation, the EKS
+  manifests against Kubernetes schemas, the PowerShell scripts on Windows PowerShell
+  5.1, secret and infrastructure scans, an API image scan, and the docs' links.
 
 ## Run it locally
 
@@ -159,7 +165,7 @@ app/         API, models, and database writer
 simulator/   Vehicle ping generator
 streaming/   Spark jobs: live statistics, lake archiver, batch
 infra/       Kubernetes (kind and EKS), Kafka, monitoring, Airflow, Terraform, and load tests
-tools/       Documentation capture tool (images from real, redacted output)
+tools/       Documentation capture tool (images from real, redacted output) and link checker
 tests/       Automated tests
 docs/        Results, lessons learned, local setup, and the engineering notebook
 ```

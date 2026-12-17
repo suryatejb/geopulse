@@ -5,9 +5,9 @@ the areas that matter most for large-scale data and backend systems: lakehouse d
 data modelling and quality, orchestration, streaming correctness, throughput, and
 engineering practice.
 
-**Status:** planned. Nothing in this document has been built yet.
+**Status:** upgrade 6 (CI/CD) is done. The rest of the plan has not been built yet.
 
-Current focus: upgrades 6, 2, 1 and 3, in that order, followed by 12. The rest of the
+Current focus: upgrades 2, 1 and 3, in that order, followed by 12. The rest of the
 plan comes afterwards.
 
 ---
@@ -156,14 +156,35 @@ exactly-once test under failure.
 
 ### 6. CI/CD
 
-GitHub Actions on every push: tests, linting, `terraform validate`, security scanning
-(tfsec or Checkov) and container image scanning.
+**Done.** One GitHub Actions workflow, [ci.yml](../.github/workflows/ci.yml), checks every
+push and pull request to main:
+
+- ruff, then all tests on Python 3.11 (API image) and 3.12 (Spark image), with Java 21
+  and a Redis service; a skipped test fails the job;
+- Terraform: `fmt -check`, then init without a backend and `validate` for every stack;
+- every EKS overlay rendered as `deploy.ps1` does and validated with kubeconform
+  against Kubernetes 1.36 and the operators' schemas;
+- every PowerShell script parsed with Windows PowerShell 5.1, PSScriptAnalyzer at error
+  level, and the docs-capture self-test;
+- a secret scan of the whole history (gitleaks) and an infrastructure scan (Trivy) that
+  fails on any HIGH or CRITICAL finding not accepted, with each accepted finding's
+  reason and files in `.gitleaksignore` and `.trivyignore.yaml`;
+- the API image built and scanned, failing on CRITICAL vulnerabilities with a fix; the
+  Spark and Airflow images are scanned weekly and on demand;
+- the Markdown links and the workflow itself (actionlint).
+
+It needs no AWS access and no secrets. What came up is in
+[the upgrade lessons](upgrade-lessons.md).
 
 ### 7. Security
 
 - Authentication on the ping API (API keys or JWT).
 - TLS with a domain: ACM certificate and Route 53.
 - Secrets Manager instead of Terraform-generated passwords.
+- Container hardening: a `securityContext` for every pod (non-root with numeric IDs,
+  no privilege escalation, dropped capabilities, read-only root filesystem where
+  possible), tested in an EKS session. CI accepts these findings until 2027-03-17
+  ([upgrade lessons, entries 5 and 6](upgrade-lessons.md#5-298-infrastructure-findings-accepted-file-by-file)).
 
 ### 8. Reliability
 
