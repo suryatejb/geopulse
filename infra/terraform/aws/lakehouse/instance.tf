@@ -11,7 +11,8 @@
 # capacity, or interrupts twice, set use_spot = false (on-demand) and apply again.
 #
 # Safety net: the machine shuts itself down after max_hours; because shutdown means
-# terminate here, that also ends the billing for it and its disk.
+# terminate here (always for one-time Spot; set below for on-demand), that also ends
+# the billing for it and its disk.
 
 data "aws_ssm_parameter" "al2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
@@ -25,7 +26,9 @@ resource "aws_instance" "machine" {
   iam_instance_profile   = aws_iam_instance_profile.machine.name
   monitoring             = false
 
-  instance_initiated_shutdown_behavior = "terminate"
+  # On-demand only: AWS refuses to set this on a Spot machine (UnsupportedOperation),
+  # because a one-time Spot machine already terminates when it shuts itself down.
+  instance_initiated_shutdown_behavior = var.use_spot ? null : "terminate"
 
   dynamic "instance_market_options" {
     for_each = var.use_spot ? [1] : []
