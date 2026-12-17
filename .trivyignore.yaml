@@ -32,7 +32,8 @@ misconfigurations:
     statement: >-
       The lakehouse machine (upgrade 1) has a public IP instead of a NAT gateway, which
       would cost more than the machine's Spot price. The security group has no inbound
-      rules and there is no SSH key; access is through SSM only.
+      rules and there is no SSH key; nothing needs to connect to it (it runs the session
+      by itself and reports to S3), and SSM stays available for debugging.
   - id: AWS-0039
     paths:
       - "terraform-aws-modules/eks/aws/main.tf"

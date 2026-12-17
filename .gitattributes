@@ -1,5 +1,6 @@
 streaming/entrypoint.sh text eol=lf
 infra/lakehouse/remote.sh text eol=lf
+infra/terraform/aws/lakehouse/user_data.sh.tftpl text eol=lf
 
 # Images are binary: git must never convert line endings in them or diff them as text.
 *.png binary
