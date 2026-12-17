@@ -4,10 +4,15 @@ variable "region" {
   default     = "us-east-1"
 }
 
-variable "availability_zone" {
-  description = "The one zone that holds the subnet and the machine. us-east-1f because on the first session AWS had no m6i.4xlarge capacity in us-east-1a and named 1b, 1c, 1d and 1f instead. If Spot has no capacity for the instance type here, try another zone or set use_spot = false."
-  type        = string
-  default     = "us-east-1f"
+variable "availability_zones" {
+  description = "Zones the machine may start in (one subnet each). On the first session AWS had no m6i.4xlarge capacity in us-east-1a; with several zones and types, the fleet picks a pool that has capacity. us-east-1e is left out: it offers few of the newer types."
+  type        = list(string)
+  default     = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"]
+
+  validation {
+    condition     = length(var.availability_zones) >= 1 && length(var.availability_zones) <= 6
+    error_message = "Give 1 to 6 zones."
+  }
 }
 
 variable "vpc_cidr" {
@@ -16,14 +21,34 @@ variable "vpc_cidr" {
   default     = "10.41.0.0/16"
 }
 
-variable "instance_type" {
-  description = "The one machine that runs Spark. m6i.4xlarge: 16 vCPUs and 64 GiB of memory, so one Spark driver can hold the shuffles of a few hundred million rows, and the CPU-bound steps (generating rows, the H3 lookup, rewrites) run on twice the cores of an r6i.2xlarge for about the same cost per session."
+variable "instance_types" {
+  description = "Machine types the fleet may choose from: all x86 (the Docker image is built for x86), all with 16 vCPUs and 64 GiB of memory, so the Spark settings in infra/lakehouse/remote.sh (44 GiB driver, 16 cores) fit every one of them. No burstable or flex types: Spark keeps the CPU busy for hours. Keep in step with -InstanceTypes in infra/lakehouse/session.ps1 (its Preflight shows their Spot prices)."
+  type        = list(string)
+  default = [
+    "m6i.4xlarge", "m6a.4xlarge", "m6id.4xlarge", "m6in.4xlarge",
+    "m7i.4xlarge", "m7a.4xlarge",
+    "m5.4xlarge", "m5a.4xlarge", "m5d.4xlarge", "m5n.4xlarge",
+  ]
+
+  validation {
+    condition     = alltrue([for t in var.instance_types : can(regex("^m[5-7][a-z]*\\.4xlarge$", t))]) && length(var.instance_types) >= 1
+    error_message = "Use general-purpose m5, m6 or m7 types in the 4xlarge size (16 vCPUs, 64 GiB)."
+  }
+}
+
+variable "max_price_per_hour" {
+  description = "The fleet launches nothing rather than pay more than this many US dollars an hour for the machine (Spot or on-demand). 0.80 is just above m6i.4xlarge on-demand ($0.768), about three times its recent Spot price."
   type        = string
-  default     = "m6i.4xlarge"
+  default     = "0.80"
+
+  validation {
+    condition     = can(regex("^[0-9]+(\\.[0-9]+)?$", var.max_price_per_hour)) && tonumber(var.max_price_per_hour) > 0 && tonumber(var.max_price_per_hour) <= 1.5
+    error_message = "Use a price above 0 and at most 1.5 dollars an hour."
+  }
 }
 
 variable "use_spot" {
-  description = "Run the machine on Spot (about a third of the on-demand price; AWS may take it back with 2 minutes' notice). Set to false for on-demand if Spot has no capacity or keeps interrupting."
+  description = "Run the machine on Spot (about a third of the on-demand price; AWS may take it back with 2 minutes' notice). Set to false for on-demand if no Spot pool has capacity under max_price_per_hour, or Spot keeps interrupting. The on-demand quota (20 vCPUs) fits the 16-vCPU machine."
   type        = bool
   default     = true
 }
@@ -68,12 +93,29 @@ variable "athena_scan_limit_gb" {
 }
 
 variable "max_hours" {
-  description = "The machine shuts itself down (and, being set to terminate on shutdown, is deleted with its disk) this many hours after it starts, even if teardown is forgotten."
+  description = "Safety net: the machine shuts itself down (which terminates it and deletes its disk) this many hours after it starts, even if the run hangs or teardown is forgotten. Normally it shuts down by itself as soon as the run ends."
   type        = number
   default     = 6
 
   validation {
     condition     = var.max_hours >= 1 && var.max_hours <= 12
     error_message = "Use 1 to 12 hours."
+  }
+}
+
+variable "code_archive" {
+  description = "The code the machine runs: a git archive of one commit, made by infra/lakehouse/session.ps1 -Action Package. Terraform uploads it to the session prefix, and the machine checks its SHA-256 (fixed in the plan) before running it. Relative to this folder, so no local path appears in the plan."
+  type        = string
+  default     = "../../../../.geopulse/lakehouse/code/geopulse.tar.gz"
+}
+
+variable "run_arguments" {
+  description = "Arguments of python -m streaming.lakehouse.main, run once by the machine after it builds the images. The default is the at-scale run: 15,000 vehicles for 7 days at one ping per 5 seconds, about 200 million rows."
+  type        = string
+  default     = "all --vehicles 15000 --days 7 --interval 5 --baseline-files 10000 --repeats 3 --athena-repeats 1"
+
+  validation {
+    condition     = can(regex("^(all|experiments|features|wap)( [a-z0-9.-]+)*$", var.run_arguments))
+    error_message = "Start with all, experiments, features or wap; then only lower-case letters, digits, dots and hyphens, separated by single spaces."
   }
 }

@@ -1,0 +1,56 @@
+#!/bin/bash
+# Start-up script of the lakehouse machine (upgrade 1); runs once, as root, when the
+# machine first starts. Filled in by Terraform (instance.tf): every value is fixed in
+# the plan. It prepares the machine, fetches the code archive, checks it against the
+# SHA-256 in the plan, and hands over to remote.sh session, which runs the session and
+# shuts the machine down. If anything here fails, the machine copies this script's
+# output to the session prefix and shuts down at once.
+set -euo pipefail
+exec > /var/log/geopulse-start.log 2>&1
+
+shutdown -h +${max_minutes} "GeoPulse lakehouse: max_hours reached"
+
+export AWS_REGION=${region}
+status_uri=""
+
+give_up() {
+    echo "start-up failed; shutting down"
+    if [[ -n "$status_uri" ]]; then
+        aws s3 cp --only-show-errors /var/log/geopulse-start.log "$status_uri/start.log" || true
+    fi
+    shutdown -h now "GeoPulse lakehouse: start-up failed"
+}
+trap give_up ERR
+
+# The role's credentials can take a few seconds to work on a new machine.
+account=""
+for attempt in $(seq 1 30); do
+    if account=$(aws sts get-caller-identity --query Account --output text); then
+        break
+    fi
+    sleep 10
+done
+[[ -n "$account" ]]
+bucket="${bucket_prefix}-$account"
+status_uri="s3://$bucket/${session_prefix}/status"
+
+dnf install -y docker
+systemctl enable --now docker
+mkdir -p /data/spark /data/logs /opt/geopulse
+chown 185:185 /data/spark
+
+for attempt in $(seq 1 30); do
+    if aws s3 cp --only-show-errors "s3://$bucket/${session_prefix}/code/geopulse.tar.gz" /data/geopulse.tar.gz; then
+        break
+    fi
+    sleep 10
+done
+echo "${code_sha256}  /data/geopulse.tar.gz" | sha256sum --check
+tar -xzf /data/geopulse.tar.gz -C /opt/geopulse
+echo "code archive verified and unpacked"
+aws s3 cp --only-show-errors /var/log/geopulse-start.log "$status_uri/start.log"
+
+# A service of its own, so the run outlives this script and keeps a journal.
+systemd-run --unit geopulse-session --collect \
+    bash /opt/geopulse/infra/lakehouse/remote.sh session \
+    ${bucket_prefix} ${session_prefix} ${database} ${workgroup} ${region} ${run_arguments}

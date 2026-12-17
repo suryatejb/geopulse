@@ -1,10 +1,13 @@
-# A tiny VPC of its own: one public subnet, an internet gateway, and no NAT gateway
-# (a NAT gateway costs about $0.045 an hour; the machine has a public IP instead).
+# A tiny VPC of its own: one public subnet in each allowed zone (subnets are free; the
+# machine starts in only one of them), an internet gateway, and no NAT gateway (a NAT
+# gateway costs about $0.045 an hour; the machine has a public IP instead).
 #
 # Nothing can connect in: the security group has no inbound rules, and there is no SSH
-# key. I reach the machine through AWS Systems Manager (SSM): its agent on the machine
-# makes outbound HTTPS connections to SSM, and commands come back over them.
-# Outbound traffic is open, for SSM, Docker Hub, Maven Central, Athena and Glue.
+# key. The machine needs no connection from me: it runs the whole session by itself
+# (instance.tf) and reports to S3. The SSM agent on it makes outbound HTTPS connections,
+# so Systems Manager stays available for debugging.
+# Outbound traffic: HTTPS and HTTP only, for S3, Glue, Athena, SSM, Docker Hub, Maven
+# Central, PyPI and the Ubuntu package mirrors.
 
 locals {
   tags = {
@@ -30,12 +33,14 @@ resource "aws_internet_gateway" "this" {
 }
 
 resource "aws_subnet" "public" {
+  for_each = { for index, zone in var.availability_zones : zone => index }
+
   vpc_id                  = aws_vpc.this.id
-  availability_zone       = var.availability_zone
-  cidr_block              = cidrsubnet(var.vpc_cidr, 8, 0)
+  availability_zone       = each.key
+  cidr_block              = cidrsubnet(var.vpc_cidr, 8, each.value)
   map_public_ip_on_launch = true
 
-  tags = { Name = "${local.name}-public" }
+  tags = { Name = "${local.name}-public-${each.key}" }
 }
 
 resource "aws_route_table" "public" {
@@ -50,7 +55,9 @@ resource "aws_route_table" "public" {
 }
 
 resource "aws_route_table_association" "public" {
-  subnet_id      = aws_subnet.public.id
+  for_each = aws_subnet.public
+
+  subnet_id      = each.value.id
   route_table_id = aws_route_table.public.id
 }
 
@@ -75,7 +82,7 @@ resource "aws_security_group" "machine" {
 
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.machine.id
-  description       = "HTTPS: SSM, AWS APIs, Docker Hub, Maven Central, PyPI"
+  description       = "HTTPS: AWS APIs, SSM, Docker Hub, Maven Central, PyPI"
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443

@@ -8,7 +8,9 @@
 #   lake/session-scale-<id>/                    Iceberg table files
 #   lake/session-scale-<id>/athena-results/     Athena query results
 #   lake/session-scale-<id>/code/               the code archive the machine builds from
-#   lake/session-scale-<id>/ssm/                output of the commands sent to the machine
+#   lake/session-scale-<id>/logs/               the full log of each run
+#   lake/session-scale-<id>/status/             status.json and the machine's own logs,
+#                                               updated every two minutes
 #
 # infra/lakehouse/session.ps1 deletes the prefix at teardown, and the bootstrap stack's
 # existing lifecycle rule ("lake/session-", 3 days) deletes anything left behind; no
@@ -71,4 +73,14 @@ resource "aws_athena_workgroup" "lake" {
 
   # Deletes the workgroup even though it has a query history.
   force_destroy = true
+}
+
+# The code the machine runs (see var.code_archive). Uploaded by Terraform, so it is in
+# place before the machine starts; source_hash makes a new archive a planned change.
+resource "aws_s3_object" "code" {
+  bucket       = local.data_bucket_name
+  key          = "${local.session_prefix}/code/geopulse.tar.gz"
+  source       = var.code_archive
+  source_hash  = local.code_sha256
+  content_type = "application/gzip"
 }

@@ -7,7 +7,17 @@ output "region" {
 }
 
 output "instance_id" {
-  value = aws_instance.machine.id
+  description = "The machine the fleet started; null if no pool had capacity under max_price_per_hour."
+  value       = try(aws_ec2_fleet.machine.fleet_instance_set[0].instance_ids[0], null)
+}
+
+output "code_sha256" {
+  description = "SHA-256 of the code archive; the machine refuses to run anything else."
+  value       = local.code_sha256
+}
+
+output "run_arguments" {
+  value = var.run_arguments
 }
 
 output "spot" {
