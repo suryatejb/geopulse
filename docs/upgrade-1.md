@@ -141,7 +141,7 @@ exactly-once test under failure.
 - A liveness check that doesn't restart a pod just for being busy (lesson 52).
 - A new load ladder after each change.
 
-**Prerequisite:** an on-demand vCPU quota increase to about 48 (free to request).
+**Prerequisite:** an on-demand vCPU quota increase to about 48.
 
 **Evidence:** a ladder table per change, showing where each bottleneck moved.
 
@@ -200,14 +200,14 @@ batch).
 
 ---
 
-## Suggested order (about 2–3 months part-time)
+## Suggested order
 
-| Weeks | Work |
+| Step | Work |
 |---|---|
-| 1–2 | Dev machine setup and script porting; CI/CD (6); dbt models and data quality (2) |
-| 3–5 | Lakehouse at scale with Write-Audit-Publish (1); orchestration (3) |
-| 6–8 | Streaming depth with CDC (4); first open-source contribution (12) |
-| 9–10 | 10,000 pings/s (5); security (7) |
+| 1 | Dev machine setup and script porting; CI/CD (6); dbt models and data quality (2) |
+| 2 | Lakehouse at scale with Write-Audit-Publish (1); orchestration (3) |
+| 3 | Streaming depth with CDC (4); first open-source contribution (12) |
+| 4 | 10,000 pings/s (5); security (7) |
 | Optional | ML data pipeline (10); multi-AZ (8); query-engine comparison (11) |
 | Throughout | Written design and posts (13); cost engineering (9) |
 
