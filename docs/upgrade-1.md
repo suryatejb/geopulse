@@ -7,6 +7,9 @@ engineering practice.
 
 **Status:** planned. Nothing in this document has been built yet.
 
+Current focus: upgrades 6, 2, 1 and 3, in that order, followed by 12. The rest of the
+plan comes afterwards.
+
 ---
 
 ## Where GeoPulse stands today
@@ -204,11 +207,12 @@ batch).
 
 | Step | Work |
 |---|---|
-| 1 | Dev machine setup and script porting; CI/CD (6); dbt models and data quality (2) |
-| 2 | Lakehouse at scale with Write-Audit-Publish (1); orchestration (3) |
-| 3 | Streaming depth with CDC (4); first open-source contribution (12) |
-| 4 | 10,000 pings/s (5); security (7) |
-| Optional | ML data pipeline (10); multi-AZ (8); query-engine comparison (11) |
+| 1 | Dev machine setup and script porting; CI/CD (6) |
+| 2 | Data modelling, quality and contracts (2) |
+| 3 | Lakehouse at scale with Write-Audit-Publish (1) |
+| 4 | Orchestration (3) |
+| 5 | Open-source contribution (12) |
+| Later | 10,000 pings/s (5); security (7); streaming depth (4); ML data pipeline (10); multi-AZ (8); query-engine comparison (11) |
 | Throughout | Written design and posts (13); cost engineering (9) |
 
 Each upgrade follows the same pattern as Stages 1–7: offline design and proof first,
