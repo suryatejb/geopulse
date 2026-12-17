@@ -1,6 +1,6 @@
-# GeoPulse: problems and lessons for interviews
+# GeoPulse: problems and lessons
 
-This is a living interview-preparation journal, not a claim that every problem
+This is a living journal of problems and lessons, not a claim that every problem
 has been completely solved. It summarizes documented problems and design
 challenges through November 25, 2026. Add new entries as the project develops.
 For detailed measurements and commands, see the
@@ -9,7 +9,7 @@ For detailed measurements and commands, see the
 ## How to use this file
 
 Each entry explains the **problem**, **investigation**, **response**, and
-**result or limitation**. The interview answer is a starting point: explain
+**result or limitation**. The short answer is a starting point: explain
 what you understand and be honest about your own contribution and any
 assistance you received.
 
@@ -42,7 +42,7 @@ capacity. Tracing showed that 28 failed requests in one Windows run did not
 reach the API or database, but the exact connection-reset cause remains
 unknown. The later k6 test still shared the laptop with the system under test.
 
-**Interview answer:** "Our first benchmark was partly measuring the load
+**Short answer:** "Our first benchmark was partly measuring the load
 generator. We added timing at each stage and moved load generation into the
 cluster before drawing conclusions about the API."
 
@@ -69,7 +69,7 @@ the limiting component in these runs, but we did not profile the exact
 CPU-heavy code. Each rate was measured once on a shared laptop; 500/second
 is a local observed clean rate, not a universal capacity limit.
 
-**Interview answer:** "We expected the database to be the bottleneck, but
+**Short answer:** "We expected the database to be the bottleneck, but
 latency and CPU measurements pointed to the API first. That changed the
 question from 'how do we fix PostgreSQL?' to 'how do we improve ingestion
 and validate the result?'"
@@ -90,7 +90,7 @@ remained the startup check.
 check, but it did **not** solve overload: even `/livez` timed out during
 heavy runs. A cheap probe alone cannot guarantee an overloaded app responds.
 
-**Interview answer:** "We separated liveness from database health to avoid
+**Short answer:** "We separated liveness from database health to avoid
 making every probe depend on the database. The test also showed that health
 checks can still fail if the application itself is saturated."
 
@@ -115,7 +115,7 @@ inserts for pings with the same vehicle and sequence number. Kafka itself may
 still contain duplicates, and a timeout can leave the client unsure of the
 outcome. This is not a blanket exactly-once or no-loss guarantee.
 
-**Interview answer:** "A timeout is an unknown outcome, not proof of failure.
+**Short answer:** "A timeout is an unknown outcome, not proof of failure.
 We used an idempotency key and a database uniqueness constraint so retries
 of the same ping don't create extra rows."
 
@@ -142,7 +142,7 @@ stayed unconfirmed during the interruption and advanced after recovery.
 every failure. Kafka retains messages for a configured time; it is not an
 unlimited buffer.
 
-**Interview answer:** "We decoupled receiving requests from database writes
+**Short answer:** "We decoupled receiving requests from database writes
 with Kafka. We tested recovery by stopping the writer and checking that it
 caught up, while being careful not to claim that one test proves durability
 in every scenario."
@@ -173,7 +173,7 @@ were not measured. The k6 script also allocates more virtual users at higher
 target rates. Repeat and alternate runs before drawing a conclusion; 700
 pings/second was the highest Kafka target tested, not a proven ceiling.
 
-**Interview answer:** "Kafka improved observed request latency in our local
+**Short answer:** "Kafka improved observed request latency in our local
 tests, but acknowledgment and database completion are separate events. We
 also watched consumer lag and avoided treating HTTP success as proof that
 every ping had already reached the database."
@@ -198,7 +198,7 @@ An oversized dead-letter envelope can still exceed Kafka's size limit; the
 writer retries without confirming that source offset, potentially blocking
 later processing. Automatic handling of this case is not implemented.
 
-**Interview answer:** "We distinguished bad data from a temporary database
+**Short answer:** "We distinguished bad data from a temporary database
 outage and preserved the exact bytes of bad messages for diagnosis. We also
 documented that an oversized dead-letter message can block progress."
 
@@ -219,7 +219,7 @@ idempotent.
 data survived a pod restart and Spark resumed from its checkpoint and ingested
 a new batch. It did not test recovery from node or cluster loss.
 
-**Interview answer:** "We used event time rather than just arrival time,
+**Short answer:** "We used event time rather than just arrival time,
 added a watermark to bound late-data handling, and persisted both the Spark
 checkpoint and Redis data. We tested pod-level recovery but haven't proven
 recovery from loss of the whole cluster."
@@ -245,7 +245,7 @@ Windows. During an early isolated Spark test, the pod was OOMKilled at its
 partitions succeeded; because more than one setting changed, that test did
 not isolate which change was responsible.
 
-**Interview answer:** "We worked within a constrained development machine by
+**Short answer:** "We worked within a constrained development machine by
 controlling resource usage and running only the components needed for each
 test, while documenting that local performance isn't production capacity."
 
@@ -284,7 +284,7 @@ resource still reported Ready. Further broker and network fault injection was
 deferred until the resource pressure and operator stability can be assessed;
 the alerts do not by themselves prove why the API request timed out.
 
-**Interview answer:** "An operator continually manages the desired state, so
+**Short answer:** "An operator continually manages the desired state, so
 stopping an operator-managed service requires understanding what the operator
 supports. Scaling this Kafka node pool to zero was invalid; we retained its
 desired configuration and checked recovery after restarting."
@@ -326,7 +326,7 @@ server-side validation, so we used a complete Citus API manifest instead.
 That manifest passed a server-side dry run, which checks the API object but
 does not prove Citus startup, SQL compatibility, or migration correctness.
 
-**Interview answer:** "For the shard migration, we retained the original data
+**Short answer:** "For the shard migration, we retained the original data
 and tested cutover and rollback separately. Comparing the complete datasets
 prevented a stale marker or newer writes from silently hiding divergence."
 
@@ -347,7 +347,7 @@ but a passing Windows test run alone does not validate Spark checkpoint
 behavior. Linux-based tests and the separate Kubernetes recovery test provide
 that coverage; they do not prove recovery from node or cluster loss.
 
-**Interview answer:** "Spark's Windows environment lacked the native Hadoop
+**Short answer:** "Spark's Windows environment lacked the native Hadoop
 support required by the streaming tests. We kept the Windows static checks
 and moved the checkpoint tests to Linux rather than treating skipped tests as
 passing."
@@ -373,7 +373,7 @@ validation, but the timestamp-policy difference remains. A record without
 `recorded_at` can therefore be stored by the database writer but omitted from
 live statistics, with no Spark-side DLQ guarantee.
 
-**Interview answer:** "We found that the database writer's fallback timestamp
+**Short answer:** "We found that the database writer's fallback timestamp
 wasn't safe for deterministic event-time replay. Spark therefore requires an
 explicit timestamp and logs skipped records, but the two consumers still have
 different outcomes for that input. Aligning the producer schema and defining
@@ -399,7 +399,7 @@ isolated topic and Redis instance, instead of changing the broker listeners.
 produced the expected two-vehicle statistics. This did not make the Kafka
 brokers directly accessible from the Windows host.
 
-**Interview answer:** "Reaching a Kafka bootstrap endpoint doesn't guarantee
+**Short answer:** "Reaching a Kafka bootstrap endpoint doesn't guarantee
 that a client can reach the broker addresses returned in metadata. We moved
 the test inside the network where those advertised addresses resolved."
 
@@ -427,7 +427,7 @@ the live Spark application reached `RUNNING`. These fixes addressed the
 observed startup failures; they are not proof that every image or Operator
 version is compatible.
 
-**Interview answer:** "A container image needs to implement the runtime
+**Short answer:** "A container image needs to implement the runtime
 contract of the orchestrator launching it. We diagnosed startup, filesystem,
 and line-ending failures separately rather than assuming a working local
 Spark command would work under the Operator."
@@ -453,7 +453,7 @@ Redis retained its statistics after a pod restart, and Spark resumed from its
 checkpoint and processed another batch. This tested pod-level recovery, not
 loss of the node or cluster.
 
-**Interview answer:** "A checkpoint's durability and its accessibility to
+**Short answer:** "A checkpoint's durability and its accessibility to
 all processes that need it are different requirements. We fixed the missing
 executor mount and verified restart behavior with an isolated recovery test."
 
@@ -477,7 +477,7 @@ an average speed of 30 km/h in the dashboard. The test confirmed that path for
 the controlled input; a no-data response for a different area or minute is
 not necessarily a failure.
 
-**Interview answer:** "I separated service health from data-flow health: a
+**Short answer:** "I separated service health from data-flow health: a
 dashboard can be up even when its streaming source receives no events. We
 verified ingestion mode and followed controlled events through each stage."
 
@@ -499,7 +499,7 @@ workflow runs the producer inside the cluster where Kafka is reachable.
 2 skipped. The default collection behavior remains, and excluding the utility
 does not validate the live producer or Kafka integration.
 
-**Interview answer:** "Our default test discovery included a live producer,
+**Short answer:** "Our default test discovery included a live producer,
 so collection unexpectedly needed Kafka. We separated the offline regression
 run from the cluster-side integration check and reported the limitation."
 
@@ -518,7 +518,7 @@ from the chart script rather than editing only the generated image.
 changing the underlying benchmark values. Future chart changes should still be
 checked visually.
 
-**Interview answer:** "Benchmark results need to be understandable as well as
+**Short answer:** "Benchmark results need to be understandable as well as
 correct. We fixed the chart in its source so regeneration preserves the fix."
 
 Evidence: [chart script](plot_benchmark_chart.py) and
@@ -538,7 +538,7 @@ block also calls `kubectl` directly.
 but the exact Quickstart has not been run end to end on a clean cluster. A
 fresh-install smoke test remains a follow-up, not a verified success.
 
-**Interview answer:** "We checked which commands set their own cluster context
+**Short answer:** "We checked which commands set their own cluster context
 and distinguished static validation from an actual clean-install test."
 
 Evidence: [Quickstart](../README.md#quickstart),
@@ -566,7 +566,7 @@ rollback comparison; both refusal and successful rollback were then exercised.
 divergent databases. Kafka writer integration with Citus remains untested and
 is not provided by the current deployment.
 
-**Interview answer:** "A marker tells you a migration ran, not that two
+**Short answer:** "A marker tells you a migration ran, not that two
 databases still match. We verified the actual data, tested both safe and
 refused rollback paths, and prevented another deployment script from bypassing
 the guard."
@@ -601,7 +601,7 @@ pending-message test confirmed that the check times out instead of declaring
 the writer drained. Other producers and consumers must be stopped separately,
 and messages already lost to retention cannot be recovered by this check.
 
-**Interview answer:** "Before testing the new storage path, we checked the
+**Short answer:** "Before testing the new storage path, we checked the
 existing consumer offsets and used an isolated topic for an end-to-end test.
 Before changing modes, we also made draining explicit so Kafka acknowledgments
 are not mistaken for completed database writes."
@@ -625,7 +625,7 @@ Kafka mode, an HTTP acknowledgment and a database write happen at different
 times, so the row-count difference during a run is not proof of per-ping
 delivery.
 
-**Interview answer:** "After changing the storage backend, we checked that the
+**Short answer:** "After changing the storage backend, we checked that the
 benchmark was still measuring the system under test rather than the old
 database. We verified the new measurement path with a small run before making
 any performance claims."
@@ -650,7 +650,7 @@ proof that every individual ping arrived. In a separate direct-write Citus
 run at a 600/s target, 7.77% of requests failed and 2,293 iterations were
 dropped; those modes and runs were not a controlled comparison.
 
-**Interview answer:** "Kafka gave a fast acknowledgment, but the writer had
+**Short answer:** "Kafka gave a fast acknowledgment, but the writer had
 thousands of offsets left after the load stopped. We waited for the consumer
 to catch up and checked storage separately instead of equating HTTP latency
 with completed database writes."
@@ -684,7 +684,7 @@ were changed.
 then run `infra/kubernetes/phase5/deploy.ps1`. Live KEDA installation,
 backlog-driven scaling, and recovery measurements still need to be verified.
 
-**Interview answer:** "I prepared and validated a guarded, Terraform-managed
+**Short answer:** "I prepared and validated a guarded, Terraform-managed
 KEDA scaler, but I did not claim live behavior from configuration alone. The
 local cluster was offline, so I left installation and scaling measurements as
 follow-up validation."
@@ -735,7 +735,7 @@ Operator Deployments back to one, then reapply the Phase 3 SparkApplication
 manifest. Kafka retention is 24 hours, so prolonged Spark downtime may omit
 live-statistics windows.
 
-**Interview answer:** "I checked cluster readiness, Kafka, Citus, Helm, and
+**Short answer:** "I checked cluster readiness, Kafka, Citus, Helm, and
 host memory before deploying KEDA. Because Kubernetes 1.37 is outside KEDA
 2.21.1's tested range, I used an explicit opt-in and kept the default guard
 strict. The ScaledObject and HPA became ready, but I did not claim load-driven
@@ -774,7 +774,7 @@ marking Phase 5 complete. The HPA held two replicas through its ten-minute
 stabilization window, then returned to one ready writer. Do not treat this
 overloaded API run as a capacity result.
 
-**Interview answer:** "KEDA scaled on Kafka lag as configured, but a bounded
+**Short answer:** "KEDA scaled on Kafka lag as configured, but a bounded
 end-to-end load test exposed API saturation and a writer exit during consumer
 rebalancing. I fixed the writer's handling of the commit error and added a
 regression test; deployment and safe recovery validation remain before I claim
@@ -808,7 +808,7 @@ statement in the database initialization transaction. Image
 all 12,000 records were stored exactly once, and no database deadlock occurred.
 That run exposed a separate unhandled commit error, tracked in problem 29.
 
-**Interview answer:** "Scaling Kafka writers to six exposed concurrent schema
+**Short answer:** "Scaling Kafka writers to six exposed concurrent schema
 initialization deadlocking on PostgreSQL DDL. I centralized the initializer
 and serialized it with a transaction advisory lock; the six-writer validation
 confirmed that the DDL deadlock no longer recurs."
@@ -842,7 +842,7 @@ from one to six Ready writers, lag drained to zero, all keys were unique, and
 no writer restarted. The test rows were removed and verified absent; KEDA was
 restored to min one/max six and the 600-second stabilization window.
 
-**Interview answer:** "The schema-lock fix eliminated the six-pod DDL
+**Short answer:** "The schema-lock fix eliminated the six-pod DDL
 deadlock, but scale-up then exposed a second rebalance case where a commit
 target was no longer assigned. I handle only that known assignment error and
 keep unexpected illegal states visible; the final six-writer run completed
@@ -973,7 +973,7 @@ Spark-side hour check passes. This was a local test interpretation issue, not
 evidence of a production timestamp defect; the backfill has not yet been
 written to Iceberg.
 
-**Interview answer:** "Spark's SQL timezone and Python's displayed datetime
+**Short answer:** "Spark's SQL timezone and Python's displayed datetime
 were not the same view of the timestamp. We asserted event hours in Spark
 under UTC instead of deriving them from a timezone-naive collected value."
 
@@ -990,6 +990,6 @@ How we investigated it:
 What we changed:
 How we verified it:
 Result and remaining limitations:
-Interview answer:
+Short answer:
 Evidence (files, tests, or measurements):
 ```
