@@ -1863,7 +1863,7 @@ next steps, in the order I would take them:
 - **CI.** Run the unit tests, `terraform validate`, the kustomize builds, the
   PowerShell parse check and the capture tool's self-test on every push.
 - **Update the kind Airflow.** The EKS Airflow uses job templates from a ConfigMap; the
-  kind manifests do not yet (see the README's Phase 7 section).
+  kind manifests do not yet (see [Phase 7 in the local setup](local-setup.md#phase-7-data-lake-and-batch-analytics)).
 - **Make the scripts stderr-safe.** `deploy.ps1` and `remove.ps1` must be run through
   `cmd` with the output redirected there, because in Windows PowerShell 5.1 a native
   tool's warning on stderr can stop them (entry 37). Fixing that in the scripts would

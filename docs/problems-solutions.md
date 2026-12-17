@@ -352,7 +352,7 @@ support required by the streaming tests. We kept the Windows static checks
 and moved the checkpoint tests to Linux rather than treating skipped tests as
 passing."
 
-Evidence: [Phase 3 test notes](../README.md#phase-3-live-statistics) and
+Evidence: [Phase 3 test notes](local-setup.md#phase-3-live-statistics) and
 [Phase 3 recovery details](engineering-notes.md#phase-3-live-statistics).
 
 ## 13. The database writer and Spark had different timestamp rules
@@ -541,7 +541,7 @@ fresh-install smoke test remains a follow-up, not a verified success.
 **Short answer:** "We checked which commands set their own cluster context
 and distinguished static validation from an actual clean-install test."
 
-Evidence: [Quickstart](../README.md#quickstart),
+Evidence: [Quickstart](local-setup.md#quickstart),
 [deployment script](../infra/kubernetes/phase1/deploy.ps1), and
 [load-test script](../infra/loadtest/run.ps1).
 
