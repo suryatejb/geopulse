@@ -92,7 +92,7 @@ The tests:
 [compare_with_batch.py](compare_with_batch.py) runs the real Spark code (`streaming.batch_analytics.cell_minute_stats`) on the sample:
 
 - **On deduplicated input**, every column of all 44,276 cell-minute rows equals `agg_cell_minute_stats`.
-- **On the raw input**, the vehicle and speed columns still match. The batch job's `ping_count` is higher by exactly the duplicates planted (431), and its late count by 4. The batch job doesn't deduplicate, so a retried message is counted twice. That's a finding about the batch job, not changed here.
+- **On the raw input** (431 duplicates planted), every column still matches: 225,518 pings, 684 late and 229 borderline on both sides. Since upgrade 1 the batch job keeps only the first copy of each ping to reach Kafka, as the writer does ([upgrade lessons, entry 8](../docs/upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)). Before that, a retried message was counted twice.
 
 ## Data contract
 

@@ -310,3 +310,64 @@ def test_cell_minute_stats_apply_the_live_rule_and_flag_late_pings(
     quiet = next(row for cell, row in rows.items() if cell != "882a107289fffff")
     assert (quiet.vehicle_count, quiet.late_pings) == (1, 1)
     assert (quiet.on_time_vehicle_count, quiet.on_time_average_speed_kmh) == (0, None)
+
+
+def test_batch_reports_count_a_retried_ping_once(spark: SparkSession) -> None:
+    """Planted duplicates (upgrade lessons, entry 8): each ping counts once, with the
+    arrival time of its first copy; a backfill row that reuses a real ping's vehicle ID
+    and sequence number is a different ping and still counts."""
+    from streaming.batch_analytics import cell_minute_stats
+
+    base = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc).timestamp()
+
+    def message(topic, partition, offset, vehicle, sequence, recorded, delay, speed=30.0):
+        recorded_at = datetime.fromtimestamp(base + recorded, timezone.utc)
+        arrived = datetime.fromtimestamp(base + recorded + delay, timezone.utc)
+        return (topic, partition, offset, arrived, vehicle, sequence, 40.7128, -74.006,
+                speed, recorded_at)
+
+    events = spark.createDataFrame(
+        [
+            message("pings", 0, 10, "a", 1, 5, 0.5),       # on time
+            message("pings", 0, 11, "a", 1, 5, 20.5),      # its retry, 20 s later
+            message("pings", 1, 20, "b", 1, 10, 60),       # borderline
+            message("pings", 1, 21, "b", 1, 10, 100),      # its retry would look late
+            message("pings", 2, 30, "c", 1, 15, 200),      # late
+            message("pings", 2, 31, "c", 1, 15, 230),      # its retry
+            message("pings", 2, 32, "c", 1, 15, 260),      # and a second retry
+            message("backfill-run1", 0, 0, "a", 1, 50, 0, speed=90.0),  # not a retry
+        ],
+        "source_topic string, source_partition int, source_offset long, "
+        "kafka_timestamp timestamp, vehicle_id string, sequence_number long, "
+        "latitude double, longitude double, speed_kmh double, recorded_at timestamp",
+    )
+    day = date(2026, 1, 1)
+
+    [stats] = cell_minute_stats(events, start_date=day, end_date=day).collect()
+    # 4 pings: a, b, c from Kafka and the backfill row; 3 retries are not counted.
+    assert stats.ping_count == 4
+    assert (stats.late_pings, stats.borderline_pings) == (1, 1)
+    # Vehicles a (latest: the backfill row at 90 km/h), b and c.
+    assert (stats.vehicle_count, stats.average_speed_kmh) == (3, 50.0)
+    assert (stats.on_time_vehicle_count, stats.on_time_average_speed_kmh) == (1, 90.0)
+
+    [busiest] = busiest_cells(events, start_date=day, end_date=day, limit=1).collect()
+    assert busiest.ping_count == 4
+    [hour] = hourly_traffic_heatmap(events, start_date=day, end_date=day).collect()
+    assert (hour.event_hour_utc, hour.ping_count) == (10, 4)
+
+
+def test_the_first_copy_to_reach_kafka_is_kept(spark: SparkSession) -> None:
+    """The kept copy is the earliest by Kafka time, then partition and offset: the one
+    the writer stored. Here the retry has the lower offset but arrived later."""
+    from streaming.batch_analytics import _first_copy_of_each_ping
+
+    first = datetime(2026, 1, 1, 10, 0, 1, tzinfo=timezone.utc)
+    later = datetime(2026, 1, 1, 10, 0, 9, tzinfo=timezone.utc)
+    events = spark.createDataFrame(
+        [("pings", 0, 7, later, "a", 1), ("pings", 0, 8, first, "a", 1)],
+        "source_topic string, source_partition int, source_offset long, "
+        "kafka_timestamp timestamp, vehicle_id string, sequence_number long",
+    )
+    [kept] = _first_copy_of_each_ping(events).collect()
+    assert kept.source_offset == 8

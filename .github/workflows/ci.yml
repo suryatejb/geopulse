@@ -144,7 +144,7 @@ jobs:
       # committed); -lockfile=readonly would make validate reject the Linux provider.
       - name: Init and validate every stack (no backend, no AWS credentials)
         run: |
-          for stack in infra/terraform/aws/bootstrap infra/terraform/aws infra/terraform/phase5; do
+          for stack in infra/terraform/aws/bootstrap infra/terraform/aws infra/terraform/aws/lakehouse infra/terraform/phase5; do
             echo "::group::$stack"
             terraform -chdir="$stack" init -backend=false -input=false -no-color
             terraform -chdir="$stack" validate -no-color

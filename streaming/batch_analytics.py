@@ -1,6 +1,6 @@
 from datetime import date
 
-from pyspark.sql import DataFrame, functions as F
+from pyspark.sql import DataFrame, Window, functions as F
 from pyspark.sql.types import StringType
 
 from app.geo import location_cell
@@ -23,14 +23,43 @@ def _valid_pings(events: DataFrame) -> DataFrame:
     )
 
 
+# A retried API request puts the same ping on Kafka twice. The writer stores it once
+# (the database's unique key is vehicle_id + sequence_number); the archive keeps every
+# message. Every report therefore keeps one copy per ping: the first to reach Kafka,
+# which is the copy the writer stored (both copies share a key, so a partition, and
+# the writer reads a partition in offset order).
+#
+# The key includes source_topic: a backfill run writes synthetic rows under its own
+# topic name ("backfill-<run id>"), and those may reuse a real ping's vehicle ID and
+# sequence number without being the same ping.
+_PING_IDENTITY = ("source_topic", "vehicle_id", "sequence_number")
+_ARRIVAL_ORDER = ("kafka_timestamp", "source_partition", "source_offset")
+
+
+def _first_copy_of_each_ping(events: DataFrame) -> DataFrame:
+    """One row per ping: the copy that reached Kafka first."""
+    identity = [c for c in _PING_IDENTITY if c in events.columns]
+    # Copies differ only in when they arrived, so without arrival columns (tests that
+    # build pings by hand) any copy gives the same report.
+    arrival = [c for c in _ARRIVAL_ORDER if c in events.columns] or ["recorded_at"]
+    first = Window.partitionBy(*identity).orderBy(*arrival)
+    return (
+        events.withColumn("_copy", F.row_number().over(first))
+        .where(F.col("_copy") == 1)
+        .drop("_copy")
+    )
+
+
 def _within_period(events: DataFrame, start_date: date, end_date: date) -> DataFrame:
+    """Valid pings recorded in the period, each counted once."""
     _validate_period(start_date, end_date)
-    return _valid_pings(events).where(
+    in_period = _valid_pings(events).where(
         F.to_date("recorded_at").between(
             F.lit(start_date.isoformat()).cast("date"),
             F.lit(end_date.isoformat()).cast("date"),
         )
     )
+    return _first_copy_of_each_ping(in_period)
 
 
 def _with_h3_cell(events: DataFrame) -> DataFrame:
@@ -101,6 +130,9 @@ def cell_minute_stats(
     minute, each vehicle's latest ping (by recorded_at, then sequence number, then
     speed); vehicles = number of vehicles, average = mean of their latest speeds. The
     batch has no watermark, so late pings count here; the live job drops them.
+
+    Each ping is counted once, however many times it reached Kafka (see
+    _first_copy_of_each_ping).
 
     Also computed, to explain every difference from the live numbers:
       late_pings / borderline_pings  how many pings arrived late (or near the line);

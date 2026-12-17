@@ -19,6 +19,20 @@ misconfigurations:
       Nodes download images and call AWS services through the NAT gateway. Restricting
       egress needs VPC endpoints and an allowlist, planned with the multi-AZ and security
       upgrades.
+  - id: AWS-0104
+    paths:
+      - "infra/terraform/aws/lakehouse/network.tf"
+    statement: >-
+      The lakehouse machine (upgrade 1) may connect out on ports 443 and 80 only, to
+      reach SSM, AWS APIs, Docker Hub, Maven Central, PyPI and Ubuntu's package mirrors,
+      whose addresses are not fixed. Nothing can connect in.
+  - id: AWS-0164
+    paths:
+      - "infra/terraform/aws/lakehouse/network.tf"
+    statement: >-
+      The lakehouse machine (upgrade 1) has a public IP instead of a NAT gateway, which
+      would cost more than the machine's Spot price. The security group has no inbound
+      rules and there is no SSH key; access is through SSM only.
   - id: AWS-0039
     paths:
       - "terraform-aws-modules/eks/aws/main.tf"
@@ -34,6 +48,7 @@ misconfigurations:
   - id: AWS-0178
     paths:
       - "terraform-aws-modules/vpc/aws/main.tf"
+      - "infra/terraform/aws/lakehouse/network.tf"
     statement: >-
       No VPC flow logs: the network exists only during a session, and the log group would
       outlive it (lessons learned, entry 11).
@@ -97,6 +112,12 @@ misconfigurations:
     statement: >-
       Kubernetes ignores Docker's HEALTHCHECK; the pods use liveness and readiness probes
       instead.
+  - id: DS-0026
+    paths:
+      - "infra/lakehouse/Dockerfile"
+    statement: >-
+      The lakehouse image runs one batch step and exits (upgrade 1); there is no
+      long-running service to health-check.
   - id: KSV-0001
     paths:
       - "infra/kubernetes/eks/airflow/airflow.yaml"
