@@ -128,15 +128,21 @@ resource "aws_ec2_fleet" "machine" {
     total_target_capacity        = 1
   }
 
+  # single_instance_type: the provider always sends a minimum target capacity (0 when
+  # not set) with these blocks, and AWS accepts one only for a single-type or
+  # single-zone fleet (InvalidParameterCombination otherwise). With one machine it
+  # changes nothing: the fleet still chooses among every type and zone above.
   spot_options {
     allocation_strategy            = "price-capacity-optimized"
     instance_interruption_behavior = "terminate"
     max_total_price                = var.max_price_per_hour
+    single_instance_type           = true
   }
 
   on_demand_options {
-    allocation_strategy = "lowestPrice"
-    max_total_price     = var.max_price_per_hour
+    allocation_strategy  = "lowestPrice"
+    max_total_price      = var.max_price_per_hour
+    single_instance_type = true
   }
 
   tags = { Name = local.name }
