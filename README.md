@@ -149,7 +149,8 @@ and the local results are in [docs/local-setup.md](docs/local-setup.md).
   for the DAG's new job templates.
 - Next steps (scaling toward 10,000 vehicles, multiple Availability Zones, TLS and a
   domain, Secrets Manager, CI) are in
-  [What I'd do next](docs/aws-lessons-learned.md#what-id-do-next).
+  [What I'd do next](docs/aws-lessons-learned.md#what-id-do-next), and developed
+  further in [the upgrade plan](docs/upgrade-1.md).
 
 ## Repository layout
 

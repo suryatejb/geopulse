@@ -1870,7 +1870,8 @@ about 10 % of the 10,000-vehicle target. Every accepted ping in the two steps ch
 ## What I'd do next
 
 GeoPulse on EKS is a learning setup, built and destroyed each session. These are the
-next steps, in the order I would take them:
+next steps, in the order I would take them. [The upgrade plan](upgrade-1.md) develops
+them further, with goals, evidence and an order of work:
 
 - **Scale the ingest path towards 10,000 vehicles.** Run the writers in batch mode on
   EKS (built and tested, entry 54); give the `pings` topic more partitions so more
