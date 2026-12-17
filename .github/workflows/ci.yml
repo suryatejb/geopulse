@@ -132,11 +132,15 @@ jobs:
           terraform_wrapper: false
       - name: Format check
         run: terraform fmt -check -recursive -diff infra/terraform
+      # init installs exactly the provider versions in each .terraform.lock.hcl and checks
+      # every download against its checksums. The lock files hold only a Windows checksum
+      # for the unpacked provider, so init adds the Linux one to the runner's copy (never
+      # committed); -lockfile=readonly would make validate reject the Linux provider.
       - name: Init and validate every stack (no backend, no AWS credentials)
         run: |
           for stack in infra/terraform/aws/bootstrap infra/terraform/aws infra/terraform/phase5; do
             echo "::group::$stack"
-            terraform -chdir="$stack" init -backend=false -lockfile=readonly -input=false -no-color
+            terraform -chdir="$stack" init -backend=false -input=false -no-color
             terraform -chdir="$stack" validate -no-color
             echo "::endgroup::"
           done
@@ -265,6 +269,7 @@ jobs:
       - name: Secret scan of every commit (gitleaks)
         run: gitleaks git --redact --no-banner --verbose --exit-code 1 .
       - name: Infrastructure scan (Trivy config, report-only)
+        if: ${{ !cancelled() }} # also when the secret scan has failed
         run: |
           trivy config --exit-code 0 --format table --output trivy-config.txt .
           cat trivy-config.txt
