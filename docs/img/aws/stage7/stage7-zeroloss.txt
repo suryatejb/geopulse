@@ -1,0 +1,26 @@
+# Zero loss: every ping k6 sent, looked up in Citus
+# rendered from real terminal output, recorded 2026-12-17 00:17 UTC
+PS> powershell -File infra\kubernetes\eks\load-tests.ps1 -Test ZeroLoss
+[00:17:46] Waiting until the writers have stored everything (Kafka lag 0)
+
+[00:17:48] Run s750-1ee0c2: every ping k6 sent, looked up in Citus
+Pings sent (k6)                            135,001
+Accepted by the API (k6)                   135,001
+Refused or unanswered (k6, all logged: yes)      0
+Rows in Citus for this run                 135,001
+Lost (accepted, not in Citus)                    0
+Unexpected (in Citus, never sent)                0
+Duplicates (same ping twice in Citus)            0
+Stored although k6 saw no answer                 0  (not an error)
+RESULT: PASS sent=135001 accepted=135001 stored=135001 lost=0 unexpected=0 duplicates=0
+
+[00:17:51] Run s1000-e64a01: every ping k6 sent, looked up in Citus
+Pings sent (k6)                            180,001
+Accepted by the API (k6)                   180,001
+Refused or unanswered (k6, all logged: yes)      0
+Rows in Citus for this run                 180,001
+Lost (accepted, not in Citus)                    0
+Unexpected (in Citus, never sent)                0
+Duplicates (same ping twice in Citus)            0
+Stored although k6 saw no answer                 0  (not an error)
+RESULT: PASS sent=180001 accepted=180001 stored=180001 lost=0 unexpected=0 duplicates=0

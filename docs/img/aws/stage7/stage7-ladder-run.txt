@@ -1,0 +1,70 @@
+# Rate ladder, writers one ping at a time, 2 API pods: k6 on the Spot node, 3 minutes per step
+# rendered from real terminal output, recorded 2026-12-16 23:43-23:58 UTC
+PS> powershell -File infra\kubernetes\eks\load-tests.ps1 -Test Ladder
+[23:43:31] Ladder: 250, 500, 750, 1000, 1500, 2000, 3000 pings/s, 180 s each; stop at errors > 1%, p95 > 250 ms, or lag still growing (>= 2,000 and +1,000 in 60 s); whole run at most 60 min
+[23:43:31] ladder: 250 pings/s for 180 s (250 vehicles, run ID s250-95f1c5)
+[23:43:57]   t+ 15 s  Kafka lag    1,077  writers 2
+[23:44:15]   t+ 33 s  Kafka lag    2,494  writers 2
+[23:44:32]   t+ 51 s  Kafka lag      875  writers 2
+[23:44:50]   t+ 68 s  Kafka lag        2  writers 2
+[23:45:07]   t+ 86 s  Kafka lag        2  writers 2
+[23:45:25]   t+103 s  Kafka lag        3  writers 2
+[23:45:43]   t+121 s  Kafka lag        8  writers 2
+[23:46:00]   t+138 s  Kafka lag        3  writers 2
+[23:46:18]   t+156 s  Kafka lag        2  writers 2
+[23:46:36]   t+174 s  Kafka lag        4  writers 2
+[23:46:53]   t+191 s  Kafka lag        0  writers 2
+[23:47:16] 250/s: sent 250/s, accepted 45,001, errors 0.0%, p50/p95/p99 3.2/6.5/14.4 ms, API p95 5 ms, lag 4, writers 2, stored 250/s -> pass
+  CPU cores: API 0.48, writers 0.46, Kafka 0.8, Citus 0.29, Spark 1.71, k6 0.1; nodes (CPU/memory): core-1 19%/23%, core-2 20%/10%, core-3 68%/34%, core-4 23%/16%, loadgen 4%/9%
+[23:47:16] ladder: 500 pings/s for 180 s (500 vehicles, run ID s500-2b7eaf)
+[23:47:38]   t+ 15 s  Kafka lag    1,311  writers 2
+[23:47:56]   t+ 32 s  Kafka lag    2,971  writers 2
+[23:48:14]   t+ 50 s  Kafka lag    5,400  writers 4
+[23:48:31]   t+ 67 s  Kafka lag    3,308  writers 4
+[23:48:49]   t+ 85 s  Kafka lag    3,064  writers 4
+[23:49:07]   t+103 s  Kafka lag    3,192  writers 4
+[23:49:24]   t+120 s  Kafka lag    3,350  writers 4
+[23:49:42]   t+138 s  Kafka lag    3,438  writers 4
+[23:49:59]   t+155 s  Kafka lag    3,569  writers 4
+[23:50:17]   t+173 s  Kafka lag    3,740  writers 4
+[23:50:34]   t+191 s  Kafka lag    1,616  writers 4
+[23:50:57] 500/s: sent 500/s, accepted 90,001, errors 0.0%, p50/p95/p99 4/10.9/46.5 ms, API p95 9.8 ms, lag 3,740, writers 4, stored 493/s -> pass
+  CPU cores: API 0.98, writers 0.86, Kafka 1.26, Citus 0.57, Spark 1.54, k6 0.17; nodes (CPU/memory): core-1 33%/24%, core-2 36%/10%, core-3 60%/35%, core-4 48%/16%, loadgen 6%/10%
+[23:50:57] ladder: 750 pings/s for 180 s (750 vehicles, run ID s750-1ee0c2)
+[23:51:19]   t+ 15 s  Kafka lag       25  writers 4
+[23:51:37]   t+ 33 s  Kafka lag    4,602  writers 4
+[23:51:55]   t+ 51 s  Kafka lag    7,755  writers 6
+[23:52:12]   t+ 68 s  Kafka lag    5,225  writers 6
+[23:52:30]   t+ 86 s  Kafka lag    2,875  writers 6
+[23:52:47]   t+104 s  Kafka lag      750  writers 6
+[23:53:05]   t+121 s  Kafka lag       22  writers 6
+[23:53:22]   t+139 s  Kafka lag       14  writers 6
+[23:53:40]   t+156 s  Kafka lag       30  writers 6
+[23:53:58]   t+174 s  Kafka lag       23  writers 6
+[23:54:16]   t+192 s  Kafka lag        0  writers 6
+[23:54:40] 750/s: sent 750/s, accepted 135,001, errors 0.0%, p50/p95/p99 8.7/58.8/96 ms, API p95 48.5 ms, lag 23, writers 6, stored 800/s -> pass
+  CPU cores: API 1.58, writers 1.29, Kafka 1.74, Citus 0.91, Spark 1.32, k6 0.26; nodes (CPU/memory): core-1 41%/24%, core-2 45%/11%, core-3 53%/35%, core-4 75%/17%, loadgen 9%/10%
+[23:54:40] ladder: 1000 pings/s for 180 s (1000 vehicles, run ID s1000-3735ff)
+[23:55:02]   t+ 15 s  Kafka lag       87  writers 6
+[23:55:20]   t+ 33 s  Kafka lag       94  writers 6
+[23:55:37]   t+ 50 s  Kafka lag      213  writers 6
+[23:55:55]   t+ 68 s  Kafka lag       57  writers 6
+[23:56:13]   t+ 86 s  Kafka lag      128  writers 6
+[23:56:30]   t+104 s  Kafka lag      204  writers 6
+[23:56:48]   t+121 s  Kafka lag       59  writers 6
+[23:57:06]   t+139 s  Kafka lag      367  writers 4
+[23:57:23]   t+156 s  Kafka lag    5,189  writers 2
+[23:57:41]   t+174 s  Kafka lag   11,103  writers 6
+[23:57:58]   t+192 s  Kafka lag    4,300  writers 6
+[23:58:21] 1000/s: sent 897/s, accepted 137,265, errors 23.742%, p50/p95/p99 789.8/4999.9/5000.6 ms, API p95 2462.7 ms, lag 11,103, writers 6, stored 711/s -> STOP: errors 23.74% > 1.0%; p95 4999.9 ms > 250.0 ms; Kafka lag still growing: 11,103 at the end, +10,899 in the last 60 s
+  CPU cores: API 1.78, writers 1.04, Kafka 1.03, Citus 0.87, Spark 1.35, k6 0.33; nodes (CPU/memory): core-1 32%/24%, core-2 49%/11%, core-3 50%/36%, core-4 64%/17%, loadgen 11%/20%
+
+Ladder results:
+  WRITERS STORE  TARGET/S  SENT/S  ACCEPTED  ERRORS  P50 MS  P95 MS  P99 MS  LAG END  WRITERS  STORED/S  API CPU  WRITER CPU  K6 CPU  RESULT
+    1 at a time       250     250    45,001   0.00%     3.2     6.5    14.4        4        2       250     0.48        0.46    0.10  pass
+    1 at a time       500     500    90,001   0.00%       4    10.9    46.5    3,740        4       493     0.98        0.86    0.17  pass
+    1 at a time       750     750   135,001   0.00%     8.7    58.8      96       23        6       800     1.58        1.29    0.26  pass
+    1 at a time     1,000     897   137,265  23.74%   789.8  4999.9  5000.6   11,103        6       711     1.78        1.04    0.33  STOP
+
+Highest passing step: 750 pings/s. Stopped at: 1000 pings/s.
+Grafana range: --from 2026-12-16T23:42:31Z --to 2026-12-17T00:00:22Z

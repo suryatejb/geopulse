@@ -391,7 +391,7 @@ the writers), run the steps in this order, and scale the node back to 0 before
 cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File infra\kubernetes\eks\deploy.ps1 -SkipAirflow > %TEMP%\geopulse-deploy.txt 2>&1"
 .\infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 1   # Spot node Ready (3–5 min)
 .\infra\kubernetes\eks\load-tests.ps1 -Test Ladder             # 250 → 3,000 pings/s, 3 min each, stops at the first failing step (≤ 60 min)
-.\infra\kubernetes\eks\load-tests.ps1 -Test FollowUp           # the stop rate again, writers in batch mode (only change)
+.\infra\kubernetes\eks\load-tests.ps1 -Test FollowUp -Change ApiReplicas   # or -Change WriterBatch: a second ladder from the stop rate, one change
 .\infra\kubernetes\eks\load-tests.ps1 -Test ZeroLoss           # every accepted ping stored exactly once
 .\infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 0   # before remove.ps1
 ```
@@ -400,8 +400,13 @@ The ladder prints a table at the end and the Grafana time range covering every s
 (`--from ... --to ...`), for the capture tool's Grafana mode. A step fails when more
 than 1 % of pings fail or are not sent, k6's p95 is above 250 ms, or the Kafka lag is
 still growing at the end of the step (at least 2,000 waiting and 1,000 more than 60 s
-earlier). `remove.ps1` also deletes the k6 Job and its script, and lists any loadgen
-node that is still running.
+earlier). Pick the follow-up's one change from the evidence: in Stage 7 the API failed
+first, so the follow-up used 4 API pods (`-Change ApiReplicas -ApiReplicas 4`); the
+writers' batch mode is `-Change WriterBatch`. The script undoes the change afterwards.
+It reads Prometheus with `promtool` inside the Prometheus pod: the API server's
+service proxy cannot reach port 9090 on EKS (lessons learned, entry 51). `remove.ps1`
+also deletes the k6 Job and its script, and lists any loadgen node that is still
+running.
 
 ---
 
@@ -521,6 +526,7 @@ again and read the error.
 | Each extra core node | +$0.19/h |
 | With 2 core nodes and no Kafka (Stage 2 setup) | ~$0.58/h |
 | loadgen Spot node, only while scaled to 1 (Spot prices vary) | ~$0.05–0.10/h |
+| **Stage 7 load test (Stage 6's 4 nodes without Airflow, plus the loadgen node)** | **~$1.10/h**; the 91-minute session about $1.65 |
 
 - **Per session:** 2 hours ≈ $1.60, 4 hours ≈ $3.20 with 3 nodes; with Stage 6's 4
   nodes 2 hours ≈ $2.05 (plus a few cents of NAT traffic for image pulls).

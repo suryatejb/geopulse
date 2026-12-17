@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1054" height="1098" viewBox="0 0 1054 1098">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Teardown 3: after terraform destroy (101 destroyed), every leftover check is empty  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-17 00:40 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">the read-only leftover checks from infra/terraform/aws/README.md, section d (each command shown below)</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">--- EKS clusters (expect [])</text>
+<text x="20" y="127" fill="#c9d1d9">PS&gt; aws eks list-clusters --region us-east-1 --query clusters</text>
+<text x="20" y="148" fill="#c9d1d9">[]</text>
+<text x="20" y="169" fill="#c9d1d9">--- Running or pending EC2 instances (expect [])</text>
+<text x="20" y="190" fill="#c9d1d9">PS&gt; aws ec2 describe-instances --region us-east-1 --filters Name=instance-state-name,Values=pending,running --query</text>
+<text x="20" y="211" fill="#c9d1d9">  &quot;Reservations[].Instances[].InstanceId&quot;</text>
+<text x="20" y="232" fill="#c9d1d9">[]</text>
+<text x="20" y="253" fill="#c9d1d9">--- Unattached EBS volumes (expect [])</text>
+<text x="20" y="274" fill="#c9d1d9">PS&gt; aws ec2 describe-volumes --region us-east-1 --filters Name=status,Values=available --query &quot;Volumes[].VolumeId&quot;</text>
+<text x="20" y="295" fill="#c9d1d9">[]</text>
+<text x="20" y="316" fill="#c9d1d9">--- EBS volumes tagged project=geopulse (expect [])</text>
+<text x="20" y="337" fill="#c9d1d9">PS&gt; aws ec2 describe-volumes --region us-east-1 --filters Name=tag:project,Values=geopulse --query &quot;Volumes[].VolumeId&quot;</text>
+<text x="20" y="358" fill="#c9d1d9">[]</text>
+<text x="20" y="379" fill="#c9d1d9">--- Load balancers (expect [])</text>
+<text x="20" y="400" fill="#c9d1d9">PS&gt; aws elbv2 describe-load-balancers --region us-east-1 --query &quot;LoadBalancers[].LoadBalancerName&quot;</text>
+<text x="20" y="421" fill="#c9d1d9">[]</text>
+<text x="20" y="442" fill="#c9d1d9">--- Target groups (expect [])</text>
+<text x="20" y="463" fill="#c9d1d9">PS&gt; aws elbv2 describe-target-groups --region us-east-1 --query &quot;TargetGroups[].TargetGroupName&quot;</text>
+<text x="20" y="484" fill="#c9d1d9">[]</text>
+<text x="20" y="505" fill="#c9d1d9">--- Classic load balancers (expect [])</text>
+<text x="20" y="526" fill="#c9d1d9">PS&gt; aws elb describe-load-balancers --region us-east-1 --query &quot;LoadBalancerDescriptions[].LoadBalancerName&quot;</text>
+<text x="20" y="547" fill="#c9d1d9">[]</text>
+<text x="20" y="568" fill="#c9d1d9">--- NAT gateways (expect [])</text>
+<text x="20" y="589" fill="#c9d1d9">PS&gt; aws ec2 describe-nat-gateways --region us-east-1 --filter Name=state,Values=pending,available --query</text>
+<text x="20" y="610" fill="#c9d1d9">  &quot;NatGateways[].NatGatewayId&quot;</text>
+<text x="20" y="631" fill="#c9d1d9">[]</text>
+<text x="20" y="652" fill="#c9d1d9">--- Elastic IPs (expect [])</text>
+<text x="20" y="673" fill="#c9d1d9">PS&gt; aws ec2 describe-addresses --region us-east-1 --query &quot;Addresses[].AllocationId&quot;</text>
+<text x="20" y="694" fill="#c9d1d9">[]</text>
+<text x="20" y="715" fill="#c9d1d9">--- EKS log groups (expect [])</text>
+<text x="20" y="736" fill="#c9d1d9">PS&gt; aws logs describe-log-groups --region us-east-1 --log-group-name-prefix /aws/eks --query &quot;logGroups[].logGroupName&quot;</text>
+<text x="20" y="757" fill="#c9d1d9">[]</text>
+<text x="20" y="778" fill="#c9d1d9">--- VPCs tagged project=geopulse (expect [])</text>
+<text x="20" y="799" fill="#c9d1d9">PS&gt; aws ec2 describe-vpcs --region us-east-1 --filters Name=tag:project,Values=geopulse --query &quot;Vpcs[].VpcId&quot;</text>
+<text x="20" y="820" fill="#c9d1d9">[]</text>
+<text x="20" y="841" fill="#c9d1d9">--- IAM roles starting with geopulse (expect [])</text>
+<text x="20" y="862" fill="#c9d1d9">PS&gt; aws iam list-roles --query &quot;Roles[?starts_with(RoleName, &#x27;geopulse&#x27;)].RoleName&quot;</text>
+<text x="20" y="883" fill="#c9d1d9">[]</text>
+<text x="20" y="904" fill="#c9d1d9">--- Glue databases starting with geopulse (expect [])</text>
+<text x="20" y="925" fill="#c9d1d9">PS&gt; aws glue get-databases --region us-east-1 --query &quot;DatabaseList[?starts_with(Name, &#x27;geopulse&#x27;)].Name&quot;</text>
+<text x="20" y="946" fill="#c9d1d9">[]</text>
+<text x="20" y="967" fill="#c9d1d9">--- Objects under checkpoints/ in the data bucket (expect 0)</text>
+<text x="20" y="988" fill="#c9d1d9">PS&gt; aws s3 ls s3://&lt;data-bucket&gt;/checkpoints/ --recursive --summarize | Select-String &#x27;Total Objects&#x27;</text>
+<text x="20" y="1009" fill="#c9d1d9">Total Objects: 0</text>
+<text x="20" y="1030" fill="#c9d1d9">--- Objects under lake/ in the data bucket (expect 0)</text>
+<text x="20" y="1051" fill="#c9d1d9">PS&gt; aws s3 ls s3://&lt;data-bucket&gt;/lake/ --recursive --summarize | Select-String &#x27;Total Objects&#x27;</text>
+<text x="20" y="1072" fill="#c9d1d9">Total Objects: 0</text>
+</g></svg>

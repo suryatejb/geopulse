@@ -1,0 +1,5 @@
+# Load generator: the Spot node group scaled from 0 to 1
+# rendered from real terminal output, recorded 2026-12-16 23:27 UTC
+PS> powershell -File infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 1
+[23:27:10] Scaling the load generator node group to 1
+[23:27:59] Load generator node Ready: c6i.xlarge, SPOT, 4 vCPU, taint dedicated=loadgen:NoSchedule

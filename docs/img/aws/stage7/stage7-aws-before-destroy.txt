@@ -1,0 +1,21 @@
+# Teardown 2: AWS checked directly after remove.ps1, before destroy
+# rendered from real terminal output, recorded 2026-12-17 00:25 UTC
+PS> six read-only AWS CLI checks (each command shown below)
+--- Load balancers (expect 0)
+PS> aws elbv2 describe-load-balancers --region us-east-1 --query "length(LoadBalancers)"
+0
+--- Target groups (expect 0)
+PS> aws elbv2 describe-target-groups --region us-east-1 --query "length(TargetGroups)"
+0
+--- EBS volumes created for volume claims (expect 0)
+PS> aws ec2 describe-volumes --region us-east-1 --filters Name=tag-key,Values=kubernetes.io/created-for/pvc/name --query "length(Volumes)"
+0
+--- Unattached EBS volumes (expect 0)
+PS> aws ec2 describe-volumes --region us-east-1 --filters Name=status,Values=available --query "length(Volumes)"
+0
+--- Running Spot instances (expect 0: loadgen scaled to 0)
+PS> aws ec2 describe-instances --region us-east-1 --filters Name=instance-state-name,Values=pending,running Name=instance-lifecycle,Values=spot --query "length(Reservations[].Instances[])"
+0
+--- Running instances (expect 4: the core nodes, until destroy)
+PS> aws ec2 describe-instances --region us-east-1 --filters Name=instance-state-name,Values=pending,running --query "length(Reservations[].Instances[])"
+4

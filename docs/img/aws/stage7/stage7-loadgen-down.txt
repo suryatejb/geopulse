@@ -1,0 +1,5 @@
+# Load generator: the Spot node group scaled back to 0 before teardown
+# rendered from real terminal output, recorded 2026-12-17 00:23 UTC
+PS> powershell -File infra\kubernetes\eks\load-tests.ps1 -Test Loadgen -Nodes 0
+[00:21:09] Scaling the load generator node group to 0
+[00:23:03] No load generator node left.

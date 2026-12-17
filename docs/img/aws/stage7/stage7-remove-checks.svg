@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="815" height="783" viewBox="0 0 815 783">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Teardown 1: remove.ps1 final checks (k6 Job, loadgen nodes, ALB, volumes, S3 all gone)</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-17 00:25 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">powershell -File infra\kubernetes\eks\remove.ps1</tspan></text>
+<text x="20" y="106" fill="#d29922">[showing only the last 30 lines (30 of 67)]</text>
+<text x="20" y="127" fill="#c9d1d9">--- Ingresses (expect none)</text>
+<text x="20" y="148" fill="#c9d1d9">No resources found</text>
+<text x="20" y="169" fill="#c9d1d9">--- LoadBalancer Services (expect none)</text>
+<text x="20" y="190" fill="#c9d1d9">--- KEDA ScaledObjects (expect none)</text>
+<text x="20" y="211" fill="#c9d1d9">No resources found</text>
+<text x="20" y="232" fill="#c9d1d9">--- GeoPulse monitoring objects (expect none)</text>
+<text x="20" y="253" fill="#c9d1d9">--- Kafka resources (expect none)</text>
+<text x="20" y="274" fill="#c9d1d9">No resources found</text>
+<text x="20" y="295" fill="#c9d1d9">--- SparkApplications, Spark pods and the lake-query pod (expect none)</text>
+<text x="20" y="316" fill="#c9d1d9">No resources found</text>
+<text x="20" y="337" fill="#c9d1d9">No resources found in geopulse namespace.</text>
+<text x="20" y="358" fill="#c9d1d9">--- Airflow (expect none)</text>
+<text x="20" y="379" fill="#c9d1d9">--- k6 load-test Job and pods (expect none)</text>
+<text x="20" y="400" fill="#c9d1d9">--- Load generator nodes (expect none; if any: load-tests.ps1 -Test Loadgen -Nodes 0)</text>
+<text x="20" y="421" fill="#c9d1d9">No resources found</text>
+<text x="20" y="442" fill="#c9d1d9">--- Redis (expect none)</text>
+<text x="20" y="463" fill="#c9d1d9">--- Objects in this session&#x27;s live-statistics checkpoint on S3 (expect 0)</text>
+<text x="20" y="484" fill="#c9d1d9">0</text>
+<text x="20" y="505" fill="#c9d1d9">--- Objects in this session&#x27;s archiver checkpoint on S3 (expect 0)</text>
+<text x="20" y="526" fill="#c9d1d9">0</text>
+<text x="20" y="547" fill="#c9d1d9">--- Objects in this session&#x27;s lake prefix on S3 (expect 0)</text>
+<text x="20" y="568" fill="#c9d1d9">0</text>
+<text x="20" y="589" fill="#c9d1d9">--- Tables in the Glue database geopulse_analytics (deleted with the database by terraform</text>
+<text x="20" y="610" fill="#c9d1d9">  destroy)</text>
+<text x="20" y="631" fill="#c9d1d9">1</text>
+<text x="20" y="652" fill="#c9d1d9">--- PersistentVolumeClaims (expect none)</text>
+<text x="20" y="673" fill="#c9d1d9">No resources found</text>
+<text x="20" y="694" fill="#c9d1d9">--- PersistentVolumes (expect none)</text>
+<text x="20" y="715" fill="#c9d1d9">No resources found</text>
+<text x="20" y="736" fill="#c9d1d9"></text>
+<text x="20" y="757" fill="#c9d1d9">App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy</text>
+</g></svg>

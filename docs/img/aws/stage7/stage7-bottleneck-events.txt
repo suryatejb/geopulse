@@ -1,0 +1,25 @@
+# Kubernetes events: API containers restarted by the liveness probe; writer autoscaler during the ladder
+# rendered from real terminal output, captured 2026-12-17 00:18 UTC
+PS> kubectl -n geopulse get events --field-selector reason=Killing -o custom-columns=TIME:.lastTimestamp,POD:.involvedObject.name,REASON:.reason,MESSAGE:.message --sort-by=.lastTimestamp; kubectl -n geopulse get events --field-selector involvedObject.kind=HorizontalPodAutoscaler -o custom-columns=TIME:.lastTimestamp,AUTOSCALER:.involvedObject.name,REASON:.reason,MESSAGE:.message --sort-by=.lastTimestamp
+TIME                   POD                                      REASON    MESSAGE
+2026-12-16T23:56:56Z   geopulse-kafka-writer-55888449cf-76n8p   Killing   Stopping container kafka-writer
+2026-12-16T23:56:56Z   geopulse-kafka-writer-55888449cf-dlzjc   Killing   Stopping container kafka-writer
+2026-12-16T23:57:00Z   geopulse-api-79fb8fb766-j4ckp            Killing   Container api failed liveness probe, will be restarted
+2026-12-16T23:57:11Z   geopulse-kafka-writer-55888449cf-kxptx   Killing   Stopping container kafka-writer
+2026-12-16T23:57:11Z   geopulse-kafka-writer-55888449cf-59ntv   Killing   Stopping container kafka-writer
+2026-12-16T23:57:40Z   geopulse-api-79fb8fb766-pw7nd            Killing   Container api failed liveness probe, will be restarted
+2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-cbjz7   Killing   Stopping container kafka-writer
+2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-grr57   Killing   Stopping container kafka-writer
+2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-l9kq5   Killing   Stopping container kafka-writer
+2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-qwz88   Killing   Stopping container kafka-writer
+2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-slgjb   Killing   Stopping container kafka-writer
+2026-12-17T00:17:29Z   geopulse-api-79fb8fb766-4t5ph            Killing   Stopping container api
+2026-12-17T00:17:29Z   geopulse-api-79fb8fb766-79l7r            Killing   Stopping container api
+TIME                   AUTOSCALER                       REASON              MESSAGE
+2026-12-16T23:43:55Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 2; reason: external metric s0-kafka-pings(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+2026-12-16T23:47:55Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 4; reason: external metric s0-kafka-pings(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+2026-12-16T23:56:56Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 4; reason: All metrics below target
+2026-12-16T23:57:11Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 2; reason: All metrics below target
+2026-12-17T00:02:42Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 1; reason: All metrics below target
+2026-12-17T00:13:58Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 5; reason: external metric s0-kafka-pings(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target
+2026-12-17T00:14:13Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 6; reason: external metric s0-kafka-pings(&LabelSelector{MatchLabels:map[string]string{scaledobject.keda.sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target

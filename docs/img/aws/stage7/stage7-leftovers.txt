@@ -1,0 +1,48 @@
+# Teardown 3: after terraform destroy (101 destroyed), every leftover check is empty
+# rendered from real terminal output, recorded 2026-12-17 00:40 UTC
+PS> the read-only leftover checks from infra/terraform/aws/README.md, section d (each command shown below)
+--- EKS clusters (expect [])
+PS> aws eks list-clusters --region us-east-1 --query clusters
+[]
+--- Running or pending EC2 instances (expect [])
+PS> aws ec2 describe-instances --region us-east-1 --filters Name=instance-state-name,Values=pending,running --query "Reservations[].Instances[].InstanceId"
+[]
+--- Unattached EBS volumes (expect [])
+PS> aws ec2 describe-volumes --region us-east-1 --filters Name=status,Values=available --query "Volumes[].VolumeId"
+[]
+--- EBS volumes tagged project=geopulse (expect [])
+PS> aws ec2 describe-volumes --region us-east-1 --filters Name=tag:project,Values=geopulse --query "Volumes[].VolumeId"
+[]
+--- Load balancers (expect [])
+PS> aws elbv2 describe-load-balancers --region us-east-1 --query "LoadBalancers[].LoadBalancerName"
+[]
+--- Target groups (expect [])
+PS> aws elbv2 describe-target-groups --region us-east-1 --query "TargetGroups[].TargetGroupName"
+[]
+--- Classic load balancers (expect [])
+PS> aws elb describe-load-balancers --region us-east-1 --query "LoadBalancerDescriptions[].LoadBalancerName"
+[]
+--- NAT gateways (expect [])
+PS> aws ec2 describe-nat-gateways --region us-east-1 --filter Name=state,Values=pending,available --query "NatGateways[].NatGatewayId"
+[]
+--- Elastic IPs (expect [])
+PS> aws ec2 describe-addresses --region us-east-1 --query "Addresses[].AllocationId"
+[]
+--- EKS log groups (expect [])
+PS> aws logs describe-log-groups --region us-east-1 --log-group-name-prefix /aws/eks --query "logGroups[].logGroupName"
+[]
+--- VPCs tagged project=geopulse (expect [])
+PS> aws ec2 describe-vpcs --region us-east-1 --filters Name=tag:project,Values=geopulse --query "Vpcs[].VpcId"
+[]
+--- IAM roles starting with geopulse (expect [])
+PS> aws iam list-roles --query "Roles[?starts_with(RoleName, 'geopulse')].RoleName"
+[]
+--- Glue databases starting with geopulse (expect [])
+PS> aws glue get-databases --region us-east-1 --query "DatabaseList[?starts_with(Name, 'geopulse')].Name"
+[]
+--- Objects under checkpoints/ in the data bucket (expect 0)
+PS> aws s3 ls s3://<data-bucket>/checkpoints/ --recursive --summarize | Select-String 'Total Objects'
+Total Objects: 0
+--- Objects under lake/ in the data bucket (expect 0)
+PS> aws s3 ls s3://<data-bucket>/lake/ --recursive --summarize | Select-String 'Total Objects'
+Total Objects: 0

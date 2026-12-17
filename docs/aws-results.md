@@ -42,7 +42,7 @@ Problems hit along the way, and how they were handled, are in
 | 4. Autoscaling and monitoring | KEDA scales the Kafka writer on backlog; Prometheus, Grafana and alerts on EKS | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, back to 1 writer after 5 min, 0 lost, 0 duplicates. Both Kafka alerts fired, reached the API and resolved. 81-minute session, about $1.05 | [Stage 4](#stage-4-scaling-and-observability) |
 | 5. Streaming | Redis and the Spark live-statistics job, with its checkpoint on S3 through Pod Identity; the dashboard shows live data through the ALB | Spark vs Citus: 14 of 14 minutes, 2,437 cells, 0 differences. Driver deleted: new driver continued at the next batch (205 → 206), first new batch 76 s after the deletion, nothing counted twice. 3-minute-old ping dropped, 20-second-old ping counted. 63,836 requests through the ALB, 0 HTTP 502s. 88-minute session, about $1.20 | [Stage 5](#stage-5-streaming) |
 | 6. Data lake | Iceberg tables on S3 with the Glue catalog, the lake archiver, backfill, batch and snapshot-expiry jobs, Airflow; Pod Identity with no access keys | Archive: 18,000 of 18,000 pings in the lake, 0 lost, 0 extra, 0 duplicates, across a driver restart. Batch vs Citus: 867 of 867 cell-minutes equal; live vs batch differ only in the 3 cells given late pings on purpose. Backfill twice: still 10,000 rows. Expiry: 39 → 5 snapshots, rows unchanged. Airflow DAG run: success in 202 s. 133-minute session with 4 nodes, about $2.30 | [Stage 6](#stage-6-data-lake-phase-7) |
-| 7. Load testing | | Not started | [Stage 7](#stage-7-load-testing) |
+| 7. Load testing | k6 on its own Spot node inside the cluster, sending straight to the API's Service; a rate ladder to find where the system breaks, then one change | 750 pings/s with 2 API pods (0 errors, p95 59 ms); at 1,000/s the API ran out of CPU (23.7 % errors). With 4 API pods: 1,000/s accepted with 0 errors (p95 52 ms), and the 6 writers stored about 980/s, the next limit. About 10 % of the 10,000-vehicle target. Zero loss: 135,001 and 180,001 of 180,001 stored once. 91-minute session, about $1.65 | [Stage 7](#stage-7-load-testing) |
 
 **Contents:** [Stage 1](#stage-1-foundation-eks-network-storage-registries) ·
 [Stage 2](#stage-2-core-app-citus-api-alb) ·
@@ -58,7 +58,9 @@ Problems hit along the way, and how they were handled, are in
 [Stage 6](#stage-6-data-lake-phase-7) ([lake permissions](#lake-permissions),
 [test a](#test-a-archive), [test b](#test-b-backfill),
 [test c](#test-c-live-vs-batch-vs-citus), [test e](#test-e-snapshot-expiry),
-[test d](#test-d-airflow)) · [Stage 7](#stage-7-load-testing) ·
+[test d](#test-d-airflow)) · [Stage 7](#stage-7-load-testing) ([rate ladder](#rate-ladder),
+[where it broke](#where-it-broke-the-api), [follow-up](#follow-up-4-api-pods),
+[zero loss](#zero-loss)) ·
 [Billed cost](#billed-cost)
 
 ---
@@ -1648,7 +1650,263 @@ Problems found in this stage and their fixes are in
 
 ## Stage 7: Load testing
 
-Not started.
+**Status:** done (December 16 to 17, 2026).
+
+**Headline result:** with the Stage 6 system (2 API pods, 6 writers at most), GeoPulse
+on EKS took **750 pings per second** with 0 errors (k6 p95 59 ms). At 1,000 per second
+**the API broke first**: each of its 2 pods is one Python process, both ran out of
+CPU (about 0.9 core each), the health check restarted them, and 23.7 % of the pings
+failed. The follow-up changed only that part, **4 API pods instead of 2**: 1,000 pings
+per second were then all accepted (0 errors, p95 52 ms), and the **writers became the
+limit**, storing about **980 per second**, just under what came in. Every ping the
+API accepted was stored exactly once: 135,001 of 135,001 at 750 per second and
+180,001 of 180,001 at 1,000 per second. One ping per vehicle per second makes that
+about 750 and about 980 vehicles, **about 10 % of the 10,000-vehicle target**.
+
+![Ladder and follow-up results: 250, 500 and 750 pings/s pass; 1,000/s stops with 2 API pods (23.74 % errors) and, with 4 API pods, stops only on the backlog (983 stored/s)](img/aws/stage7/stage7-ladder-table.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:17 UTC. Only
+the results table and the verdict line are shown, as the note says. "API PODS" is "-"
+for the four ladder steps because that column was added for the follow-up; those
+steps ran with the usual 2 API pods (the follow-up output says "4 API pods instead
+of 2").*
+
+**Scope:** the Stage 6 system without Airflow, under load:
+
+- **What ran:** Citus, 3 Kafka brokers, 2 API pods, the writer (1 to 6 pods by
+  KEDA), Redis, the Spark live-statistics job and the lake archiver, monitoring.
+  Airflow was left out with `deploy.ps1 -SkipAirflow`: it starts nightly jobs and is
+  not in the path of a ping. The archiver stayed, because it reads every ping from
+  Kafka too.
+- **Where k6 ran:** as a Kubernetes Job on its own node, a c6i.xlarge Spot instance
+  (4 vCPU, 8 GiB) in the `loadgen` node group. The node has a taint and a label, so
+  nothing else is placed on it, and the group is scaled to 1 for the test and back to
+  0 after. k6 sent to the API's Service inside the cluster, not through the ALB, so the
+  result measures GeoPulse, not my laptop's upload or the ALB.
+- **The ladder:** 250, 500, 750, 1,000, 1,500, 2,000 and 3,000 pings per second, 3
+  minutes each, one ping per vehicle per second (so vehicles = rate). Climbing stops at
+  the first step where:
+  - more than 1 % of pings fail, time out after 5 s, or cannot be sent (k6 "dropped"
+    them); or
+  - k6's p95 is above 250 ms; or
+  - the Kafka backlog is still growing at the end: at least 2,000 waiting, and 1,000
+    more than 60 s earlier.
+  Each step is stopped by a time limit too, and the whole ladder after 60 minutes.
+- **The follow-up:** a second ladder from the failing rate up, with one change. The
+  plan was writer batching (one database insert per batch of up to 500 pings); the
+  evidence showed that the API, not the writers, failed first, so I chose more API
+  pods instead (entry 54).
+- **Zero loss:** every ping has a fixed vehicle ID and sequence number, and every
+  failed request is logged by k6. After the writers catch up, every ping k6 sent is
+  looked up in Citus: 0 lost, 0 unexpected, 0 duplicates.
+- **Scripts:** `load-tests.ps1` (Loadgen, Ladder, FollowUp, ZeroLoss) and
+  `load_check.py` (the stop rules, the table and the zero-loss check, with unit
+  tests). Grafana has a new panel, CPU used per component.
+
+It also closes two items from the readiness review:
+
+| Item | What was wrong | Now |
+|---|---|---|
+| Should-fix 10 | The load generator ran on the same laptop as the system it measured | k6 runs on its own Spot node, inside the cluster, sending to the API's Service. It used at most 0.33 core (11 % of its node) at 1,000 pings per second |
+| Disks (anticipated item) | Were 20 GiB Kafka and Citus volumes and the topic's size limit enough for a load test? | About 590,000 pings were accepted in the session. At an estimated 350 bytes per Kafka record that is about 0.2 GB per broker (each broker keeps a copy) on 20 GiB, and about 35 MB per partition against a 1.5 GiB limit, so nothing was deleted before the writers read it. These are estimates; the disks were not measured |
+
+**How to run it:** [infra/terraform/aws/README.md](../infra/terraform/aws/README.md),
+"Load test (Stage 7)": apply, `deploy.ps1 -SkipAirflow`, `load-tests.ps1` with
+Loadgen 1, Ladder, FollowUp, ZeroLoss and Loadgen 0, then `remove.ps1` before destroy.
+
+### Session (December 16 to 17, 2026)
+
+| Step | Result |
+|---|---|
+| Preflight | AWS sign-in OK; IP matches the allow-list; quotas 20 on-demand and 32 Spot vCPUs; no instances or clusters running; Docker running |
+| Images | built and pushed before the apply: `geopulse-api:a9f982261f7a` (the writer's batch mode) and `geopulse-spark:a9f982261f7a` (its image copies the same `app` folder, so its tag moved too) |
+| Plan | 101 to add, as in Stage 6 (no Terraform change) |
+| Apply | 23:09:05 to 23:26:49 (17m44s), 101 added, 0 errors; 4 nodes Ready in us-east-1a |
+| Load generator up | 23:27:10 to 23:27:59: one c6i.xlarge, Spot, 4 vCPU, with its taint |
+| `deploy.ps1 -SkipAirflow` | finished 23:33:43 (about 6 minutes); every pod Running, 0 restarts; only system agents on the Spot node |
+| First ladder | 23:36: stopped in its checks before sending anything, because the script could not reach Prometheus (entry 51). I approved the fix, the session's one |
+| Ladder | 23:43:31 to 23:58:21: 250, 500 and 750 per second passed; 1,000 stopped |
+| Follow-up, 4 API pods | 00:13:31 to 00:17:28: 1,000 per second, 0 errors; stopped narrowly on the backlog |
+| Zero-loss check | 00:17:46 to 00:17:51: both steps passed |
+| Load generator down | 00:21:09 to 00:23:03 |
+| `remove.ps1` | 00:23:13 to 00:25:10 (1m57s), now including the k6 Job and a check for load generator nodes |
+| Destroy plan | 101 to destroy |
+| Destroy | 00:27:15 to 00:39:51 (12m36s), 101 destroyed, 0 errors |
+| Time the cluster existed | 91 minutes (23:09 to 00:40); the Spot node about 55 |
+| Estimated cost | about $1.65 (about $1.05/h for the cluster, plus an estimated $0.05 to $0.10/h for the Spot node) |
+
+![Load generator: the Spot node group scaled from 0 to 1, Ready in 49 s](img/aws/stage7/stage7-loadgen-up.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 23:27 UTC.*
+
+### Rate ladder
+
+| Rate (pings/s) | Sent/s | Accepted | Errors | k6 p50 / p95 / p99 (ms) | Backlog at end | Writers | Stored/s | API CPU (cores) | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| 250 | 250 | 45,001 | 0 % | 3.2 / 6.5 / 14.4 | 4 | 2 | 250 | 0.48 | pass |
+| 500 | 500 | 90,001 | 0 % | 4 / 10.9 / 46.5 | 3,740 | 4 | 493 | 0.98 | pass |
+| 750 | 750 | 135,001 | 0 % | 8.7 / 58.8 / 96 | 23 | 6 | 800 | 1.58 | pass |
+| 1,000 | 897 | 137,265 | 23.74 % | 789.8 / 4,999.9 / 5,000.6 | 11,103 | 6 | 711 | 1.78 | **stop** |
+
+- "Stored/s" is the writers' rate over the last 2 minutes of each step. At 750 it is
+  above the sending rate because the writers were still working off the backlog from
+  the step's start, while KEDA added writers.
+- At 500 the backlog ended at 3,740, but it had grown only 390 in the last minute
+  (from 3,350), under the rule's 1,000, so the step passed: 4 writers kept up, with
+  a delay.
+- At 1,000, k6 could not even send 15,649 pings: all its virtual users were waiting
+  on requests that took up to the 5 s timeout. Those count as errors.
+- k6 itself used 0.10 to 0.33 core; its node never went above 11 % CPU.
+
+![The ladder as it ran: backlog and writers every 15 to 18 s, then each step's numbers, CPU per component and per node](img/aws/stage7/stage7-ladder-run.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 16, 23:43 to
+23:58 UTC.*
+
+### Where it broke: the API
+
+At 1,000 pings per second both API pods were at their limit. Each runs one Python
+process, which can use about one CPU core, and both used about 0.9. Requests queued
+inside them: the API's own median response time went from 8 ms at 750 per second to
+1,287 ms. The health check (`/livez`, 3 s timeout, 3 tries) then failed, and Kubernetes
+restarted both containers during the step, 3 and 4 times (the last at 23:57:00 and
+23:57:40), each time cutting the requests in flight. The writers were not the limit: they used about 0.1 to 0.27 core each.
+
+![CPU per API and writer pod at the end of three steps: API pods near 0.9 core at 1,000/s with 2 pods, about 0.6 with 4; writers about 0.2 each](img/aws/stage7/stage7-bottleneck-cpu.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:21 UTC: the
+same Prometheus queries the test script uses, read after the run for the last 2
+minutes of each step.*
+
+The backlog grew at the end of the 1,000 step for a different reason. The writers had
+kept the backlog low (under 400) since about 23:53. Once KEDA's 5-minute scale-down
+window had passed its last high reading, the autoscaler scaled them down from 6 to 4
+to 2 (23:56:56 and 23:57:11). Pings piled up, and it scaled back to 6
+at 23:57:26. Each change makes Kafka hand the partitions out again, which pauses the
+writers for a moment (entry 53).
+
+![Kubernetes events: the two API containers restarted by the liveness probe, and the writer autoscaler's changes during the ladder](img/aws/stage7/stage7-bottleneck-events.png)
+
+*Rendered from real terminal output (PowerShell), captured December 17, 00:18 UTC.
+Kubernetes merges repeated identical events and shows only the last time: each API
+pod's 3 or 4 restarts appear as its last one, and the scale-ups to 6 at 23:51 and 23:57
+only as the last, at 00:14:13.*
+
+### Follow-up: 4 API pods
+
+The follow-up ran the ladder again from 1,000 per second with 4 API pods instead of 2,
+everything else unchanged, and put the API back to 2 pods afterwards.
+
+| Measure | 2 API pods | 4 API pods |
+|---|---|---|
+| Sent, accepted | 897/s; 137,265 | 1,000/s; 180,001 |
+| Errors | 23.74 % | 0 % |
+| k6 p50 / p95 / p99 (ms) | 789.8 / 4,999.9 / 5,000.6 | 7.6 / 52 / 101.3 |
+| API's own p95 | 2,462.7 ms | 45.5 ms |
+| CPU per API pod | 0.88 and 0.90 | 0.52 to 0.66 |
+| API restarts | 3 and 4 | 0 |
+| Stored by the writers | 711/s | 983/s |
+| Backlog | 11,103 at the end | 19,498 at the end, +1,029 in the last minute |
+| Result | stop (errors, p95, backlog) | stop (backlog only) |
+
+The API took the full 1,000 per second. The step still stopped, just over the line:
+the backlog grew by 1,029 in its last minute, against a limit of 1,000. Most of the
+19,498 had built up in the first 30 s, while KEDA brought the writers from 1 back up to
+6 (they had scaled down between the runs). After that, the 6 writers stored 983 per
+second against 1,000 coming in. **So the API was the first limit and the writers are
+the next, at about 980 pings per second.** Six is their maximum, one per partition of
+the `pings` topic, and each used only about 0.2 core: a writer waits for one database
+insert and one Kafka commit per ping, so it is limited by round trips, not by CPU.
+Writer batching (built and tested offline, and in the deployed image) targets exactly
+that, but it was not run on EKS.
+
+![Follow-up ladder with 4 API pods: 1,000 pings/s accepted with 0 errors, the backlog grows slowly with 6 writers storing 983/s](img/aws/stage7/stage7-followup-run.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:13 to
+00:17 UTC.*
+
+### Zero loss
+
+The check ran for the highest passing ladder step (750 per second) and the follow-up
+step (1,000 per second with 4 API pods; no follow-up step passed, so its first step).
+It waited until the writers had stored everything, then looked up every ping k6 sent.
+
+| Step | Sent | Accepted | In Citus | Lost | Unexpected | Duplicates |
+|---|---|---|---|---|---|---|
+| Ladder, 750/s | 135,001 | 135,001 | 135,001 | 0 | 0 | 0 |
+| Follow-up, 1,000/s | 180,001 | 180,001 | 180,001 | 0 | 0 | 0 |
+
+![Zero loss: 135,001 and 180,001 pings sent, accepted and in Citus, 0 lost, 0 unexpected, 0 duplicates](img/aws/stage7/stage7-zeroloss.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:17 UTC.*
+
+### Grafana
+
+![Grafana over the whole test: pings per second climbing 250, 500, 750, the API falling behind at 1,000, then a steady 1,000/s with 4 API pods; API latency up to about 5 s at 23:57; writers scaled down mid-step](img/aws/stage7/stage7-grafana-ladder.png)
+
+*Headless browser capture through `kubectl port-forward` on 127.0.0.1, December 17,
+00:20 UTC, for a time range that had already ended (23:42:30 to 00:20:00). API
+latency has no line between the runs, when no pings were sent. The node legends are
+private addresses inside the VPC: four core nodes and two for the load generator,
+10.40.23.225 until about 00:05 and 10.40.9.153 after, so the Spot node was replaced
+between the ladder and the follow-up (entry 56). In "CPU used per component", the API
+(green) is the highest line during the follow-up.*
+
+### Capacity
+
+- **Nodes:** 4 × m5.xlarge (16 of the 20 on-demand vCPUs) plus the c6i.xlarge Spot
+  node (4 of the 32 Spot vCPUs). At the busiest step the core nodes were at 47 to 74 %
+  CPU and 12 to 37 % memory, so they had room for the 2 extra API pods.
+- **CPU by part at 1,000/s with 4 API pods:** API 2.35 cores, Kafka 2.04, writers
+  1.34, Citus 1.14, Spark 0.91, k6 0.32.
+
+### Teardown
+
+| Item | Result |
+|---|---|
+| Load generator | scaled back to 0 before anything was removed: no node left at 00:23:03 |
+| `remove.ps1` | as in Stage 6, plus the k6 Job and its script, and a check that no load generator node is left; Airflow was not deployed (1m57s) |
+| Check before destroy | in AWS: 0 load balancers, 0 target groups, 0 volumes from volume claims, 0 unattached volumes, 0 Spot instances; 4 instances (the core nodes). Captured this time |
+| Destroy | 101 destroyed (00:27:15 to 00:39:51) |
+| Leftover check (us-east-1) | 0 clusters, instances, volumes, load balancers, target groups, NAT gateways, Elastic IPs, EKS log groups, project VPCs, `geopulse` IAM roles and `geopulse` Glue databases; 0 objects under `checkpoints/` and `lake/` |
+| Kept on purpose | ECR repositories; state bucket; data bucket; budgets |
+
+![Load generator scaled back to 0 before teardown](img/aws/stage7/stage7-loadgen-down.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:23 UTC.*
+
+![remove.ps1's final checks: no k6 Job, no load generator node, nothing left in the cluster, 0 objects on S3](img/aws/stage7/stage7-remove-checks.png)
+
+*Rendered from real terminal output (PowerShell), recorded December 17, 00:25 UTC. Only
+the final checks are shown, as the note says.*
+
+![AWS checked directly before the destroy: 0 load balancers, target groups, claim volumes, unattached volumes and Spot instances; 4 core nodes still running](img/aws/stage7/stage7-aws-before-destroy.png)
+
+*Rendered from real terminal output, recorded December 17, 00:26 UTC.*
+
+![terraform apply of the destroy plan: 101 destroyed](img/aws/stage7/stage7-destroy.png)
+
+*Rendered from real terminal output, recorded December 17, 00:39 UTC. Only the final
+summary line is shown.*
+
+![After the destroy, every leftover check is empty](img/aws/stage7/stage7-leftovers.png)
+
+*Rendered from real terminal output, recorded December 17, 00:40 UTC.*
+
+### Stage 7 totals
+
+| Item | Value |
+|---|---|
+| Sessions | 1 (successful, with one approved in-session fix) |
+| Cluster time | 91 minutes |
+| Estimated cost | about $1.65 (list prices; actual bill not yet checked) |
+| Build time (apply + deploy) | about 24 minutes |
+| Teardown time (load generator down, remove, destroy) | about 17 minutes |
+| Load results | 750 pings/s with 2 API pods; about 980 pings/s sustained with 4 API pods, the writers then the limit; about 10 % of the 10,000-vehicle target |
+| Zero loss | 2 of 2 steps: 315,002 accepted pings, all in Citus once |
+
+Problems found in this stage and their fixes are in
+[aws-lessons-learned.md](aws-lessons-learned.md), entries 51 to 56.
 
 ## Billed cost
 
@@ -1679,5 +1937,6 @@ account's credits covered.
 - Together, those sessions were estimated at about $1.90 (Stage 1 about $0.75,
   Stage 2 about $0.40, Stage 3 about $0.75). Cost Explorer shows $1.53 of usage for
   the two days, so the estimates were on the high side.
-- December 16 (Stages 4, 5 and 6) was not complete in billing yet; it will be
-  added here once it is.
+- December 16 (Stages 4, 5 and 6, and the start of Stage 7) was not complete in
+  billing yet; it will be added here once it is. Stage 7 ran from 23:09 on December
+  16 to 00:40 on December 17, so its cost is split across both days.

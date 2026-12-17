@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="865" height="951" viewBox="0 0 865 951">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Follow-up ladder: the one change is 4 API pods instead of 2  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-17 00:13-00:17 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">powershell -File infra\kubernetes\eks\load-tests.ps1 -Test FollowUp -Change ApiReplicas</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  -ApiReplicas 4</text>
+<text x="20" y="127" fill="#c9d1d9">[00:13:31] Follow-up ladder: 4 API pods instead of 2, everything else unchanged; 1000, 1500,</text>
+<text x="20" y="148" fill="#c9d1d9">  2000, 3000 pings/s, same stop rules</text>
+<text x="20" y="169" fill="#c9d1d9">[00:13:38] follow-up: 1000 pings/s for 180 s (1000 vehicles, run ID s1000-e64a01)</text>
+<text x="20" y="190" fill="#c9d1d9">[00:14:04]   t+ 15 s  Kafka lag    2,018  writers 5</text>
+<text x="20" y="211" fill="#c9d1d9">[00:14:21]   t+ 33 s  Kafka lag   17,257  writers 6</text>
+<text x="20" y="232" fill="#c9d1d9">[00:14:39]   t+ 50 s  Kafka lag   17,573  writers 6</text>
+<text x="20" y="253" fill="#c9d1d9">[00:14:57]   t+ 68 s  Kafka lag   17,746  writers 6</text>
+<text x="20" y="274" fill="#c9d1d9">[00:15:15]   t+ 86 s  Kafka lag   18,111  writers 6</text>
+<text x="20" y="295" fill="#c9d1d9">[00:15:33]   t+104 s  Kafka lag   18,469  writers 6</text>
+<text x="20" y="316" fill="#c9d1d9">[00:15:51]   t+122 s  Kafka lag   18,176  writers 6</text>
+<text x="20" y="337" fill="#c9d1d9">[00:16:08]   t+139 s  Kafka lag   18,935  writers 6</text>
+<text x="20" y="358" fill="#c9d1d9">[00:16:26]   t+157 s  Kafka lag   19,227  writers 6</text>
+<text x="20" y="379" fill="#c9d1d9">[00:16:44]   t+175 s  Kafka lag   19,498  writers 6</text>
+<text x="20" y="400" fill="#c9d1d9">[00:17:02]   t+193 s  Kafka lag   17,258  writers 6</text>
+<text x="20" y="421" fill="#c9d1d9">[00:17:27] 1000/s: sent 1,000/s, accepted 180,001, errors 0.0%, p50/p95/p99 7.6/52/101.3 ms, API</text>
+<text x="20" y="442" fill="#c9d1d9">  p95 45.5 ms, lag 19,498, writers 6, stored 983/s -&gt; STOP: Kafka lag still growing: 19,498 at</text>
+<text x="20" y="463" fill="#c9d1d9">  the end, +1,029 in the last 60 s</text>
+<text x="20" y="484" fill="#c9d1d9">  CPU cores: API 2.35, writers 1.34, Kafka 2.04, Citus 1.14, Spark 0.91, k6 0.32; nodes</text>
+<text x="20" y="505" fill="#c9d1d9">    (CPU/memory): core-1 66%/25%, core-2 47%/12%, core-3 59%/37%, core-4 74%/18%, loadgen</text>
+<text x="20" y="526" fill="#c9d1d9">    11%/10%</text>
+<text x="20" y="547" fill="#c9d1d9">[00:17:27] Waiting for the writers to store everything (lag 0)</text>
+<text x="20" y="568" fill="#c9d1d9">[00:17:28] The API goes back to 2 pods</text>
+<text x="20" y="589" fill="#c9d1d9"></text>
+<text x="20" y="610" fill="#c9d1d9">The ladder, then the follow-up (ApiReplicas):</text>
+<text x="20" y="631" fill="#c9d1d9">  WRITERS STORE  API PODS  TARGET/S  SENT/S  ACCEPTED  ERRORS  P50 MS  P95 MS  P99 MS  LAG END </text>
+<text x="20" y="652" fill="#c9d1d9">    WRITERS  STORED/S  API CPU  WRITER CPU  K6 CPU  RESULT</text>
+<text x="20" y="673" fill="#c9d1d9">    1 at a time         -       250     250    45,001   0.00%     3.2     6.5    14.4        4  </text>
+<text x="20" y="694" fill="#c9d1d9">           2       250     0.48        0.46    0.10  pass</text>
+<text x="20" y="715" fill="#c9d1d9">    1 at a time         -       500     500    90,001   0.00%       4    10.9    46.5    3,740  </text>
+<text x="20" y="736" fill="#c9d1d9">           4       493     0.98        0.86    0.17  pass</text>
+<text x="20" y="757" fill="#c9d1d9">    1 at a time         -       750     750   135,001   0.00%     8.7    58.8      96       23  </text>
+<text x="20" y="778" fill="#c9d1d9">           6       800     1.58        1.29    0.26  pass</text>
+<text x="20" y="799" fill="#c9d1d9">    1 at a time         -     1,000     897   137,265  23.74%   789.8  4999.9  5000.6   11,103  </text>
+<text x="20" y="820" fill="#c9d1d9">           6       711     1.78        1.04    0.33  STOP</text>
+<text x="20" y="841" fill="#c9d1d9">    1 at a time         4     1,000   1,000   180,001   0.00%     7.6      52   101.3   19,498  </text>
+<text x="20" y="862" fill="#c9d1d9">           6       983     2.35        1.34    0.32  STOP</text>
+<text x="20" y="883" fill="#c9d1d9"></text>
+<text x="20" y="904" fill="#c9d1d9">Follow-up: highest passing step none pings/s. Stopped at: 1000 pings/s.</text>
+<text x="20" y="925" fill="#c9d1d9">Grafana range: --from 2026-12-17T00:12:30Z --to 2026-12-17T00:19:30Z</text>
+</g></svg>

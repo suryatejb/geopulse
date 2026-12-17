@@ -1,0 +1,34 @@
+# Teardown 1: remove.ps1 final checks (k6 Job, loadgen nodes, ALB, volumes, S3 all gone)
+# rendered from real terminal output, recorded 2026-12-17 00:25 UTC
+PS> powershell -File infra\kubernetes\eks\remove.ps1
+[showing only the last 30 lines (30 of 67)]
+--- Ingresses (expect none)
+No resources found
+--- LoadBalancer Services (expect none)
+--- KEDA ScaledObjects (expect none)
+No resources found
+--- GeoPulse monitoring objects (expect none)
+--- Kafka resources (expect none)
+No resources found
+--- SparkApplications, Spark pods and the lake-query pod (expect none)
+No resources found
+No resources found in geopulse namespace.
+--- Airflow (expect none)
+--- k6 load-test Job and pods (expect none)
+--- Load generator nodes (expect none; if any: load-tests.ps1 -Test Loadgen -Nodes 0)
+No resources found
+--- Redis (expect none)
+--- Objects in this session's live-statistics checkpoint on S3 (expect 0)
+0
+--- Objects in this session's archiver checkpoint on S3 (expect 0)
+0
+--- Objects in this session's lake prefix on S3 (expect 0)
+0
+--- Tables in the Glue database geopulse_analytics (deleted with the database by terraform destroy)
+1
+--- PersistentVolumeClaims (expect none)
+No resources found
+--- PersistentVolumes (expect none)
+No resources found
+
+App removed. Next, in infra/terraform/aws: terraform plan -destroy -out=tfplan-destroy

@@ -1,0 +1,5 @@
+# terraform destroy
+# rendered from real terminal output, recorded 2026-12-17 00:39 UTC
+PS> terraform apply tfplan-destroy
+[showing only the final summary line (1 of 285)]
+Apply complete! Resources: 0 added, 0 changed, 101 destroyed.

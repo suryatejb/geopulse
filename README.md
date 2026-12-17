@@ -1,10 +1,11 @@
 # GeoPulse
 
 GeoPulse is a real-time vehicle-tracking data platform designed to simulate up to 10,000 vehicles
-(~600k pings/min); Kafka ingestion has been tested at up to 700 pings/s. It runs locally on Kubernetes
-with Spark Structured Streaming live statistics and sharded PostgreSQL (Citus) storage. The core
-pipeline (API, Kafka, writer, Citus) has also been deployed and tested on Amazon EKS with Terraform:
-see [AWS deployment](#aws-deployment).
+(~600k pings/min). It runs locally on Kubernetes with Spark Structured Streaming live statistics and
+sharded PostgreSQL (Citus) storage, and the whole system (API, Kafka, writer, Citus, live statistics,
+data lake) has been deployed and tested on Amazon EKS with Terraform: see
+[AWS deployment](#aws-deployment). Load-tested on EKS, it took 750 pings/s with 2 API pods and about
+980 pings/s with 4, every accepted ping stored exactly once: about 10% of the 10,000-vehicle target.
 
 ## Architecture
 
@@ -31,10 +32,10 @@ See the [Kafka](docs/engineering-notes.md#phase-2-kafka) and
 
 ## AWS deployment
 
-**Status:** Stages 1 (EKS foundation), 2 (core app), 3 (Kafka), 4 (KEDA
-autoscaling and monitoring), 5 (streaming: Redis and Spark) and 6 (data lake:
-Iceberg, Glue and Airflow) are done. The sections after this one (Key results
-onward) are from the local kind cluster.
+**Status:** all seven stages are done: 1 (EKS foundation), 2 (core app), 3 (Kafka),
+4 (KEDA autoscaling and monitoring), 5 (streaming: Redis and Spark), 6 (data lake:
+Iceberg, Glue and Airflow) and 7 (load testing). The sections after this one (Key
+results onward) are from the local kind cluster, except the first row of Key results.
 
 ![The GeoPulse dashboard on EKS through the ALB, updating while the simulator runs (sped up, frames 5 s apart)](docs/img/aws/stage5/stage5-dashboard-live.gif)
 
@@ -76,8 +77,27 @@ late on purpose: the live job drops late pings, the batch counts them.
   Spark Operator. The jobs use Pod Identity with no access keys, limited to the
   session's lake. All 18,000 pings of a run reached the lake once (0 lost, 0
   duplicates), across a deleted archiver driver.
-- The 133-minute Stage 6 session cost an estimated $2.30. After the destroy, the
-  leftover checks found nothing running except the kept registries and buckets.
+- Stage 7 load-tested the Stage 6 system (without Airflow) with k6 running as a
+  Kubernetes Job on its own Spot node, sending to the API inside the cluster, in
+  3-minute steps from 250 pings/s up. With 2 API pods it took 750 pings/s with 0
+  errors (p95 59 ms). At 1,000 pings/s the API broke first: each pod is one Python
+  process, both ran out of CPU, the health check restarted them, and 23.7% of the
+  pings failed. With 4 API pods, the only change, 1,000 pings/s were all accepted
+  (p95 52 ms), and the 6 writers became the limit at about 980 pings/s. In both
+  steps checked, every accepted ping (315,002) was in Citus exactly once.
+- Each session builds the cluster, runs the tests and destroys it. The Stage 7
+  session was 91 minutes, about $1.65 (estimated from list prices; the billed
+  amounts are in the results). After every destroy, the leftover checks found
+  nothing running except the kept registries and buckets.
+
+![Stage 7 results: 250, 500 and 750 pings/s pass with 2 API pods; 1,000/s fails on API errors; with 4 API pods 1,000/s has 0 errors and the writers store 983/s](docs/img/aws/stage7/stage7-ladder-table.png)
+
+*The Stage 7 ladder and its follow-up on EKS, December 16 to 17, 2026. Rendered from
+real terminal output; "API PODS" is blank for the ladder rows, which ran with 2.*
+
+**What these numbers are, and are not:** one session per stage, in one Availability
+Zone, on 4 × m5.xlarge nodes, with k6 inside the cluster and no ALB in the load
+path. They show where this configuration stops and why, not production capacity.
 
 ![Writer outage: backlog grows to 600 while the writer is stopped, then drains to 0 with 600 of 600 stored](docs/img/aws/stage3/stage3-test-b-writer-outage.png)
 
@@ -91,6 +111,7 @@ Details: [AWS results](docs/aws-results.md) ·
 
 | Test | Result |
 |---|---|
+| EKS load test (AWS Stage 7) | 750 pings/s with 2 API pods (0 errors, p95 59 ms); about 980 pings/s with 4 API pods, the writers then the limit; 0 lost, 0 duplicates. About 10% of the 10,000-vehicle target. [Details](docs/aws-results.md#stage-7-load-testing) |
 | Direct PostgreSQL baseline | Breaks at ~500 pings/s: p95 33 ms at 500/s, 3,929 ms at 600/s, and timeouts at 700/s. |
 | Kafka ingestion (highest rate tested) | At 500/600/700 pings/s, p95 was 8.3/6.1/5.8 ms, with zero failed requests. |
 | Writer outage | 120 pings were acknowledged while the writer was stopped; all were stored exactly once after restart, with 5.21 s catch-up. |
@@ -99,7 +120,7 @@ Details: [AWS results](docs/aws-results.md) ·
 
 *p95 latency per target rate, from the documented local runs (kind cluster on one laptop); logarithmic scale.*
 
-These are single local runs on one laptop, not production capacity claims.
+Apart from the EKS row, these are single local runs on one laptop, not production capacity claims.
 The [baseline](docs/engineering-notes.md#phase-1-baseline-where-it-breaks-in-kubernetes)
 and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-2026) were not controlled like-for-like experiments.
 
@@ -124,7 +145,7 @@ and [Kafka comparison](docs/engineering-notes.md#kafka-comparison-november-21-20
 | 5 | Backlog-based autoscaling and infrastructure as code | Done (local experiment) |
 | 6 | Alerts, tracing, and failure testing | Complete for the bounded local scope |
 | 7 | Data lake and batch analytics | Done on EKS (AWS Stage 6); the kind manifests are not run |
-| AWS | EKS migration with Terraform: foundation, core app, Kafka, KEDA autoscaling and monitoring, streaming, data lake (Stages 1 to 6) | Done; load testing (Stage 7) next |
+| AWS | EKS migration with Terraform: foundation, core app, Kafka, KEDA autoscaling and monitoring, streaming, data lake, load testing (Stages 1 to 7) | Done; next steps in [lessons learned](docs/aws-lessons-learned.md#what-id-do-next) |
 
 ## Quickstart
 
@@ -301,7 +322,11 @@ drained; query measurements compared one-shard and cross-shard operations.
 
 ## Limitations
 
-- The system and load generator share one laptop; these results are not production capacity claims.
+- The local results share one laptop between the system and the load generator. The EKS load test
+  does not: k6 ran on its own node inside the cluster. But it was one session in one Availability
+  Zone on 4 × m5.xlarge nodes, without the ALB in the load path, and it reached about 10% of the
+  10,000-vehicle target (750 pings/s with 2 API pods, about 980 with 4). These are not production
+  capacity claims. See [Stage 7](docs/aws-results.md#stage-7-load-testing).
 - Early simulator-based benchmarks were distorted by the load generator and Windows networking; in-cluster
   k6 replaced them for the baseline. See the [diagnosis](docs/engineering-notes.md#component-timing-diagnosis-november-13-2026)
   and [k6 baseline](docs/engineering-notes.md#phase-1-baseline-where-it-breaks-in-kubernetes).

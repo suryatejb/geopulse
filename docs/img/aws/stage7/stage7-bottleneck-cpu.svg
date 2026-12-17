@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="774" height="1014" viewBox="0 0 774 1014">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">CPU per API and writer pod at the end of three steps (Prometheus, 2-minute averages)</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  recorded 2026-12-17 00:21 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">Prometheus instant queries (promtool inside the Prometheus pod, same functions as</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  load-tests.ps1) at the end of each step</text>
+<text x="20" y="127" fill="#c9d1d9">=== ladder 750/s, 2 API pods: last 2 minutes of sending, ending 23:54:02 UTC</text>
+<text x="20" y="148" fill="#c9d1d9">CPU per pod (cores):</text>
+<text x="20" y="169" fill="#c9d1d9">  geopulse-api-79fb8fb766-j4ckp              0.88</text>
+<text x="20" y="190" fill="#c9d1d9">  geopulse-api-79fb8fb766-pw7nd              0.70</text>
+<text x="20" y="211" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-59ntv     0.23</text>
+<text x="20" y="232" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-76n8p     0.23</text>
+<text x="20" y="253" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-dlzjc     0.15</text>
+<text x="20" y="274" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-kxptx     0.19</text>
+<text x="20" y="295" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-nvq7m     0.22</text>
+<text x="20" y="316" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-slgjb     0.28</text>
+<text x="20" y="337" fill="#c9d1d9">API response time measured inside the API (ms): p50 8.1, p95 48.5</text>
+<text x="20" y="358" fill="#c9d1d9">Pings into Kafka per second: 750; stored by the writers per second: 800</text>
+<text x="20" y="379" fill="#c9d1d9"></text>
+<text x="20" y="400" fill="#c9d1d9">=== ladder 1,000/s, 2 API pods: last 2 minutes of sending, ending 23:57:45 UTC</text>
+<text x="20" y="421" fill="#c9d1d9">CPU per pod (cores):</text>
+<text x="20" y="442" fill="#c9d1d9">  geopulse-api-79fb8fb766-j4ckp              0.88</text>
+<text x="20" y="463" fill="#c9d1d9">  geopulse-api-79fb8fb766-pw7nd              0.90</text>
+<text x="20" y="484" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-59ntv     0.12</text>
+<text x="20" y="505" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-76n8p     0.10</text>
+<text x="20" y="526" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-dlzjc     0.10</text>
+<text x="20" y="547" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-grr57     0.04</text>
+<text x="20" y="568" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-kxptx     0.12</text>
+<text x="20" y="589" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-l9kq5     0.04</text>
+<text x="20" y="610" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-nvq7m     0.24</text>
+<text x="20" y="631" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-slgjb     0.27</text>
+<text x="20" y="652" fill="#c9d1d9">API response time measured inside the API (ms): p50 1,286.6, p95 2,462.7</text>
+<text x="20" y="673" fill="#c9d1d9">Pings into Kafka per second: 817; stored by the writers per second: 711</text>
+<text x="20" y="694" fill="#c9d1d9"></text>
+<text x="20" y="715" fill="#c9d1d9">=== follow-up 1,000/s, 4 API pods: last 2 minutes of sending, ending 00:16:47 UTC</text>
+<text x="20" y="736" fill="#c9d1d9">CPU per pod (cores):</text>
+<text x="20" y="757" fill="#c9d1d9">  geopulse-api-79fb8fb766-4t5ph              0.52</text>
+<text x="20" y="778" fill="#c9d1d9">  geopulse-api-79fb8fb766-79l7r              0.66</text>
+<text x="20" y="799" fill="#c9d1d9">  geopulse-api-79fb8fb766-j4ckp              0.57</text>
+<text x="20" y="820" fill="#c9d1d9">  geopulse-api-79fb8fb766-pw7nd              0.60</text>
+<text x="20" y="841" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-fkqhf     0.23</text>
+<text x="20" y="862" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-k9ltz     0.21</text>
+<text x="20" y="883" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-knbng     0.21</text>
+<text x="20" y="904" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-nvq7m     0.18</text>
+<text x="20" y="925" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-pqkjb     0.23</text>
+<text x="20" y="946" fill="#c9d1d9">  geopulse-kafka-writer-55888449cf-vwgwg     0.28</text>
+<text x="20" y="967" fill="#c9d1d9">API response time measured inside the API (ms): p50 7.0, p95 45.5</text>
+<text x="20" y="988" fill="#c9d1d9">Pings into Kafka per second: 1,000; stored by the writers per second: 983</text>
+</g></svg>

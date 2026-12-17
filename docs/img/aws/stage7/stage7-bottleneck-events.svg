@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="873" height="1119" viewBox="0 0 873 1119">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Kubernetes events: API containers restarted by the liveness probe; writer autoscaler during the ladder</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">rendered from real terminal output  ·  captured 2026-12-17 00:18 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">kubectl -n geopulse get events --field-selector reason=Killing -o</tspan></text>
+<text x="53.0" y="106" font-weight="bold" fill="#e6edf3">  custom-columns=TIME:.lastTimestamp,POD:.involvedObject.name,REASON:.reason,MESSAGE:.message</text>
+<text x="53.0" y="127" font-weight="bold" fill="#e6edf3">  --sort-by=.lastTimestamp; kubectl -n geopulse get events --field-selector</text>
+<text x="53.0" y="148" font-weight="bold" fill="#e6edf3">  involvedObject.kind=HorizontalPodAutoscaler -o custom-columns=TIME:.lastTimestamp,</text>
+<text x="53.0" y="169" font-weight="bold" fill="#e6edf3">  AUTOSCALER:.involvedObject.name,REASON:.reason,MESSAGE:.message --sort-by=.lastTimestamp</text>
+<text x="20" y="190" fill="#c9d1d9">TIME                   POD                                      REASON    MESSAGE</text>
+<text x="20" y="211" fill="#c9d1d9">2026-12-16T23:56:56Z   geopulse-kafka-writer-55888449cf-76n8p   Killing   Stopping container</text>
+<text x="20" y="232" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="253" fill="#c9d1d9">2026-12-16T23:56:56Z   geopulse-kafka-writer-55888449cf-dlzjc   Killing   Stopping container</text>
+<text x="20" y="274" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="295" fill="#c9d1d9">2026-12-16T23:57:00Z   geopulse-api-79fb8fb766-j4ckp            Killing   Container api failed</text>
+<text x="20" y="316" fill="#c9d1d9">  liveness probe, will be restarted</text>
+<text x="20" y="337" fill="#c9d1d9">2026-12-16T23:57:11Z   geopulse-kafka-writer-55888449cf-kxptx   Killing   Stopping container</text>
+<text x="20" y="358" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="379" fill="#c9d1d9">2026-12-16T23:57:11Z   geopulse-kafka-writer-55888449cf-59ntv   Killing   Stopping container</text>
+<text x="20" y="400" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="421" fill="#c9d1d9">2026-12-16T23:57:40Z   geopulse-api-79fb8fb766-pw7nd            Killing   Container api failed</text>
+<text x="20" y="442" fill="#c9d1d9">  liveness probe, will be restarted</text>
+<text x="20" y="463" fill="#c9d1d9">2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-cbjz7   Killing   Stopping container</text>
+<text x="20" y="484" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="505" fill="#c9d1d9">2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-grr57   Killing   Stopping container</text>
+<text x="20" y="526" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="547" fill="#c9d1d9">2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-l9kq5   Killing   Stopping container</text>
+<text x="20" y="568" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="589" fill="#c9d1d9">2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-qwz88   Killing   Stopping container</text>
+<text x="20" y="610" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="631" fill="#c9d1d9">2026-12-17T00:02:42Z   geopulse-kafka-writer-55888449cf-slgjb   Killing   Stopping container</text>
+<text x="20" y="652" fill="#c9d1d9">  kafka-writer</text>
+<text x="20" y="673" fill="#c9d1d9">2026-12-17T00:17:29Z   geopulse-api-79fb8fb766-4t5ph            Killing   Stopping container api</text>
+<text x="20" y="694" fill="#c9d1d9">2026-12-17T00:17:29Z   geopulse-api-79fb8fb766-79l7r            Killing   Stopping container api</text>
+<text x="20" y="715" fill="#c9d1d9">TIME                   AUTOSCALER                       REASON              MESSAGE</text>
+<text x="20" y="736" fill="#c9d1d9">2026-12-16T23:43:55Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 2; reason:</text>
+<text x="20" y="757" fill="#c9d1d9">  external metric s0-kafka-pings(&amp;LabelSelector{MatchLabels:map[string]string{scaledobject.keda.</text>
+<text x="20" y="778" fill="#c9d1d9">  sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target</text>
+<text x="20" y="799" fill="#c9d1d9">2026-12-16T23:47:55Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 4; reason:</text>
+<text x="20" y="820" fill="#c9d1d9">  external metric s0-kafka-pings(&amp;LabelSelector{MatchLabels:map[string]string{scaledobject.keda.</text>
+<text x="20" y="841" fill="#c9d1d9">  sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target</text>
+<text x="20" y="862" fill="#c9d1d9">2026-12-16T23:56:56Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 4; reason:</text>
+<text x="20" y="883" fill="#c9d1d9">  All metrics below target</text>
+<text x="20" y="904" fill="#c9d1d9">2026-12-16T23:57:11Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 2; reason:</text>
+<text x="20" y="925" fill="#c9d1d9">  All metrics below target</text>
+<text x="20" y="946" fill="#c9d1d9">2026-12-17T00:02:42Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 1; reason:</text>
+<text x="20" y="967" fill="#c9d1d9">  All metrics below target</text>
+<text x="20" y="988" fill="#c9d1d9">2026-12-17T00:13:58Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 5; reason:</text>
+<text x="20" y="1009" fill="#c9d1d9">  external metric s0-kafka-pings(&amp;LabelSelector{MatchLabels:map[string]string{scaledobject.keda.</text>
+<text x="20" y="1030" fill="#c9d1d9">  sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target</text>
+<text x="20" y="1051" fill="#c9d1d9">2026-12-17T00:14:13Z   keda-hpa-geopulse-kafka-writer   SuccessfulRescale   New size: 6; reason:</text>
+<text x="20" y="1072" fill="#c9d1d9">  external metric s0-kafka-pings(&amp;LabelSelector{MatchLabels:map[string]string{scaledobject.keda.</text>
+<text x="20" y="1093" fill="#c9d1d9">  sh/name: geopulse-kafka-writer,},MatchExpressions:[]LabelSelectorRequirement{},}) above target</text>
+</g></svg>

@@ -81,8 +81,16 @@ are UTC.
   - [48. The lake moved from MinIO keys to Glue and Pod Identity](#48-the-lake-moved-from-minio-keys-to-glue-and-pod-identity)
   - [49. Airflow, the archiver's trigger and snapshot expiry](#49-airflow-the-archivers-trigger-and-snapshot-expiry)
   - [50. Smaller observations from Stage 6](#50-smaller-observations-from-stage-6)
+- Stage 7 (load testing)
+  - [51. The test script could not reach Prometheus on EKS](#51-the-test-script-could-not-reach-prometheus-on-eks)
+  - [52. The health check turned an overloaded API into a restarting one](#52-the-health-check-turned-an-overloaded-api-into-a-restarting-one)
+  - [53. The autoscaler removed writers in the middle of the overload](#53-the-autoscaler-removed-writers-in-the-middle-of-the-overload)
+  - [54. The follow-up changed from writer batching to more API pods](#54-the-follow-up-changed-from-writer-batching-to-more-api-pods)
+  - [55. k6 moved off the laptop onto its own Spot node](#55-k6-moved-off-the-laptop-onto-its-own-spot-node)
+  - [56. Smaller observations from Stage 7](#56-smaller-observations-from-stage-7)
 - [Anticipated, not yet encountered](#anticipated-not-yet-encountered-from-the-readiness-review)
 - [Common questions](#common-questions)
+- [What I'd do next](#what-id-do-next)
 
 ---
 
@@ -1521,6 +1529,163 @@ is never a second scheduler.
 
 ---
 
+## 51. The test script could not reach Prometheus on EKS
+
+**Status:** Encountered (December 16, 2026, Stage 7 session, first ladder run).
+
+**Problem:** the ladder stopped in its first check, before sending anything:
+
+```text
+Prometheus query failed (exit code 1).
+```
+
+The script read Prometheus through the Kubernetes API server's proxy
+(`kubectl get --raw .../services/...prometheus:9090/proxy/...`), which needs no
+port-forward. On kind that works. On EKS the API server runs in AWS's own network, and
+to proxy a request it must reach the Prometheus pod on port 9090. The node security
+group lets the control plane reach the nodes only on 443, 10250 and the webhook ports
+(the runbook explains these), so the request never got through.
+
+**Why it was not found before:** the dry run used kind, where the API server sits next
+to the pods with no security group in between.
+
+**Fix:** Claude Code stopped, showed the cause and a tested fix, and I approved it as
+the session's one in-session fix. The script now runs each query with `promtool`
+inside the Prometheus pod through `kubectl exec`, which goes through the kubelet's
+port 10250, already open. Every query the ladder uses was checked on EKS and on kind
+first (read-only), then the ladder ran. No AWS change was needed.
+
+**Takeaway:** "works through the API server" depends on which ports the control
+plane may use to reach the nodes. On EKS, prefer paths through the kubelet
+(`exec`, `port-forward`) or open the port on purpose.
+
+---
+
+## 52. The health check turned an overloaded API into a restarting one
+
+**Status:** Encountered (December 16, 2026, Stage 7 session, ladder step 1,000/s).
+
+**Problem:** at 1,000 pings per second both API pods were at about 0.9 CPU core,
+the most one Python process can use. Requests waited in the process, and the
+health check (`/livez`, every 10 s, 3 s timeout, 3 failures) waited with them. The
+check failed, and Kubernetes restarted both containers, 3 and 4 times, cutting the
+requests in flight. 23.7 % of the pings failed, k6's p95 hit its 5 s timeout, and k6
+could not even send 15,649 pings because all its virtual users were waiting.
+
+**What it showed:** the API was the first limit, at between 750 and 1,000 pings per
+second with 2 pods (entry 54). With 4 pods the same rate had 0 errors and 0 restarts.
+
+**Not changed in this stage:** the probes and the API's layout are as before. A
+liveness check that fails because the process is busy, not because it is broken,
+makes overload worse; and one process per pod caps each pod at about one core. See
+[What I'd do next](#what-id-do-next).
+
+**Takeaway:** a liveness probe should catch a stuck process, not a busy one. Under
+overload, restarts turn slow answers into failed ones.
+
+---
+
+## 53. The autoscaler removed writers in the middle of the overload
+
+**Status:** Encountered (December 16, 2026, Stage 7 session, ladder step 1,000/s).
+
+**Problem:** during the 1,000 step, KEDA scaled the writers from 6 down to 4 and then
+2 (23:56:56 and 23:57:11), and back to 6 at 23:57:26. The writers had kept the backlog
+low since about 23:53, and KEDA's scale-down waits 5 minutes after the last high
+reading; that time ran out just as the API was failing and fewer pings arrived.
+Pings then piled up again. Each change also makes Kafka hand the 6 partitions out
+again, which pauses the writers briefly. The backlog that "grew" at the end of the
+step came from this, not from writers that were too slow.
+
+**Why it matters for the result:** the step had already failed on the API's errors, so
+the verdict is the same. But the backlog number alone would have blamed the writers.
+The evidence that they were not the limit: each used about 0.1 to 0.27 core, and at
+750 per second 6 of them stored 800 per second.
+
+**Takeaway:** scaling on backlog alone can remove consumers just as the load changes
+shape. When a test fails on more than one rule, read the events before naming the
+bottleneck.
+
+---
+
+## 54. The follow-up changed from writer batching to more API pods
+
+**Status:** Decision (December 16, 2026, Stage 7 session).
+
+**Problem:** before the session, the plan predicted the writers would break first, at
+about 930 pings per second (Stage 4's measurement), and I chose writer batching for the
+one follow-up: one database insert and one offset commit per batch of up to 500 pings
+instead of one per ping. Claude Code built it with tests (an invalid ping in a batch
+goes to the dead-letter topic without failing the others, and a ping repeated in one
+batch is stored once), and it was in the deployed image, switched off. But the ladder
+showed the API failing first (entry 52), so a batching run at 1,000 per second would
+most likely have failed again on the same errors.
+
+**Decision:** Claude Code showed the evidence and the options, and I chose to change
+only the part that failed: 4 API pods instead of 2. The script gained a `-Change
+ApiReplicas` option for this and put the API back to 2 pods afterwards.
+
+**Result:** 1,000 pings per second accepted with 0 errors (p95 52 ms), and the writers
+became the limit at about 980 per second (6 writers, the most the topic's 6 partitions
+allow). Batching targets exactly that limit, but it has not run on EKS.
+
+**Takeaway:** decide the follow-up from the evidence, not from the plan's prediction.
+
+---
+
+## 55. k6 moved off the laptop onto its own Spot node
+
+**Status:** Anticipated, handled in advance (readiness review should-fix 10; checked in
+the Stage 7 session).
+
+**Problem:** every earlier load result came from k6 or the simulator running on the
+same laptop as the system, or sending across the internet through the ALB. Either
+way, the number partly measured the laptop.
+
+**How it was handled:** Claude Code proposed and I approved:
+
+- **A separate node group** for the load generator: one c6i.xlarge, Spot, 0 nodes
+  except during a test. A taint keeps every other pod off it. Terraform ignores later
+  size changes (entry 8), so the script scales it with the AWS CLI, and `remove.ps1`
+  reports any node still running.
+- **k6 as a Kubernetes Job on that node,** sending to the API's Service inside the
+  cluster. The ALB is not in the path, so the result is GeoPulse's own limit.
+- **Fixed vehicle IDs and sequence numbers,** and a log line for every failed request,
+  so the zero-loss check can look up every ping by key.
+- **Checked offline first:** against a local web server, k6 sent 3,000 pings per
+  second with about 1.1 cores, so one 4-vCPU node is enough.
+
+**Checked:** the node was Ready 49 s after scaling. At 1,000 per second k6 used at most
+0.33 core and its node 11 % CPU, so the load generator was never the limit.
+
+**Takeaway:** put the load generator next to the system but not on it, and prove it
+had room to spare.
+
+---
+
+## 56. Smaller observations from Stage 7
+
+- **A list argument became one number (caught before AWS).** In the kind dry run,
+  `-Rates 20,40` passed through `powershell -File` arrived as the number 2040, and
+  kind got a 2,040-per-second burst for 30 s (it recovered). The stop rules all fired
+  as they should. `-Rates` is now a comma-separated text.
+- **The Spot node was replaced during the session.** Grafana's node legend shows two
+  addresses for the load generator: one until about 00:05, another after. The group
+  allows one node, so one replaced the other between the ladder and the follow-up.
+  Whether it was a Spot interruption or EKS's capacity rebalancing was not checked
+  before the destroy. Nothing was running on it then.
+- **The API used more CPU per ping on EKS than on kind.** About 2 ms of CPU per ping
+  at 750 per second (1.58 cores for 2 pods), against about 0.9 ms locally at 700 per
+  second (0.65 core for 1). Not investigated; the laptop's faster cores and the
+  tracing export are candidates.
+- **Kubernetes merges repeated events.** The event list shows each API pod's last
+  restart only; the restart counts (3 and 4) came from the pods themselves.
+- **The capture tool refused two things, rightly.** A Grafana range ending in the
+  future (entry 29) and an AWS command whose output PowerShell had wrapped as CLIXML.
+  The AWS checks were run through `cmd` into a plain file instead.
+
+---
+
 ## Anticipated, not yet encountered (from the readiness review)
 
 These were predicted before any AWS work. Items marked "handled" were solved in
@@ -1540,9 +1705,12 @@ the stage named; the rest belong to later stages and have not been tested yet.
   Citus secret: Terraform generates the password and creates the Secret.*
 - No Ingress or load balancer exists for the API. *Handled in Stage 2: an
   Ingress creates an internet-facing ALB, open only to one IP address.*
-- Kafka and Citus disks are too small for load tests. *Citus and Kafka now use
+- Kafka and Citus disks are too small for load tests. *Handled: Citus and Kafka use
   20 GiB volumes, and the `pings` topic has a size limit (about 10.5 GiB per
-  broker at most); whether that is enough is a Stage 7 question.*
+  broker at most). Stage 7 accepted about 590,000 pings, an estimated 0.2 GB per
+  broker, so the disks were far from full (estimated, not measured).*
+- The load generator shares a machine with the system it measures. *Handled in
+  Stage 7: k6 runs on its own Spot node inside the cluster (entry 55).*
 - StatefulSet PVCs and Strimzi `deleteClaim: false` would leak EBS volumes at
   teardown. *Handled in Stage 2 for Citus and in Stage 3 for Kafka:
   `remove.ps1` deletes the claims in both namespaces and waits until no volumes
@@ -1580,7 +1748,8 @@ with the app running (42 minutes) about $0.40; the Stage 3 session with Kafka
 and four tests (58 minutes) about $0.75; the Stage 4 session with autoscaling,
 monitoring and five tests (81 minutes) about $1.05; the Stage 5 streaming session
 (88 minutes) about $1.20; the Stage 6 data-lake session with 4 nodes (133 minutes)
-about $2.30. Cost Explorer's figures for December 14 and 15 (Stages 1 to 3) came to
+about $2.30; the Stage 7 load-test session (91 minutes, plus a Spot node for about
+55) about $1.65. Cost Explorer's figures for December 14 and 15 (Stages 1 to 3) came to
 $1.53 of usage against about $1.90 estimated, all of it covered by credits (see
 [aws-results.md](aws-results.md#billed-cost)).
 
@@ -1658,3 +1827,44 @@ Stage 6 test, 18,000 pings went in, and the comparison found 0 missing, 0 extra 
 the batch job, run over the lake, matched Citus in 867 of 867 cell-minutes. The live
 statistics differed from it in exactly 3, the cells where the test had sent late
 pings on purpose, by exactly those pings.
+
+**How much load does GeoPulse take on EKS?**
+I asked for a ladder with stop rules written down before the run, and k6 on its own
+node so the laptop was out of the measurement (entry 55). With 2 API pods it took 750
+pings per second with 0 errors. At 1,000 the API's two Python processes ran out of
+CPU and the health check restarted them (entry 52). The follow-up changed only that,
+to 4 API pods: 1,000 per second with 0 errors, and the writers became the limit at
+about 980 per second. At one ping per vehicle per second that is about 980 vehicles,
+about 10 % of the 10,000-vehicle target. Every accepted ping in the two steps checked
+(315,002) was in Citus exactly once.
+
+---
+
+## What I'd do next
+
+GeoPulse on EKS is a learning setup, built and destroyed each session. These are the
+next steps, in the order I would take them:
+
+- **Scale the ingest path towards 10,000 vehicles.** Run the writers in batch mode on
+  EKS (built and tested, entry 54); give the `pings` topic more partitions so more
+  than 6 writers can share it; run several API worker processes per pod or scale the
+  API on CPU; and loosen the API's liveness check so a busy pod is not restarted
+  (entry 52). Then run the ladder again above 1,000 per second.
+- **Tune the writer autoscaler** so it does not remove writers while the load is
+  changing (entry 53), for example by scaling on the incoming rate as well as the
+  backlog.
+- **Multiple Availability Zones.** Nodes and volumes are in one zone to save cost; a
+  zone outage stops everything. Spread the nodes, Kafka brokers and Citus over three.
+- **TLS and a domain.** The ALB serves plain HTTP to one IP address. Add a domain, an
+  ACM certificate and HTTPS only.
+- **Secrets Manager.** Passwords are generated by Terraform and kept in Kubernetes
+  Secrets and the Terraform state. Move them to AWS Secrets Manager and read them into
+  the pods from there.
+- **CI.** Run the unit tests, `terraform validate`, the kustomize builds, the
+  PowerShell parse check and the capture tool's self-test on every push.
+- **Update the kind Airflow.** The EKS Airflow uses job templates from a ConfigMap; the
+  kind manifests do not yet (see the README's Phase 7 section).
+- **Make the scripts stderr-safe.** `deploy.ps1` and `remove.ps1` must be run through
+  `cmd` with the output redirected there, because in Windows PowerShell 5.1 a native
+  tool's warning on stderr can stop them (entry 37). Fixing that in the scripts would
+  let them run directly.

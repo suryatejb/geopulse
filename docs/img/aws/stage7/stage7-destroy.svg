@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="667" height="153" viewBox="0 0 667 153">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">terraform destroy  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-17 00:39 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">terraform apply tfplan-destroy</tspan></text>
+<text x="20" y="106" fill="#d29922">[showing only the final summary line (1 of 285)]</text>
+<text x="20" y="127" fill="#c9d1d9">Apply complete! Resources: 0 added, 0 changed, 101 destroyed.</text>
+</g></svg>
