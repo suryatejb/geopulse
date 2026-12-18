@@ -2,25 +2,32 @@
 
 [![CI](https://github.com/suryatejb/geopulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/suryatejb/geopulse/actions/workflows/ci.yml)
 
-GeoPulse is a real-time vehicle-tracking data platform. Vehicles send GPS pings to an
-API; Kafka buffers them; a writer stores them in sharded PostgreSQL (Citus); Spark
-turns them into live per-area statistics; and an Iceberg data lake on S3 keeps the
-history for batch analytics. It is designed for up to 10,000 vehicles (~600k
-pings/min). It was built on a local Kubernetes (kind) cluster, then deployed and tested
-on Amazon EKS with Terraform in seven stages.
+GeoPulse is a real-time vehicle-tracking data platform, deployed and tested on AWS EKS
+with Terraform. It covers streaming ingestion through Kafka, live statistics with Spark,
+sharded PostgreSQL and an Iceberg lake on S3. On top of that are dbt models and a daily
+Airflow pipeline, tested locally, and a 200-million-row lakehouse experiment on EC2.
 
-Tech stack: Python (FastAPI), Kafka (Strimzi), Spark Structured Streaming, PostgreSQL/Citus, Redis, Apache Iceberg, AWS (EKS, S3, Glue, ALB), Airflow, Kubernetes, Terraform, KEDA, Prometheus, Grafana, k6.
+Tech stack: Python (FastAPI), Kafka (Strimzi), Spark Structured Streaming,
+PostgreSQL/Citus, Redis, Apache Iceberg, dbt, DuckDB, Airflow, AWS (EKS, EC2, S3, Glue,
+Athena, ALB), Kubernetes, Terraform, KEDA, Prometheus, Grafana, k6, GitHub Actions.
 
-**Headline results on EKS:**
+**Highlights:**
 
-- **750 pings/s with 2 API pods, about 980 pings/s with 4**, every accepted ping stored
-  exactly once: about 10% of the 10,000-vehicle target.
-- **0 lost, 0 duplicates:** in the two load-test steps checked, every accepted ping
-  (315,002) was in Citus exactly once.
-- **Writer outage:** 600 of 600 pings accepted while the database writer was stopped,
-  all stored once 21 seconds after it came back.
-- **Live vs batch:** the nightly batch over the data lake matched the database in 867
-  of 867 map-cell minutes.
+- **No data lost under failure (EKS):** 600 of 600 pings stored through a writer
+  outage, 900 of 900 through the loss of a Kafka broker, and every one of 315,002
+  accepted load-test pings stored exactly once.
+- **Throughput with measured bottlenecks (EKS):** 750 pings/s with 2 API pods (p95
+  59 ms) and about 980 with 4. That is about 10% of the 10,000-vehicle target, in one
+  test session. The limit moved from API CPU to the writers.
+- **Lakehouse at scale (one EC2 machine):** 202 million pings in Iceberg. Layout tuning
+  cut a whole-table Spark query from 69.8 s to 4.4 s, and Write-Audit-Publish blocked a
+  day with a planted bug.
+- **Trustworthy data:** a dbt star schema with 81 tests as a publish gate. Comparing it
+  with the Spark batch job exposed a duplicate-counting bug, since fixed. On EKS, the
+  nightly batch over the lake matched the database in 867 of 867 cell-minutes.
+- **Production-style operations:** a daily Airflow pipeline (run locally) with late-data
+  reprocessing and a backfill that gives identical checksums when run twice. CI runs
+  tests and security scans on every push.
 
 ![The GeoPulse dashboard on EKS through the ALB, updating while the simulator runs (sped up, frames 5 s apart)](docs/img/aws/stage5/stage5-dashboard-live.gif)
 
@@ -29,10 +36,10 @@ from Spark, read from Redis. Headless browser capture, sped up: frames 5 s apart
 each shown for 0.5 s.*
 
 **Details:** [AWS results](docs/aws-results.md) ·
-[AWS lessons learned](docs/aws-lessons-learned.md#highlights) ·
+[Upgrade results](docs/upgrade-results.md) ·
+[Lessons learned](docs/aws-lessons-learned.md#highlights) ·
 [Terraform runbook](infra/terraform/aws/README.md) ·
-[Run it locally](docs/local-setup.md) ·
-[Engineering notes](docs/engineering-notes.md)
+[Run it locally](docs/local-setup.md)
 
 ## Architecture
 
@@ -58,89 +65,51 @@ alerts watching it. The API also serves the dashboard, reading the live statisti
 Redis. Locally, the API can also write straight to PostgreSQL or Citus without Kafka,
 for the baseline tests ([ingestion modes](docs/local-setup.md#ingestion-modes)).
 
-## Results
+A daily Airflow pipeline (upgrade 3) runs separately, locally only: it audits and
+publishes each day in a local Iceberg lake, then builds the dbt models on DuckDB.
 
-| Test | Where | Result |
-|---|---|---|
-| Load ladder, k6 on its own node | EKS, Stage 7 | 750 pings/s with 2 API pods (0 errors, p95 59 ms). At 1,000 pings/s the API's two single-process pods ran out of CPU and 23.7% of pings failed. With 4 API pods, 1,000 pings/s were all accepted (p95 52 ms) and the 6 writers became the limit at about 980 pings/s. 0 lost, 0 duplicates |
-| Writer outage | EKS, Stage 3 | 600 of 600 accepted while the writer was stopped; all stored once 21 s after it came back |
-| Broker loss | EKS, Stage 3 | A Kafka broker deleted during a run: no failed request, back in 29 s on the same disk, 900 of 900 stored |
-| Autoscaling | EKS, Stage 4 | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, 0 lost, 0 duplicates |
-| Live statistics vs database | EKS, Stage 5 | 14 of 14 minutes matched; after the Spark driver was deleted, nothing was counted twice |
-| Data lake | EKS, Stage 6 | 18,000 of 18,000 pings archived once across a driver restart; batch = database in 867 of 867 cell-minutes |
-| Direct PostgreSQL baseline | kind | Breaks at ~500 pings/s: p95 33 ms at 500/s, 3,929 ms at 600/s, timeouts at 700/s |
-| Kafka ingestion | kind | 500/600/700 pings/s: p95 8.3/6.1/5.8 ms, zero failed requests |
-| Writer outage | kind | 120 pings acknowledged while the writer was stopped; all stored once, 5.21 s catch-up |
+## What was built and tested
 
-![Stage 7 results: 250, 500 and 750 pings/s pass with 2 API pods; 1,000/s fails on API errors; with 4 API pods 1,000/s has 0 errors and the writers store 983/s](docs/img/aws/stage7/stage7-ladder-table.png)
+Terraform builds an EKS 1.36 cluster in us-east-1, behind an ALB open only to one IP
+address. The cluster was created and destroyed in each session, and the leftover checks
+after every destroy found nothing running except the kept registries and buckets. The
+upgrades came after the seven stages.
 
-*The Stage 7 load ladder and its follow-up on EKS, December 16 to 17, 2026. Rendered
-from real terminal output; "API PODS" shows "-" for the ladder rows, which ran with 2.*
+| Step | Where | What it added | Result |
+|---|---|---|---|
+| 1. Foundation | EKS | Network, EKS cluster, gp3 storage, image registries | Built by Terraform in about 15 minutes; nothing left after destroy |
+| 2. Core app | EKS | API and Citus (coordinator and 2 workers) behind the ALB | 1,200 of 1,200 pings accepted and stored through the ALB |
+| 3. Kafka | EKS | 3-broker Kafka (Strimzi), API in Kafka mode, dead-letter topic | Writer outage: 600 of 600 stored 21 s after it came back. Broker loss: back in 29 s, 900 of 900 stored, no failed request |
+| 4. Autoscaling and monitoring | EKS | KEDA scaling the writer on Kafka backlog; Prometheus, Grafana, alerts | 36,000 waiting pings: 1 → 5 → 6 writers in 39 s, all stored in 67 s, 0 lost, 0 duplicates |
+| 5. Streaming | EKS | Spark live statistics into Redis, checkpoint on S3 | Spark matched the database in 14 of 14 minutes; after the driver was deleted, nothing was counted twice |
+| 6. Data lake | EKS | Iceberg on S3 with Glue; archiver, backfill, batch and snapshot-expiry jobs; Airflow; no access keys | 18,000 of 18,000 pings archived once across a driver restart; batch matched the database in 867 of 867 cell-minutes |
+| 7. Load testing | EKS | k6 on its own Spot node inside the cluster | 750 pings/s with 2 API pods (p95 59 ms); at 1,000/s the API ran out of CPU (23.7% errors); with 4 pods the writers were the limit at about 980/s. 315,002 accepted pings stored exactly once |
+| [CI/CD](.github/workflows/ci.yml) | GitHub Actions | Lint and tests on Python 3.11 and 3.12, Terraform, manifests, PowerShell, secret, infrastructure and image scans, docs links | Runs on every push and pull request |
+| [Analytics](analytics/README.md) | Laptop and CI | dbt star schema on DuckDB, 81 tests as a publish gate, JSON Schema contract for the pings topic | Bad or stale data blocked; a duplicate-counting bug found in the batch job and fixed |
+| [Lakehouse at scale](docs/upgrade-results.md#upgrade-1-lakehouse-at-real-scale) | One EC2 Spot machine | 202 million pings in Iceberg, six table layouts on Spark and Athena, Write-Audit-Publish | Whole-table Spark query 69.8 s → 4.4 s; planted bad day blocked; Athena scanned the least on the untuned table for 3 of 5 queries |
+| [Orchestration](docs/upgrade-results.md#upgrade-3-orchestration) | Laptop (WSL) | Daily Airflow 3.1 DAG: Write-Audit-Publish, dbt build and gate, per-day publish | Late data reprocessed with no duplicates; bad day blocked; backfill run twice with identical checksums |
 
-**What these numbers are, and are not:** on EKS, one session per stage, in one
-Availability Zone, on 4 × m5.xlarge nodes, with k6 inside the cluster and no ALB in
-the load path. On kind, single runs on one laptop; the baseline and Kafka runs were
-not controlled like-for-like experiments. They show where each configuration stops
-and why, not production capacity.
+**What these numbers are, and are not:** one session per stage, in one Availability
+Zone on 3 to 4 m5.xlarge nodes, with k6 inside the cluster and no ALB in the load path.
+They show where each configuration stops and why, not production capacity. The seven
+EKS sessions cost about $8.10 in total, estimated from list prices
+([billed amounts](docs/aws-results.md#billed-cost)). The full
+[Stage 7 load ladder](docs/aws-results.md#stage-7-load-testing) has every step.
 
-## AWS deployment
-
-Terraform builds an EKS 1.36 cluster in us-east-1, with nodes and disks in one
-Availability Zone, behind an ALB open only to one IP address. The cluster is created
-and destroyed each session; after every destroy, the leftover checks found nothing
-running except the kept registries and buckets. The stages follow the local phases:
-
-| Stage | What it added | Local phase |
-|---|---|---|
-| 1. Foundation | Network, EKS 1.36 cluster (3 m5.xlarge nodes, 4 since Stage 6), gp3 storage, image registries | – |
-| 2. Core app | API and Citus (coordinator and two workers on gp3 volumes) behind the ALB | 1, 4 |
-| 3. Kafka | 3-broker Kafka (Strimzi, each message on 3 brokers), API in Kafka mode, dead-letter topic | 2 |
-| 4. Autoscaling and monitoring | KEDA scaling the writer on the Kafka backlog; Prometheus, Grafana and alerts | 5, 6 |
-| 5. Streaming | Redis and the Spark live-statistics job, its checkpoint on S3 through Pod Identity | 3 |
-| 6. Data lake | Iceberg on S3 with the Glue catalog; archiver, backfill, batch and snapshot-expiry jobs; Airflow; Pod Identity with no access keys | 7 |
-| 7. Load testing | k6 as a Kubernetes Job on its own Spot node, sending to the API inside the cluster | 1 (in-cluster k6) |
-
-The Stage 7 session took 91 minutes and cost about $1.65 (estimated from list prices;
-the billed amounts are in the [results](docs/aws-results.md#billed-cost)).
-
-## Engineering findings
+## Key engineering findings
 
 - **The API is the first limit, locally and on EKS.** Each API pod runs one Python
-  process, which can use about one CPU core. Locally the API reached about one core
-  while PostgreSQL used about 0.13. On EKS both API pods were at about 0.9 core at
-  1,000 pings/s; the health check then restarted them, turning slow answers into
-  failed ones. With 4 pods, the writers became the limit at about 980 pings/s
+  process, which can use about one CPU core. On EKS both API pods were at about 0.9
+  core at 1,000 pings/s, and the health check then restarted them, turning slow answers
+  into failed ones. With 4 pods, the writers became the limit at about 980 pings/s
   ([lessons 52 to 54](docs/aws-lessons-learned.md#52-the-health-check-turned-an-overloaded-api-into-a-restarting-one)).
-- Timed-out requests can still be stored; retries can create duplicates. Vehicle
-  sequence numbers and idempotent inserts address this at the database.
-- Kafka decouples ingestion from database writes and can buffer pings during a
-  writer outage; the small recovery tests are not a guarantee for every failure.
-- [CI](.github/workflows/ci.yml) checks every push and pull request: lint and all
-  tests on Python 3.11 and 3.12 (none skipped), Terraform validation, the EKS
-  manifests against Kubernetes schemas, the PowerShell scripts on Windows PowerShell
-  5.1, secret and infrastructure scans, an API image scan, and the docs' links.
-- [Analytics](analytics/README.md): a dbt star schema over the archived pings (trips,
-  vehicle history, cells) behind a test gate that blocks bad or stale data, with a
-  JSON Schema contract for the pings topic. Comparing it with the batch job showed the
-  batch counted a retried ping twice, fixed in upgrade 1
-  ([upgrade lessons, entry 8](docs/upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)).
-- [Lakehouse at scale](docs/upgrade-results.md#upgrade-1-lakehouse-at-real-scale): on
-  202 million pings in Iceberg, layout tuning cut Spark's whole-table query from 69.8 s
-  to 4.4 s, Write-Audit-Publish blocked a day with a planted bug, and Athena scanned
-  the least on the untuned, arrival-ordered table for three of five queries.
-- [Orchestration](docs/upgrade-results.md#upgrade-3-orchestration): an Airflow 3.1 DAG
-  runs the lake and dbt jobs as a daily pipeline. Late data reprocesses its own day
-  with no duplicates, a bad day is blocked with the published tables unchanged, and a
-  backfill run twice gives identical checksums.
+- **Timed-out requests can still be stored, and retries can create duplicates.**
+  Vehicle sequence numbers and idempotent inserts address this at the database.
 
 ## Run it locally
 
-GeoPulse was first built in phases on a local kind cluster on Windows:
-0 Kubernetes and monitoring, 1 direct-write baseline, 2 Kafka ingestion, 3 live
-statistics, 4 Citus sharding, 5 backlog autoscaling, 6 observability and failure
-testing, 7 data lake (run on EKS; its kind manifests are not run). On Windows, install
-Docker Desktop with WSL2, kind, kubectl, Helm, and PowerShell, then from the
-repository root:
+GeoPulse was first built in phases on a local kind cluster on Windows. With Docker
+Desktop (WSL2), kind, kubectl, Helm and PowerShell installed, from the repository root:
 
 ```powershell
 New-Item -ItemType Directory -Force .geopulse | Out-Null
@@ -149,39 +118,38 @@ kind create cluster --name geopulse --config .\infra\kind\cluster.yaml --kubecon
 .\infra\loadtest\run.ps1 -Rates 500,750,1000 -DurationSeconds 30
 ```
 
-This runs the direct PostgreSQL baseline. Kafka mode, each phase's status and how-to,
-and the local results are in [docs/local-setup.md](docs/local-setup.md).
+This runs the direct PostgreSQL baseline. Kafka mode, each phase's status and the
+[local load results](docs/local-setup.md#local-load-results) are in
+[docs/local-setup.md](docs/local-setup.md). The daily Airflow pipeline runs in WSL with
+the scripts in [infra/airflow/local/](infra/airflow/local/).
 
 ## Limitations and next steps
 
-- The local results share one laptop between the system and the load generator. The
-  EKS load test does not: k6 ran on its own node inside the cluster. But it was one
-  session in one Availability Zone on 4 × m5.xlarge nodes, without the ALB in the load
-  path, and it reached about 10% of the 10,000-vehicle target. These are not
-  production capacity claims.
-- Early simulator-based benchmarks were distorted by the load generator and Windows
-  networking; in-cluster k6 replaced them for the baseline. See the
-  [diagnosis](docs/engineering-notes.md#component-timing-diagnosis-november-13-2026)
-  and [k6 baseline](docs/engineering-notes.md#phase-1-baseline-where-it-breaks-in-kubernetes).
-- The simulator does not follow real roads yet.
-- The Phase 7 kind manifests have not been run, and the kind Airflow is not yet updated
-  for the DAG's new job templates.
+- The EKS load test was one session in one Availability Zone, without the ALB in the
+  load path, and reached about 10% of the 10,000-vehicle target. These are not
+  production capacity claims. The local results share one laptop between the system
+  and the load generator.
+- The dbt models and the daily Airflow pipeline have run only locally and in CI,
+  not against the lake on AWS.
+- The simulator does not follow real roads yet, and the Phase 7 kind manifests have not
+  been run ([local setup](docs/local-setup.md#phase-7-data-lake-and-batch-analytics)).
 - Next steps (scaling toward 10,000 vehicles, multiple Availability Zones, TLS and a
-  domain, Secrets Manager, CI) are in
-  [What I'd do next](docs/aws-lessons-learned.md#what-id-do-next), and developed
-  further in [the upgrade plan](docs/upgrade-1.md).
+  domain, Secrets Manager) are in
+  [What I'd do next](docs/aws-lessons-learned.md#what-id-do-next) and
+  [the upgrade plan](docs/upgrade-1.md).
 
 ## Repository layout
 
 ```text
-app/         API, models, and database writer
-simulator/   Vehicle ping generator
-streaming/   Spark jobs: live statistics, lake archiver, batch
-analytics/   dbt models, quality tests and the pings data contract
-infra/       Kubernetes (kind and EKS), Kafka, monitoring, Airflow, Terraform, and load tests
-tools/       Documentation capture tool (images from real, redacted output) and link checker
-tests/       Automated tests
-docs/        Results, lessons learned, local setup, and the engineering notebook
+app/            API, models, and database writer
+simulator/      Vehicle ping generator
+streaming/      Spark jobs: live statistics, lake archiver, batch, lakehouse experiment
+analytics/      dbt models, quality tests and the pings data contract
+orchestration/  Daily Airflow pipeline: the DAG, its jobs and tests
+infra/          Kubernetes (kind and EKS), Kafka, monitoring, Airflow, Terraform, and load tests
+tools/          Documentation capture tool (images from real, redacted output) and link checker
+tests/          Automated tests
+docs/           Results, lessons learned, local setup, and the engineering notebook
 ```
 
 ## License
