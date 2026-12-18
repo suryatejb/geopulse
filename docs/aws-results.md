@@ -1912,23 +1912,25 @@ Problems found in this stage and their fixes are in
 
 The costs in each stage are estimates from list prices. Cost Explorer gives the
 billed usage per day, about a day later. It was queried on December 16 at about
-18:50 UTC, for the days that were complete: December 14 and 15. AWS still marked
-both days as estimated. Usage is shown before credits; the credits row is what the
-account's credits covered.
+18:50 UTC for December 14 and 15, and on December 18 at about 02:30 UTC for
+December 16, the days that were complete. AWS still marked all three days as
+estimated. Usage is shown before credits; the credits row is what the account's
+credits covered.
 
-| Service | December 14 | December 15 |
-|---|---|---|
-| EC2 instances (EC2-Compute) | none | $0.5351 |
-| EC2-Other (NAT gateway, EBS volumes, public IPv4) | $0.1350 | $0.2935 |
-| EKS (control plane) | $0.2155 | $0.2749 |
-| Load balancers (ELB) | none | $0.0450 |
-| VPC | $0.0121 | $0.0196 |
-| S3 | $0.0001 | $0.0005 |
-| Payment Cryptography | none | $0.0002 |
-| ECR | none | $0.0001 |
-| **Usage before credits** | **$0.3627** | **$1.1691** |
-| Credits | −$0.3627 | −$1.1691 |
-| **Billed** | **$0.00** | **$0.00** |
+| Service | December 14 | December 15 | December 16 |
+|---|---|---|---|
+| EC2 instances (EC2-Compute) | none | $0.5351 | $3.1358 |
+| EC2-Other (NAT gateway, EBS volumes, public IPv4) | $0.1350 | $0.2935 | $0.6730 |
+| EKS (control plane) | $0.2155 | $0.2749 | $0.4862 |
+| Load balancers (ELB) | none | $0.0450 | $0.1138 |
+| VPC | $0.0121 | $0.0196 | $0.0591 |
+| S3 | $0.0001 | $0.0005 | $0.1355 |
+| Cost Explorer (the billing queries themselves) | none | none | $0.0200 |
+| ECR | none | $0.0001 | $0.0036 |
+| Payment Cryptography | none | $0.0002 | $0.0004 |
+| **Usage before credits** | **$0.3627** | **$1.1691** | **$4.6274** |
+| Credits | −$0.3627 | −$1.1691 | −$4.6274 |
+| **Billed** | **$0.00** | **$0.00** | **$0.00** |
 
 - **December 14** was the first, failed Stage 1 apply (from 21:34; no node ever
   ran, so there are no EC2 instance charges).
@@ -1937,6 +1939,13 @@ account's credits covered.
 - Together, those sessions were estimated at about $1.90 (Stage 1 about $0.75,
   Stage 2 about $0.40, Stage 3 about $0.75). Cost Explorer shows $1.53 of usage for
   the two days, so the estimates were on the high side.
-- December 16 (Stages 4, 5 and 6, and the start of Stage 7) was not complete in
-  billing yet; it will be added here once it is. Stage 7 ran from 23:09 on December
-  16 to 00:40 on December 17, so its cost is split across both days.
+- **December 16** was Stages 4, 5 and 6, and the first 51 minutes of Stage 7 (from
+  23:09). Stages 4 to 6 were estimated at about $4.55 (about $1.05, $1.20 and $2.30),
+  and Stage 7 at about $1.65 for its 91 minutes, so roughly $5.50 for the day.
+  Cost Explorer shows $4.63, so the estimates were again on the high side. The
+  $0.02 for Cost Explorer is the two queries made that day for December 14 and 15.
+- **December 17** (the last 40 minutes of Stage 7, then
+  [upgrade 1](upgrade-results.md#sessions)'s first session and the start of its
+  second) was not complete in billing when queried, 2.5 hours after the day ended:
+  usage so far was $0.67, all covered by credits. It will be added here once it is
+  complete, as will December 18 (upgrade 1's third session), which had no data yet.

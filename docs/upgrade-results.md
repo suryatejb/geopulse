@@ -366,8 +366,13 @@ the leftover checks:
 | 3 | about 61 minutes (m5.4xlarge Spot at $0.245 an hour) | about $0.25 |
 
 S3, Glue and Athena should add only cents: the data was kept for under two hours, and
-Athena scanned 5.3 GB in total across all its queries. The billed amounts are not in
-yet.
+Athena scanned 5.3 GB in total across all its queries.
+
+**Billed amounts:** not available yet, so the figures above remain estimates. When I
+queried Cost Explorer on December 18 at about 02:30 UTC, December 17 (session 1 and
+the start of session 2) had ended only 2.5 hours earlier and was not complete, and
+December 18 (the end of session 2, and session 3) had no data yet. They will be
+added to [the AWS billed-cost table](aws-results.md#billed-cost) once complete.
 
 ### Not done, and what I'd change
 
