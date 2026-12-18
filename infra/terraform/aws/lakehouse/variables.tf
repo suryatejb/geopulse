@@ -5,7 +5,7 @@ variable "region" {
 }
 
 variable "availability_zones" {
-  description = "Zones the machine may start in (one subnet each). On the first session AWS had no m6i.4xlarge capacity in us-east-1a; with several zones and types, the fleet picks a pool that has capacity. us-east-1e is left out: it offers few of the newer types."
+  description = "Zones that get a subnet (subnets are free), so a candidate in any of them changes nothing but the machine. us-east-1e is left out: it offers few of the newer types."
   type        = list(string)
   default     = ["us-east-1a", "us-east-1b", "us-east-1c", "us-east-1d", "us-east-1f"]
 
@@ -15,29 +15,36 @@ variable "availability_zones" {
   }
 }
 
+variable "availability_zone" {
+  description = "The zone of this plan's machine: one of availability_zones, chosen by session.ps1 -Action Preflight. us-east-1f is where the first session got a machine at once."
+  type        = string
+  default     = "us-east-1f"
+
+  validation {
+    condition     = contains(var.availability_zones, var.availability_zone)
+    error_message = "Use one of availability_zones."
+  }
+}
+
 variable "vpc_cidr" {
   description = "Address range of this stack's own VPC (different from the EKS stack's 10.40.0.0/16, so both can exist at once)."
   type        = string
   default     = "10.41.0.0/16"
 }
 
-variable "instance_types" {
-  description = "Machine types the fleet may choose from: all x86 (the Docker image is built for x86), all with 16 vCPUs and 64 GiB of memory, so the Spark settings in infra/lakehouse/remote.sh (44 GiB driver, 16 cores) fit every one of them. No burstable or flex types: Spark keeps the CPU busy for hours. Keep in step with -InstanceTypes in infra/lakehouse/session.ps1 (its Preflight shows their Spot prices)."
-  type        = list(string)
-  default = [
-    "m6i.4xlarge", "m6a.4xlarge", "m6id.4xlarge", "m6in.4xlarge",
-    "m7i.4xlarge", "m7a.4xlarge",
-    "m5.4xlarge", "m5a.4xlarge", "m5d.4xlarge", "m5n.4xlarge",
-  ]
+variable "instance_type" {
+  description = "The machine of this plan, chosen by session.ps1 -Action Preflight. Allowed: x86 general-purpose types (the Docker image is built for x86) with 16 vCPUs and 64 GiB of memory, so the Spark settings in infra/lakehouse/remote.sh (44 GiB driver, 16 cores) fit every one of them. No burstable or flex types: Spark keeps the CPU busy for hours."
+  type        = string
+  default     = "m6i.4xlarge"
 
   validation {
-    condition     = alltrue([for t in var.instance_types : can(regex("^m[5-7][a-z]*\\.4xlarge$", t))]) && length(var.instance_types) >= 1
-    error_message = "Use general-purpose m5, m6 or m7 types in the 4xlarge size (16 vCPUs, 64 GiB)."
+    condition     = contains(["m6i.4xlarge", "m6a.4xlarge", "m7i.4xlarge", "m7a.4xlarge", "m5.4xlarge"], var.instance_type)
+    error_message = "Use m6i, m6a, m7i, m7a or m5 in the 4xlarge size (16 vCPUs, 64 GiB); keep in step with -InstanceTypes in infra/lakehouse/session.ps1."
   }
 }
 
 variable "max_price_per_hour" {
-  description = "The fleet launches nothing rather than pay more than this many US dollars an hour for the machine (Spot or on-demand). 0.80 is just above m6i.4xlarge on-demand ($0.768), about three times its recent Spot price."
+  description = "The most a Spot machine may cost, in US dollars an hour (AWS refuses the launch rather than pay more). 0.80 is just above m6i.4xlarge on-demand ($0.768), about three times its recent Spot price."
   type        = string
   default     = "0.80"
 
@@ -48,7 +55,7 @@ variable "max_price_per_hour" {
 }
 
 variable "use_spot" {
-  description = "Run the machine on Spot (about a third of the on-demand price; AWS may take it back with 2 minutes' notice). Set to false for on-demand if no Spot pool has capacity under max_price_per_hour, or Spot keeps interrupting. The on-demand quota (20 vCPUs) fits the 16-vCPU machine."
+  description = "Run the machine on Spot (about a third of the on-demand price; AWS may take it back with 2 minutes' notice). Set to false for on-demand (a separate, approved plan) if no candidate gets Spot capacity, or Spot keeps interrupting. The on-demand quota (20 vCPUs) fits the 16-vCPU machine."
   type        = bool
   default     = true
 }
