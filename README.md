@@ -85,9 +85,9 @@ upgrades came after the seven stages.
 | 6. Data lake | EKS | Iceberg on S3 with Glue; archiver, backfill, batch and snapshot-expiry jobs; Airflow; no access keys | 18,000 of 18,000 pings archived once across a driver restart; batch matched the database in 867 of 867 cell-minutes |
 | 7. Load testing | EKS | k6 on its own Spot node inside the cluster | 750 pings/s with 2 API pods (p95 59 ms); at 1,000/s the API ran out of CPU (23.7% errors); with 4 pods the writers were the limit at about 980/s. 315,002 accepted pings stored exactly once |
 | [CI/CD](.github/workflows/ci.yml) | GitHub Actions | Lint and tests on Python 3.11 and 3.12, Terraform, manifests, PowerShell, secret, infrastructure and image scans, docs links | Runs on every push and pull request |
-| [Analytics](analytics/README.md) | Laptop and CI | dbt star schema on DuckDB, 81 tests as a publish gate, JSON Schema contract for the pings topic | Bad or stale data blocked; a duplicate-counting bug found in the batch job and fixed |
+| [Analytics](analytics/README.md) | Local and CI | dbt star schema on DuckDB, 81 tests as a publish gate, JSON Schema contract for the pings topic | Bad or stale data blocked; a duplicate-counting bug found in the batch job and fixed |
 | [Lakehouse at scale](docs/upgrade-results.md#upgrade-1-lakehouse-at-real-scale) | One EC2 Spot machine | 202 million pings in Iceberg, six table layouts on Spark and Athena, Write-Audit-Publish | Whole-table Spark query 69.8 s → 4.4 s; planted bad day blocked; Athena scanned the least on the untuned table for 3 of 5 queries |
-| [Orchestration](docs/upgrade-results.md#upgrade-3-orchestration) | Laptop (WSL) | Daily Airflow 3.1 DAG: Write-Audit-Publish, dbt build and gate, per-day publish | Late data reprocessed with no duplicates; bad day blocked; backfill run twice with identical checksums |
+| [Orchestration](docs/upgrade-results.md#upgrade-3-orchestration) | Local (WSL) | Daily Airflow 3.1 DAG: Write-Audit-Publish, dbt build and gate, per-day publish | Late data reprocessed with no duplicates; bad day blocked; backfill run twice with identical checksums |
 
 **What these numbers are, and are not:** one session per stage, in one Availability
 Zone on 3 to 4 m5.xlarge nodes, with k6 inside the cluster and no ALB in the load path.
