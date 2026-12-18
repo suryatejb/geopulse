@@ -26,6 +26,12 @@ terraform {
 provider "aws" {
   region = var.region
 
+  # The provider retries a launch that fails with InsufficientInstanceCapacity like a
+  # throttled call, up to max_retries times (default 25: about 50 minutes on the first
+  # session). 3 makes a candidate without capacity fail within minutes, so
+  # session.ps1 -Action Launch can move on to the next one.
+  max_retries = 3
+
   default_tags {
     tags = local.tags
   }

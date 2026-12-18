@@ -7,8 +7,15 @@ output "region" {
 }
 
 output "instance_id" {
-  description = "The machine the fleet started; null if no pool had capacity under max_price_per_hour."
-  value       = try(aws_ec2_fleet.machine.fleet_instance_set[0].instance_ids[0], null)
+  value = aws_instance.machine.id
+}
+
+output "instance_type" {
+  value = var.instance_type
+}
+
+output "availability_zone" {
+  value = var.availability_zone
 }
 
 output "code_sha256" {
