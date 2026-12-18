@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="823" height="620" viewBox="0 0 823 620">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Iceberg feature proofs  ·  rendered from real terminal output  ·  recorded 2026-12-18 01:18 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">python -m streaming.lakehouse.report all.log features</tspan></text>
+<text x="20" y="90" fill="#c9d1d9">schema_evolution: passed</text>
+<text x="20" y="111" fill="#c9d1d9">  [ok] old rows readable under the new column name, same values</text>
+<text x="20" y="132" fill="#c9d1d9">  [ok] the added column is empty for old rows</text>
+<text x="20" y="153" fill="#c9d1d9">  [ok] no data file was rewritten</text>
+<text x="20" y="174" fill="#c9d1d9">time_travel: passed</text>
+<text x="20" y="195" fill="#c9d1d9">  [ok] the table changed</text>
+<text x="20" y="216" fill="#c9d1d9">  [ok] the earlier snapshot still answers as before (by ID and by time)</text>
+<text x="20" y="237" fill="#c9d1d9">branches_and_tags: passed</text>
+<text x="20" y="258" fill="#c9d1d9">  [ok] a write to the branch is visible on the branch</text>
+<text x="20" y="279" fill="#c9d1d9">  [ok] main is unchanged by the branch write</text>
+<text x="20" y="300" fill="#c9d1d9">  [ok] the tag exists</text>
+<text x="20" y="321" fill="#c9d1d9">merge_upsert: passed</text>
+<text x="20" y="342" fill="#c9d1d9">  [ok] 50 late pings inserted, nothing else added</text>
+<text x="20" y="363" fill="#c9d1d9">  [ok] every matched row (both copies of a retried ping) and every insert has the new value</text>
+<text x="20" y="384" fill="#c9d1d9">partition_evolution: passed</text>
+<text x="20" y="405" fill="#c9d1d9">  [ok] old files kept as they were (none rewritten)</text>
+<text x="20" y="426" fill="#c9d1d9">  [ok] new files written with the new spec</text>
+<text x="20" y="447" fill="#c9d1d9">  [ok] queries see both old and new data</text>
+<text x="20" y="468" fill="#c9d1d9">row_level_delete: passed</text>
+<text x="20" y="489" fill="#c9d1d9">  [ok] the vehicle had rows</text>
+<text x="20" y="510" fill="#c9d1d9">  [ok] the delete removes them from the current table</text>
+<text x="20" y="531" fill="#c9d1d9">  [ok] an earlier snapshot still holds them (time travel)</text>
+<text x="20" y="552" fill="#c9d1d9">  [ok] a tag keeps them in storage even after expiry</text>
+<text x="20" y="573" fill="#c9d1d9">  [ok] after dropping tags and expiring, no file holds them</text>
+<text x="20" y="594" fill="#c9d1d9">  [ok] the expired snapshot can no longer be read</text>
+</g></svg>

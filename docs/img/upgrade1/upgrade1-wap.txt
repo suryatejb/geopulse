@@ -1,0 +1,28 @@
+# Write-Audit-Publish and backfill
+# rendered from real terminal output, recorded 2026-12-18 01:18 UTC
+PS> python -m streaming.lakehouse.report all.log wap
+good publish: day 2026-03-04, branch audit_20260304_r1, injected bug: none
+  [ok] has_rows: 28857208
+  [ok] all_valid: 0
+  [ok] in_service_area: 0
+  [ok] one_row_per_ping: 0
+  [ok] complete: 28857208 of 28857208
+  published: yes
+  main rows before / after: 0 / 28,857,208
+  main unchanged: no
+
+blocked publish: day 2026-03-02, branch audit_20260302_r1, injected bug: skip_dedup
+  [ok] has_rows: 28879494
+  [ok] all_valid: 0
+  [ok] in_service_area: 0
+  [FAIL] one_row_per_ping: 57576
+  [FAIL] complete: 28879494 of 28821918
+  published: no
+  main rows before / after: 28,857,208 / 28,857,208
+  main unchanged: yes
+
+backfill, run twice over the same days:
+  2026-03-02: 28,821,918 rows, then 28,821,918 rows; same checksum: yes
+  2026-03-03: 28,880,805 rows, then 28,880,805 rows; same checksum: yes
+  identical: yes
+  day outside the range untouched: yes

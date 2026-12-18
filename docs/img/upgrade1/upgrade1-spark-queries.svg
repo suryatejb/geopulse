@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="741" height="573" viewBox="0 0 741 573">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Spark: files read and median time per step  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-18 01:18 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">python -m streaming.lakehouse.report all.log queries --engine spark</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">files read / all files:</text>
+<text x="20" y="127" fill="#c9d1d9">step       vehicle_window  cell_hour   vehicle_trips  cell_day      daily_totals</text>
+<text x="20" y="148" fill="#c9d1d9">---------  --------------  ----------  -------------  ------------  -------------</text>
+<text x="20" y="169" fill="#c9d1d9">baseline   240/10,000      131/10,000  1,155/10,000   1,443/10,000  10,000/10,000</text>
+<text x="20" y="190" fill="#c9d1d9">compact    11/18           11/18       12/18          12/18         18/18</text>
+<text x="20" y="211" fill="#c9d1d9">day        2/14            2/14        2/14           2/14          14/14</text>
+<text x="20" y="232" fill="#c9d1d9">bucket     1/112           16/112      1/112          16/112        112/112</text>
+<text x="20" y="253" fill="#c9d1d9">sort       1/108           16/112      1/108          16/112        112/112</text>
+<text x="20" y="274" fill="#c9d1d9">file_size  1/114           16/114      1/114          16/114        114/114</text>
+<text x="20" y="295" fill="#c9d1d9"></text>
+<text x="20" y="316" fill="#c9d1d9">seconds (median of the runs):</text>
+<text x="20" y="337" fill="#c9d1d9">step       vehicle_window  cell_hour  vehicle_trips  cell_day  daily_totals</text>
+<text x="20" y="358" fill="#c9d1d9">---------  --------------  ---------  -------------  --------  ------------</text>
+<text x="20" y="379" fill="#c9d1d9">baseline   0.873           0.694      2.802          4.011     69.833</text>
+<text x="20" y="400" fill="#c9d1d9">compact    0.848           0.964      0.961          1.539     5.159</text>
+<text x="20" y="421" fill="#c9d1d9">day        0.791           0.825      0.595          0.855     4.847</text>
+<text x="20" y="442" fill="#c9d1d9">bucket     0.433           0.724      0.441          0.734     4.608</text>
+<text x="20" y="463" fill="#c9d1d9">sort       0.381           0.578      0.422          0.631     4.41</text>
+<text x="20" y="484" fill="#c9d1d9">file_size  0.388           0.724      0.402          0.645     4.433</text>
+<text x="20" y="505" fill="#c9d1d9"></text>
+<text x="20" y="526" fill="#c9d1d9">runs per query: 3</text>
+<text x="20" y="547" fill="#c9d1d9">same answer as the baseline: yes, every query</text>
+</g></svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="724" height="447" viewBox="0 0 724 447">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Leftover checks after teardown  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-18 01:49 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">PS&gt; </tspan><tspan fill="#e6edf3">.\infra\lakehouse\session.ps1 -Action Leftovers</tspan></text>
+<text x="20" y="106" fill="#c9d1d9"></text>
+<text x="20" y="127" fill="#c9d1d9">Check                                                                      Left</text>
+<text x="20" y="148" fill="#c9d1d9">-----                                                                      ----</text>
+<text x="20" y="169" fill="#c9d1d9">EC2 instances                                                                 0</text>
+<text x="20" y="190" fill="#c9d1d9">EBS volumes                                                                   0</text>
+<text x="20" y="211" fill="#c9d1d9">open Spot requests (any)                                                      0</text>
+<text x="20" y="232" fill="#c9d1d9">launch templates                                                              0</text>
+<text x="20" y="253" fill="#c9d1d9">VPCs                                                                          0</text>
+<text x="20" y="274" fill="#c9d1d9">IAM role                                                                      0</text>
+<text x="20" y="295" fill="#c9d1d9">Glue database (and its tables)                                                0</text>
+<text x="20" y="316" fill="#c9d1d9">Athena workgroup                                                              0</text>
+<text x="20" y="337" fill="#c9d1d9">S3 objects under lake/session-scale-* (tables, Athena results, code, logs)    0</text>
+<text x="20" y="358" fill="#c9d1d9"></text>
+<text x="20" y="379" fill="#c9d1d9"></text>
+<text x="20" y="400" fill="#c9d1d9"></text>
+<text x="20" y="421" fill="#c9d1d9">[01:49:30 UTC] nothing left</text>
+</g></svg>

@@ -65,26 +65,32 @@ Setup tasks:
 
 ### 1. Lakehouse at real scale
 
-**Goal:** show how the lake behaves and is tuned at realistic size.
+**Done.** About 200 million generated pings (15,000 vehicles over 7 days) in an Iceberg
+table on S3 with the Glue catalog, built and measured on one EC2 Spot machine that
+runs the session by itself. Code in [streaming/lakehouse/](../streaming/lakehouse/) and
+[infra/lakehouse/](../infra/lakehouse/); results in
+[the upgrade results](upgrade-results.md#upgrade-1-lakehouse-at-real-scale):
 
-- Generate 100 million to 1 billion synthetic pings (vehicles following routes over
-  several days), about 10–50 GB of Parquet.
-- Tune and measure: partition strategy (by day and area), file sizes, compaction,
-  sorting, and query time before and after each change.
-- Use Iceberg features: schema evolution, partition evolution, time travel, MERGE
-  upserts, row-level deletes (delete one vehicle's data on request), branches and tags.
-- **Write-Audit-Publish:** write to a branch, validate it, then publish to main. The
-  pattern was popularised at Netflix, where Iceberg originated.
-- Deduplicate in the batch job by (vehicle_id, sequence_number), keeping the first copy
-  to reach Kafka (the writer's rule), for all three reports, with a test. Today a
-  retried message is counted twice
+- a deterministic generator that reproduces the archive's late pings, API retries and
+  invalid rows at any scale;
+- six layouts measured one change at a time (an untuned table of many small files,
+  compaction, partitioning by day, bucketing by vehicle, sorting by area, file size),
+  each with five fixed queries on Spark and on Athena, and the same answers at every
+  step. Tuning made four of the five Spark queries clearly faster; Athena gained only
+  on the query the sort targeted and on whole-table scans, and scanned the least on
+  the untuned table for three queries, explained (likely, not reproduced) in the
+  results;
+- proofs of schema evolution, partition evolution, time travel, MERGE, branches and
+  tags, and a row-level delete that leaves no copy once snapshots expire;
+- **Write-Audit-Publish:** each day is written to a branch, checked, and published only
+  if every check passes. A day with a planted bug was blocked and the published table
+  stayed unchanged. A backfill built on it gives identical rows when run twice;
+- the batch job now keeps one copy of each ping, keyed by topic, vehicle and sequence
+  number, with tests
   ([upgrade lessons, entry 8](upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)).
 
-**Evidence:** a before/after table of query times and file counts; a WAP run where a
-failed validation blocks publishing.
-
-**Runs on:** a memory-heavy EC2 instance (e.g. r6i.2xlarge, 64 GB) for a few hours,
-ideally Spot.
+Not done yet: running the upgrade 2 dbt models against this lake with Athena. What came
+up is in [the upgrade lessons](upgrade-lessons.md#13-the-apply-waited-50-minutes-for-capacity-that-did-not-exist).
 
 ### 2. Data modelling, quality and contracts
 
@@ -242,7 +248,7 @@ batch).
 |---|---|
 | 1 | Dev machine setup and script porting; CI/CD (6) |
 | 2 | Data modelling, quality and contracts (2), done |
-| 3 | Lakehouse at scale with Write-Audit-Publish (1) |
+| 3 | Lakehouse at scale with Write-Audit-Publish (1), done |
 | 4 | Orchestration (3) |
 | 5 | Open-source contribution (12) |
 | Later | 10,000 pings/s (5); security (7); streaming depth (4); ML data pipeline (10); multi-AZ (8); query-engine comparison (11) |
@@ -250,5 +256,5 @@ batch).
 
 Each upgrade follows the same pattern as Stages 1–7: offline design and proof first,
 a summary for approval, then a paid session with separate approvals for apply and
-destroy, and results recorded in [aws-results.md](aws-results.md) and
-[aws-lessons-learned.md](aws-lessons-learned.md).
+destroy, and results recorded in [upgrade-results.md](upgrade-results.md) and
+[upgrade-lessons.md](upgrade-lessons.md).
