@@ -49,9 +49,11 @@ def failed_checks(results_file: Path) -> list[str]:
         return ["(no results written)"]
     results = json.loads(results_file.read_text(encoding="utf-8"))["results"]
 
-    def name(unique_id: str) -> str:  # test.project.name.hash, model.project.name, source.project.src.table
+    def name(unique_id: str) -> str:
+        # generic test: test.project.name.hash; singular test (data_tests/*.sql): test.project.name;
+        # model.project.name; source.project.src.table
         kind, _, *rest = unique_id.split(".")
-        return ".".join(rest[:-1] if kind == "test" else rest)
+        return ".".join(rest[:-1] if kind == "test" and len(rest) > 1 else rest)
 
     return [
         f"{name(r['unique_id'])}: {r['status']}"

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="1644" viewBox="0 0 848 1644">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="50" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="20.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">A bad day blocked by a dbt test, then fixed  ·  rendered from real terminal output</text>
+<text x="84" y="38.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">recorded 2026-12-18 05:20 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="85" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">python -m orchestration.report scenarios bad-day</tspan></text>
+<text x="20" y="106" fill="#c9d1d9">the run:</text>
+<text x="20" y="127" fill="#c9d1d9">run daily__2026-01-05  (manual, day 2026-01-05): failed</text>
+<text x="20" y="148" fill="#c9d1d9">  detect                                     try 1  success             7.7 s</text>
+<text x="20" y="169" fill="#c9d1d9">  plan                                       try 1  success             0.1 s</text>
+<text x="20" y="190" fill="#c9d1d9">  days_of                                    try 1  success             0.1 s</text>
+<text x="20" y="211" fill="#c9d1d9">  snapshot_of                                try 1  success             0.1 s</text>
+<text x="20" y="232" fill="#c9d1d9">  process_day.stage[2026-01-05]              try 1  success            12.8 s</text>
+<text x="20" y="253" fill="#c9d1d9">  process_day.build_models[2026-01-05]       try 1  failed              5.6 s</text>
+<text x="20" y="274" fill="#c9d1d9">  process_day.publish_lake[2026-01-05]       try 0  upstream_failed     0.0 s</text>
+<text x="20" y="295" fill="#c9d1d9">  process_day.publish_analytics[2026-01-05]  try 0  upstream_failed     0.0 s</text>
+<text x="20" y="316" fill="#c9d1d9">  deadline 2026-12-18 06:19:10.028940: callback not needed</text>
+<text x="20" y="337" fill="#c9d1d9"></text>
+<text x="20" y="358" fill="#c9d1d9">notices (alerts.log):</text>
+<text x="20" y="379" fill="#c9d1d9">  2026-12-18T05:19:38+00:00  task_failed     process_day.build_models[0] try 1 </text>
+<text x="20" y="400" fill="#c9d1d9">    AirflowFailException: blocked by a check: orchestration.analytics_day build:</text>
+<text x="20" y="421" fill="#c9d1d9">    not_null_fact_pings_vehicle_key: fail (60 rows),</text>
+<text x="20" y="442" fill="#c9d1d9">     relationships_fact_pings_vehicle_id__vehicle_id__ref_dim_vehicle_: fail (60 rows)</text>
+<text x="20" y="463" fill="#c9d1d9"></text>
+<text x="20" y="484" fill="#c9d1d9">before the bad day -&gt; after the blocked run</text>
+<text x="20" y="505" fill="#c9d1d9">  pings_clean            2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="526" fill="#c9d1d9">  pings_clean            2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="547" fill="#c9d1d9">  pings_clean            2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="568" fill="#c9d1d9">  pings_clean            2026-01-04  rows  229932 -&gt; 229932   rows and checksum: same</text>
+<text x="20" y="589" fill="#c9d1d9">  fact_pings             2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="610" fill="#c9d1d9">  fact_pings             2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="631" fill="#c9d1d9">  fact_pings             2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="652" fill="#c9d1d9">  fact_pings             2026-01-04  rows  229932 -&gt; 229932   rows and checksum: same</text>
+<text x="20" y="673" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-01  rows   44303 -&gt; 44303    rows and checksum: same</text>
+<text x="20" y="694" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-02  rows   44787 -&gt; 44787    rows and checksum: same</text>
+<text x="20" y="715" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-03  rows   45472 -&gt; 45472    rows and checksum: same</text>
+<text x="20" y="736" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-04  rows   45593 -&gt; 45593    rows and checksum: same</text>
+<text x="20" y="757" fill="#c9d1d9">  fact_trips             2026-01-01  rows    1002 -&gt; 1002     rows and checksum: same</text>
+<text x="20" y="778" fill="#c9d1d9">  fact_trips             2026-01-02  rows    1001 -&gt; 1001     rows and checksum: same</text>
+<text x="20" y="799" fill="#c9d1d9">  fact_trips             2026-01-03  rows    1029 -&gt; 1029     rows and checksum: same</text>
+<text x="20" y="820" fill="#c9d1d9">  fact_trips             2026-01-04  rows     999 -&gt; 999      rows and checksum: same</text>
+<text x="20" y="841" fill="#c9d1d9">  stg_pings_rejected     2026-01-01  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="862" fill="#c9d1d9">  stg_pings_rejected     2026-01-02  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="883" fill="#c9d1d9">  stg_pings_rejected     2026-01-03  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="904" fill="#c9d1d9">  stg_pings_rejected     2026-01-04  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="925" fill="#c9d1d9">  dim_cell_daily         2026-01-01  rows     181 -&gt; 181      rows and checksum: same</text>
+<text x="20" y="946" fill="#c9d1d9">  dim_cell_daily         2026-01-02  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="967" fill="#c9d1d9">  dim_cell_daily         2026-01-03  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="988" fill="#c9d1d9">  dim_cell_daily         2026-01-04  rows     181 -&gt; 181      rows and checksum: same</text>
+<text x="20" y="1009" fill="#c9d1d9">  dim_vehicle            (all)       rows     254 -&gt; 254      rows and checksum: same</text>
+<text x="20" y="1030" fill="#c9d1d9">  pings_clean main snapshot: same</text>
+<text x="20" y="1051" fill="#c9d1d9"></text>
+<text x="20" y="1072" fill="#c9d1d9">after registering vehicle-99999 and clearing the run (earlier tries first):</text>
+<text x="20" y="1093" fill="#c9d1d9">run daily__2026-01-05  (manual, day 2026-01-05): success</text>
+<text x="20" y="1114" fill="#c9d1d9">  detect                                     try 1  success             7.7 s</text>
+<text x="20" y="1135" fill="#c9d1d9">  plan                                       try 1  success             0.1 s</text>
+<text x="20" y="1156" fill="#c9d1d9">  days_of                                    try 1  success             0.1 s</text>
+<text x="20" y="1177" fill="#c9d1d9">  snapshot_of                                try 1  success             0.1 s</text>
+<text x="20" y="1198" fill="#c9d1d9">  process_day.stage[2026-01-05]              try 1  success            12.8 s</text>
+<text x="20" y="1219" fill="#c9d1d9">  process_day.build_models[2026-01-05]       try 1  failed              5.6 s</text>
+<text x="20" y="1240" fill="#c9d1d9">  process_day.publish_lake[2026-01-05]       try 0  upstream_failed     0.0 s</text>
+<text x="20" y="1261" fill="#c9d1d9">  process_day.publish_analytics[2026-01-05]  try 0  upstream_failed     0.0 s</text>
+<text x="20" y="1282" fill="#c9d1d9">  detect                                     try 2  success             7.7 s</text>
+<text x="20" y="1303" fill="#c9d1d9">  plan                                       try 2  success             0.1 s</text>
+<text x="20" y="1324" fill="#c9d1d9">  days_of                                    try 2  success             0.1 s</text>
+<text x="20" y="1345" fill="#c9d1d9">  snapshot_of                                try 2  success             0.1 s</text>
+<text x="20" y="1366" fill="#c9d1d9">  process_day.stage[2026-01-05]              try 2  success            13.7 s</text>
+<text x="20" y="1387" fill="#c9d1d9">  process_day.build_models[2026-01-05]       try 2  success             5.9 s</text>
+<text x="20" y="1408" fill="#c9d1d9">  process_day.publish_lake[2026-01-05]       try 1  success             9.6 s</text>
+<text x="20" y="1429" fill="#c9d1d9">  process_day.publish_analytics[2026-01-05]  try 1  success             0.5 s</text>
+<text x="20" y="1450" fill="#c9d1d9"></text>
+<text x="20" y="1471" fill="#c9d1d9">published after the rerun:</text>
+<text x="20" y="1492" fill="#c9d1d9">  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected</text>
+<text x="20" y="1513" fill="#c9d1d9">  2026-01-01                225935              225935                1002                  70</text>
+<text x="20" y="1534" fill="#c9d1d9">  2026-01-02                228596              228596                1001                  70</text>
+<text x="20" y="1555" fill="#c9d1d9">  2026-01-03                230677              230677                1029                  70</text>
+<text x="20" y="1576" fill="#c9d1d9">  2026-01-04                229932              229932                 999                  70</text>
+<text x="20" y="1597" fill="#c9d1d9">  2026-01-05                220629              220629                 994                  70</text>
+<text x="20" y="1618" fill="#c9d1d9">  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0</text>
+</g></svg>

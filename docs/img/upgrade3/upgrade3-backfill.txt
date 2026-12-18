@@ -1,0 +1,57 @@
+# Backfill twice: identical
+# rendered from real terminal output, recorded 2026-12-18 05:33 UTC
+$   python -m orchestration.report scenarios backfill
+backfill 1 (id 1)
+  daily__2026-01-01 backfill success 2026-01-01 00:00:00.000000
+  daily__2026-01-02 backfill success 2026-01-02 00:00:00.000000
+  daily__2026-01-03 backfill success 2026-01-03 00:00:00.000000
+  runs at once (max_active_runs): 1
+backfill 2 (id 2)
+  daily__2026-01-01 backfill success 2026-01-01 00:00:00.000000
+  daily__2026-01-02 backfill success 2026-01-02 00:00:00.000000
+  daily__2026-01-03 backfill success 2026-01-03 00:00:00.000000
+  runs at once (max_active_runs): 1
+
+before -> after backfill 1
+  pings_clean            2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  pings_clean            2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  pings_clean            2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  fact_pings             2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  fact_pings             2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  fact_pings             2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  agg_cell_minute_stats  2026-01-01  rows   44303 -> 44303    rows and checksum: same
+  agg_cell_minute_stats  2026-01-02  rows   44787 -> 44787    rows and checksum: same
+  agg_cell_minute_stats  2026-01-03  rows   45472 -> 45472    rows and checksum: same
+  fact_trips             2026-01-01  rows    1002 -> 1002     rows and checksum: same
+  fact_trips             2026-01-02  rows    1001 -> 1001     rows and checksum: same
+  fact_trips             2026-01-03  rows    1029 -> 1029     rows and checksum: same
+  stg_pings_rejected     2026-01-01  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-02  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-03  rows      70 -> 70       rows and checksum: same
+  dim_cell_daily         2026-01-01  rows     181 -> 181      rows and checksum: same
+  dim_cell_daily         2026-01-02  rows     182 -> 182      rows and checksum: same
+  dim_cell_daily         2026-01-03  rows     182 -> 182      rows and checksum: same
+  dim_vehicle            (all)       rows     257 -> 257      rows and checksum: same
+
+after backfill 1 -> after backfill 2
+  pings_clean            2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  pings_clean            2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  pings_clean            2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  fact_pings             2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  fact_pings             2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  fact_pings             2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  agg_cell_minute_stats  2026-01-01  rows   44303 -> 44303    rows and checksum: same
+  agg_cell_minute_stats  2026-01-02  rows   44787 -> 44787    rows and checksum: same
+  agg_cell_minute_stats  2026-01-03  rows   45472 -> 45472    rows and checksum: same
+  fact_trips             2026-01-01  rows    1002 -> 1002     rows and checksum: same
+  fact_trips             2026-01-02  rows    1001 -> 1001     rows and checksum: same
+  fact_trips             2026-01-03  rows    1029 -> 1029     rows and checksum: same
+  stg_pings_rejected     2026-01-01  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-02  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-03  rows      70 -> 70       rows and checksum: same
+  dim_cell_daily         2026-01-01  rows     181 -> 181      rows and checksum: same
+  dim_cell_daily         2026-01-02  rows     182 -> 182      rows and checksum: same
+  dim_cell_daily         2026-01-03  rows     182 -> 182      rows and checksum: same
+  dim_vehicle            (all)       rows     257 -> 257      rows and checksum: same
+
+IDENTICAL: row counts and checksums before, after backfill 1 and after backfill 2

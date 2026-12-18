@@ -5,11 +5,11 @@ the areas that matter most for large-scale data and backend systems: lakehouse d
 data modelling and quality, orchestration, streaming correctness, throughput, and
 engineering practice.
 
-**Status:** upgrades 6 (CI/CD) and 2 (data modelling, quality and contracts) are done.
-The rest of the plan has not been built yet.
+**Status:** upgrades 6 (CI/CD), 2 (data modelling, quality and contracts), 1
+(lakehouse at real scale) and 3 (orchestration) are done. The rest of the plan has not
+been built yet.
 
-Current focus: upgrades 1 and 3, in that order, followed by 12. The rest of the
-plan comes afterwards.
+Current focus: upgrade 12, then the rest of the plan.
 
 ---
 
@@ -119,21 +119,28 @@ session (with upgrade 1). What came up is in
 
 ### 3. Orchestration done properly
 
-**Goal:** a production-style pipeline, not just a scheduled job.
+**Done.** An Airflow 3.1 DAG,
+[geopulse_daily_pipeline](../orchestration/dags/geopulse_daily_pipeline.py), runs the
+upgrade 1 lake jobs and the upgrade 2 dbt models as a daily pipeline, locally in WSL
+([infra/airflow/local/](../infra/airflow/local/)). Code in
+[orchestration/](../orchestration/); results in
+[the upgrade results](upgrade-results.md#upgrade-3-orchestration):
 
-- An Airflow DAG that works by date interval: extract new partitions, build the dbt
-  models, test them, then publish (Write-Audit-Publish).
-- Every task idempotent, with retries and SLAs.
-- Incremental loads: only new data since the last run (a watermark or Iceberg
-  snapshots), not a full reload.
-- Late-arriving data: the batch side reprocesses the affected partitions.
-- A backfill of a date range, run twice with the same result.
-- Optional: lineage with OpenLineage.
+- one run per UTC day, keyed by its data interval; switching the DAG on starts no run,
+  and a day with no data is skipped cleanly;
+- for each day: Write-Audit-Publish in the Iceberg lake, then the dbt build and its
+  test gate, then a publish that replaces only that day's rows. Every step can be
+  rerun with the same result;
+- retries with backoff for errors, no retry when a check blocks the data, a notice on
+  every failure and retry, and a Deadline Alert (Airflow 3's replacement for SLAs);
+- late data: a later run finds earlier days that gained raw rows and reprocesses them,
+  with no duplicates;
+- a backfill run twice over three days with identical row counts and checksums;
+- a CI job that imports the DAG, runs the unit tests and runs the pipeline end to end
+  with `dag.test()`.
 
-**Evidence:** a backfill run twice with identical results; a late ping triggering
-reprocessing of its partition.
-
-**Runs on:** Airflow in Docker on the dev machine.
+Not done yet: a run on AWS, and lineage with OpenLineage. What came up is in
+[the upgrade lessons](upgrade-lessons.md#20-switching-the-daily-dag-on-must-not-start-a-run).
 
 ### 4. Streaming depth
 
@@ -249,7 +256,7 @@ batch).
 | 1 | Dev machine setup and script porting; CI/CD (6) |
 | 2 | Data modelling, quality and contracts (2), done |
 | 3 | Lakehouse at scale with Write-Audit-Publish (1), done |
-| 4 | Orchestration (3) |
+| 4 | Orchestration (3), done |
 | 5 | Open-source contribution (12) |
 | Later | 10,000 pings/s (5); security (7); streaming depth (4); ML data pipeline (10); multi-AZ (8); query-engine comparison (11) |
 | Throughout | Written design and posts (13); cost engineering (9) |

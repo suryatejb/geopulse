@@ -1,15 +1,17 @@
 # GeoPulse upgrades: results
 
 This page records what the upgrades in [the upgrade plan](upgrade-1.md) actually
-produced when they ran on AWS. Results come from real sessions; times are UTC. Costs
-are estimates from the prices shown at launch, not billed amounts. Problems and
-decisions along the way are in [the upgrade lessons](upgrade-lessons.md).
+produced: upgrade 1 on AWS, upgrade 3 on my laptop. Results come from real runs;
+times are UTC. AWS costs are estimates from the prices shown at launch, not billed
+amounts. Problems and decisions along the way are in
+[the upgrade lessons](upgrade-lessons.md).
 
 **About the images:** none are hand-taken screenshots. Each one is rendered from real
 terminal output by [tools/docs-capture/](../tools/docs-capture/) after private values
-were replaced. The results images come from the run's saved log, turned into tables by
-[streaming/lakehouse/report.py](../streaming/lakehouse/report.py), which prints the
-logged values without changing them. The image header shows when the output was
+were replaced. The results images come from saved output, turned into tables by
+[streaming/lakehouse/report.py](../streaming/lakehouse/report.py) (upgrade 1) and
+[orchestration/report.py](../orchestration/report.py) (upgrade 3), which print the
+saved values without changing them. The image header shows when the output was
 recorded.
 
 **Contents:**
@@ -26,6 +28,13 @@ recorded.
   - [One copy of each ping, and why the key includes the topic](#one-copy-of-each-ping-and-why-the-key-includes-the-topic)
   - [Teardown and cost](#teardown-and-cost)
   - [Not done, and what I'd change](#not-done-and-what-id-change)
+- [Upgrade 3: orchestration](#upgrade-3-orchestration)
+  - [Results at a glance](#results-at-a-glance-1)
+  - [What ran where](#what-ran-where-1)
+  - [The DAG](#the-dag)
+  - [Scenarios](#scenarios)
+  - [Tests and CI](#tests-and-ci)
+  - [Not done, and what I'd change](#not-done-and-what-id-change-1)
 
 ---
 
@@ -383,3 +392,187 @@ added to [the AWS billed-cost table](aws-results.md#billed-cost) once complete.
   lake session with Athena and dbt together.
 - **Athena ran each query once.** Next time, 3 runs each, and per-file statistics
   saved before teardown, as above.
+
+---
+
+## Upgrade 3: orchestration
+
+### Results at a glance
+
+- **A daily pipeline in Airflow 3.1.3:** one run per UTC day, keyed by its data
+  interval. For each day it runs Write-Audit-Publish in the Iceberg lake (upgrade 1),
+  then builds and tests the dbt models (upgrade 2), then publishes only that day's
+  rows. Every step can be rerun with the same result.
+- **Switching the DAG on starts no run.** The first run is the next midnight
+  ([upgrade lessons, entry 20](upgrade-lessons.md#20-switching-the-daily-dag-on-must-not-start-a-run)).
+- **Late data:** a vehicle's pings uploaded a day late were picked up by the next
+  day's run, which reprocessed the earlier day. That day's pings went from 227,653 to
+  228,596, with no duplicates.
+- **A transient failure** was retried and the run succeeded. **A bad day** (pings from
+  an unregistered vehicle) was blocked by a dbt test with no retry, and every
+  published row and checksum stayed the same. After the vehicle was registered and the
+  run cleared, the day published. **A day with no data** was skipped cleanly.
+- **Deadline Alert:** a run made slow on purpose missed a 2-minute deadline, and the
+  notice came while the run was still going.
+- **Backfill:** three days backfilled twice gave identical row counts and checksums
+  in every table, before, after the first and after the second.
+- **CI** imports the DAG, runs the unit tests and runs the pipeline end to end on
+  every push.
+- **No cost:** everything ran on my laptop.
+
+### What ran where
+
+- **On my laptop, in WSL2** (Ubuntu 24.04, capped at 6 GB of memory for this upgrade).
+  Nothing ran on AWS.
+- **Airflow 3.1.3** with the LocalExecutor: scheduler, DAG processor, triggerer and
+  API server (listening on 127.0.0.1 only). Airflow's own files live outside the
+  repository. [infra/airflow/local/](../infra/airflow/local/) has the setup, start and
+  stop script and the scenario runner.
+- **The jobs run in their own Python environment** (PySpark 4.0 with Iceberg 1.12,
+  DuckDB and dbt 1.12), so Airflow's pinned packages and the analytics pins never
+  meet. Each task starts a job with
+  [runner.py](../orchestration/runner.py) and reads the job's result.
+- **The lake** is an Iceberg warehouse in a local folder (a file-based catalog), with
+  the same raw and curated tables as upgrade 1. **The published analytics** are one
+  DuckDB file.
+- **The data** comes from the upgrade 2 generator in a new multi-day mode: 250
+  vehicles a day, with the same planted duplicates, late pings and invalid messages.
+  Its default single-day output is unchanged, byte for byte.
+
+### The DAG
+
+[geopulse_daily_pipeline](../orchestration/dags/geopulse_daily_pipeline.py):
+
+| Task | What it does |
+|---|---|
+| `detect` | Pins the current raw snapshot, counts the run's day, and finds earlier days (up to 7 back) that gained raw rows since they were published |
+| `plan` | Skips the rest of the run when there is nothing to do |
+| `process_day` (one copy per day) | `stage`: writes the day to its own lake branch and audits it (the 5 checks from upgrade 1), then extracts the day's raw rows. `build_models`: checks the rows against the day, then `dbt build` with every test. `publish_lake`: fast-forwards the lake's main branch to the audited branch. `publish_analytics`: replaces the day's rows in the published tables, in one transaction |
+
+- **Retries:** 2, starting at 15 seconds and doubling. A failed check doesn't retry:
+  the data is wrong, and retrying can't fix it. The task fails at once and its error
+  names the failed checks.
+- **Notices:** every failure, retry and missed deadline is written to a notices file,
+  one JSON line each. Here the "alert" is a file; in production the same function
+  would post to a chat or paging service.
+- **One job at a time:** the lake jobs share a pool with one slot, and one run of the
+  DAG runs at a time.
+- **Nothing runs after the group of days.** Airflow 3.1.3 can deadlock an extra task
+  there when a rerun has fewer days than the first run
+  ([upgrade lessons, entry 23](upgrade-lessons.md#23-a-backfill-stopped-with-a-task-deadlock)).
+
+**Late data, and its limit.** Each published day records how many raw rows it was
+built from. A later run reprocesses any of the last 7 days that now has more raw rows,
+and only reports older ones. This finds new rows only: a row corrected in place, with
+the day's row count unchanged, would not be found. That is safe while `raw_pings` is
+append-only, as it is now: a resent ping arrives as an extra row. A day that failed is
+not picked up by later runs, because it was never published; it waits until its run
+is cleared. Why I chose this over a watermark is in
+[the upgrade lessons, entry 24](upgrade-lessons.md#24-late-data-found-by-row-counts-not-a-watermark).
+
+**A data-interval check instead of source freshness.** Upgrade 2's freshness check
+compares the newest ping with the clock, so a backfill or a rerun of an older day
+would always fail it. Each build here checks its rows against its own day: no rows, or
+rows outside the day, block it; a newest ping more than 12 hours before the end of the
+day is a warning
+([upgrade lessons, entry 26](upgrade-lessons.md#26-a-data-interval-check-instead-of-source-freshness)).
+
+**Deadline Alerts instead of SLAs.** Airflow 3 removed task SLAs. The DAG has a
+Deadline Alert: a notice if a run hasn't finished 60 minutes after it was queued. In
+3.1.3 I found these limits: one deadline per run, not per task; the notice must be an
+async function; a deadline is removed only when its run succeeds, so a failed run
+still gets a notice later; and `dag.test()` fails when a DAG has one
+([upgrade lessons, entry 27](upgrade-lessons.md#27-deadline-alerts-instead-of-slas-and-their-limits)).
+
+### Scenarios
+
+[scenarios.sh](../infra/airflow/local/scenarios.sh) runs every scenario in one go on a
+fresh pipeline, with demo days January 1 to 7, 2026. Each day is triggered as the
+scheduler would trigger it at the next midnight. The run tables below are Airflow's own
+records (its task tries and their start and end times), printed by
+[records.py](../orchestration/records.py) and turned into tables by
+[report.py](../orchestration/report.py). The row counts and checksums come from the
+lake and the published tables. This final pass ran on December 18, 2026, from 05:13 to 05:33
+UTC.
+
+**1. Three daily runs, with late data.** Days 1 to 3 each published. One vehicle's
+messages for day 2 (943 of them) were held back and landed with day 3, so the day 3
+run processed two days: day 2 again, then day 3. Day 2 gained exactly those pings,
+day 1 didn't change, and no table has a duplicate. The lake and the published tables
+agree on every day:
+
+![Three daily runs: day 3's run processes day 2 again and day 3; day 2 grows from 227,653 to 228,596 pings, day 1 is unchanged, no duplicates](img/upgrade3/upgrade3-daily.png)
+
+**2. A transient failure.** Day 4's `stage` was set to fail on its first try. Airflow
+retried it after the retry delay and it succeeded, and the run published:
+
+![A transient failure: stage fails on try 1 and succeeds on try 2; a retry notice is written](img/upgrade3/upgrade3-transient.png)
+
+**3. A bad day.** Day 5 had 60 pings from a vehicle missing from the registry. Two dbt
+tests blocked the build with no retry: those pings had no vehicle key, and their
+vehicle wasn't in `dim_vehicle`. The failure notice names both tests, and nothing
+after the build ran. Every
+table, day and checksum in the lake and the published tables was the same after the
+failed run as before it. I then registered the vehicle and cleared the run, and it
+published:
+
+![A bad day: build_models is blocked by a dbt test, the publish tasks don't run, every row count and checksum stays the same; after the fix the cleared run publishes](img/upgrade3/upgrade3-bad-day.png)
+
+**4. Late data** is part of scenario 1.
+
+**5. No data.** Day 7 has no data. `plan` skipped the rest of the run, and the run
+counts as a success:
+
+![No data: plan and everything after it are skipped](img/upgrade3/upgrade3-no-data.png)
+
+**6. A missed deadline.** For this scenario I restarted Airflow with a 2-minute
+deadline and made day 6's build wait 180 seconds. The deadline passed while the build
+was running; the notice says the run was still running. The run then finished and
+published. Airflow was restarted with the normal 60 minutes afterwards:
+
+![A missed deadline: the deadline passes during a slow build, the notice is written while the run is running, and the run succeeds](img/upgrade3/upgrade3-deadline.png)
+
+**7. A backfill, twice.** `airflow backfill create` reran days 1 to 3, one run at a
+time, and then again. Each backfill reuses the days' existing runs. Row counts and
+checksums were identical before, after the first and after the second backfill, in the
+lake and in every published table:
+
+![Backfill twice: all three days succeed both times, one run at a time; every table's row counts and checksums are identical before, after backfill 1 and after backfill 2](img/upgrade3/upgrade3-backfill.png)
+
+Checksums don't depend on row order, and round floating-point columns to 6 decimal
+places. DuckDB adds floats in parallel, so the same rows can differ in the last digits
+between builds
+([upgrade lessons, entry 25](upgrade-lessons.md#25-the-same-rows-gave-different-checksums)).
+
+**Memory:** during the final pass, WSL used at most 2,438 MB of its 5,924 MB,
+and Windows' free memory stayed between 3.5 and 4.5 GB (sampled about once a
+minute).
+
+### Tests and CI
+
+- **Unit tests** ([orchestration/tests/](../orchestration/tests/)): the per-day publish
+  is idempotent, late rows replace only their own day, a build with another day's rows
+  is refused, the data-interval check, the float rounding, the notices, the records
+  and the job runner.
+- **DAG tests:** the DAG imports without errors; switching it on starts no run; the
+  pool, retries, notices and deadline are set; nothing runs after the group of days;
+  a blocked job names the failed checks.
+- **End to end:** `dag.test()` runs the whole DAG for two days, with a late upload in
+  between, and checks that the late day grew by exactly the late pings, with no
+  duplicates and the lake matching the published tables.
+- **The CI job** `orchestration` installs both environments with every package pinned,
+  checks the Iceberg jar's SHA-256, and runs all of the above with a 15-minute limit
+  on the end-to-end step. It fails if any test was skipped.
+
+### Not done, and what I'd change
+
+- **No AWS run.** The pipeline ran on my laptop only, against a local lake. On AWS the
+  same DAG would need the Glue catalog and S3 instead of the local folder.
+- **No lineage.** OpenLineage was optional and isn't built.
+- **A failed day waits for me.** Later runs don't retry a day that was never
+  published; I clear its run after fixing the cause.
+- **Corrections in place aren't detected** (see the late-data limit above).
+- **An unexplained scheduled run:** after a restart during the scenarios, the scheduler
+  created the regular run for the latest real day, which found no data and skipped. I
+  didn't establish why it came at that moment
+  ([upgrade lessons, entry 28](upgrade-lessons.md#28-smaller-observations-from-upgrade-3)).

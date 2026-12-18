@@ -1,0 +1,51 @@
+# Three daily runs and a late upload
+# rendered from real terminal output, recorded 2026-12-18 05:17 UTC
+$   python -m orchestration.report scenarios daily
+run daily__2026-01-01  (manual, day 2026-01-01): success
+  detect                                     try 1  success             8.7 s
+  plan                                       try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  process_day.stage[2026-01-01]              try 1  success            13.9 s
+  process_day.build_models[2026-01-01]       try 1  success             6.6 s
+  process_day.publish_lake[2026-01-01]       try 1  success             9.2 s
+  process_day.publish_analytics[2026-01-01]  try 1  success             0.5 s
+
+run daily__2026-01-02  (manual, day 2026-01-02): success
+  detect                                     try 1  success             7.6 s
+  plan                                       try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  process_day.stage[2026-01-02]              try 1  success            13.2 s
+  process_day.build_models[2026-01-02]       try 1  success             6.3 s
+  process_day.publish_lake[2026-01-02]       try 1  success             9.6 s
+  process_day.publish_analytics[2026-01-02]  try 1  success             0.5 s
+
+run daily__2026-01-03  (manual, day 2026-01-03): success
+  detect                                     try 1  success             7.6 s
+  plan                                       try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  process_day.stage[2026-01-02]              try 1  success            13.4 s
+  process_day.stage[2026-01-03]              try 1  success            13.2 s
+  process_day.build_models[2026-01-02]       try 1  success             6.7 s
+  process_day.build_models[2026-01-03]       try 1  success             6.7 s
+  process_day.publish_lake[2026-01-02]       try 1  success             9.7 s
+  process_day.publish_lake[2026-01-03]       try 1  success            13.8 s
+  process_day.publish_analytics[2026-01-02]  try 1  success             0.5 s
+  process_day.publish_analytics[2026-01-03]  try 1  success             0.5 s
+
+late upload: 943 messages of 2026-01-02 landed with day 3
+
+published after the day 2 run (before the late upload):
+  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected
+  2026-01-01                225935              225935                1002                  70
+  2026-01-02                227653              227653                 996                  70
+  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0
+
+published after the day 3 run:
+  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected
+  2026-01-01                225935              225935                1002                  70
+  2026-01-02                228596              228596                1001                  70
+  2026-01-03                230677              230677                1029                  70
+  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0

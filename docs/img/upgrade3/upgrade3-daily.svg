@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="1103" viewBox="0 0 848 1103">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Three daily runs and a late upload  ·  rendered from real terminal output  ·  recorded 2026-12-18 05:17 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">python -m orchestration.report scenarios daily</tspan></text>
+<text x="20" y="90" fill="#c9d1d9">run daily__2026-01-01  (manual, day 2026-01-01): success</text>
+<text x="20" y="111" fill="#c9d1d9">  detect                                     try 1  success             8.7 s</text>
+<text x="20" y="132" fill="#c9d1d9">  plan                                       try 1  success             0.1 s</text>
+<text x="20" y="153" fill="#c9d1d9">  snapshot_of                                try 1  success             0.1 s</text>
+<text x="20" y="174" fill="#c9d1d9">  days_of                                    try 1  success             0.1 s</text>
+<text x="20" y="195" fill="#c9d1d9">  process_day.stage[2026-01-01]              try 1  success            13.9 s</text>
+<text x="20" y="216" fill="#c9d1d9">  process_day.build_models[2026-01-01]       try 1  success             6.6 s</text>
+<text x="20" y="237" fill="#c9d1d9">  process_day.publish_lake[2026-01-01]       try 1  success             9.2 s</text>
+<text x="20" y="258" fill="#c9d1d9">  process_day.publish_analytics[2026-01-01]  try 1  success             0.5 s</text>
+<text x="20" y="279" fill="#c9d1d9"></text>
+<text x="20" y="300" fill="#c9d1d9">run daily__2026-01-02  (manual, day 2026-01-02): success</text>
+<text x="20" y="321" fill="#c9d1d9">  detect                                     try 1  success             7.6 s</text>
+<text x="20" y="342" fill="#c9d1d9">  plan                                       try 1  success             0.1 s</text>
+<text x="20" y="363" fill="#c9d1d9">  days_of                                    try 1  success             0.1 s</text>
+<text x="20" y="384" fill="#c9d1d9">  snapshot_of                                try 1  success             0.1 s</text>
+<text x="20" y="405" fill="#c9d1d9">  process_day.stage[2026-01-02]              try 1  success            13.2 s</text>
+<text x="20" y="426" fill="#c9d1d9">  process_day.build_models[2026-01-02]       try 1  success             6.3 s</text>
+<text x="20" y="447" fill="#c9d1d9">  process_day.publish_lake[2026-01-02]       try 1  success             9.6 s</text>
+<text x="20" y="468" fill="#c9d1d9">  process_day.publish_analytics[2026-01-02]  try 1  success             0.5 s</text>
+<text x="20" y="489" fill="#c9d1d9"></text>
+<text x="20" y="510" fill="#c9d1d9">run daily__2026-01-03  (manual, day 2026-01-03): success</text>
+<text x="20" y="531" fill="#c9d1d9">  detect                                     try 1  success             7.6 s</text>
+<text x="20" y="552" fill="#c9d1d9">  plan                                       try 1  success             0.1 s</text>
+<text x="20" y="573" fill="#c9d1d9">  snapshot_of                                try 1  success             0.1 s</text>
+<text x="20" y="594" fill="#c9d1d9">  days_of                                    try 1  success             0.1 s</text>
+<text x="20" y="615" fill="#c9d1d9">  process_day.stage[2026-01-02]              try 1  success            13.4 s</text>
+<text x="20" y="636" fill="#c9d1d9">  process_day.stage[2026-01-03]              try 1  success            13.2 s</text>
+<text x="20" y="657" fill="#c9d1d9">  process_day.build_models[2026-01-02]       try 1  success             6.7 s</text>
+<text x="20" y="678" fill="#c9d1d9">  process_day.build_models[2026-01-03]       try 1  success             6.7 s</text>
+<text x="20" y="699" fill="#c9d1d9">  process_day.publish_lake[2026-01-02]       try 1  success             9.7 s</text>
+<text x="20" y="720" fill="#c9d1d9">  process_day.publish_lake[2026-01-03]       try 1  success            13.8 s</text>
+<text x="20" y="741" fill="#c9d1d9">  process_day.publish_analytics[2026-01-02]  try 1  success             0.5 s</text>
+<text x="20" y="762" fill="#c9d1d9">  process_day.publish_analytics[2026-01-03]  try 1  success             0.5 s</text>
+<text x="20" y="783" fill="#c9d1d9"></text>
+<text x="20" y="804" fill="#c9d1d9">late upload: 943 messages of 2026-01-02 landed with day 3</text>
+<text x="20" y="825" fill="#c9d1d9"></text>
+<text x="20" y="846" fill="#c9d1d9">published after the day 2 run (before the late upload):</text>
+<text x="20" y="867" fill="#c9d1d9">  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected</text>
+<text x="20" y="888" fill="#c9d1d9">  2026-01-01                225935              225935                1002                  70</text>
+<text x="20" y="909" fill="#c9d1d9">  2026-01-02                227653              227653                 996                  70</text>
+<text x="20" y="930" fill="#c9d1d9">  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0</text>
+<text x="20" y="951" fill="#c9d1d9"></text>
+<text x="20" y="972" fill="#c9d1d9">published after the day 3 run:</text>
+<text x="20" y="993" fill="#c9d1d9">  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected</text>
+<text x="20" y="1014" fill="#c9d1d9">  2026-01-01                225935              225935                1002                  70</text>
+<text x="20" y="1035" fill="#c9d1d9">  2026-01-02                228596              228596                1001                  70</text>
+<text x="20" y="1056" fill="#c9d1d9">  2026-01-03                230677              230677                1029                  70</text>
+<text x="20" y="1077" fill="#c9d1d9">  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0</text>
+</g></svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="774" height="1229" viewBox="0 0 774 1229">
+<rect width="100%" height="100%" fill="#0d1117"/>
+<rect width="100%" height="34" fill="#161b22"/>
+<circle cx="20" cy="17" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="17" r="6" fill="#ffbd2e"/>
+<circle cx="56" cy="17" r="6" fill="#27c93f"/>
+<text x="84" y="21.0" fill="#8b949e" font-size="12" font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace">Backfill twice: identical  ·  rendered from real terminal output  ·  recorded 2026-12-18 05:33 UTC</text>
+<g font-family="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace" font-size="15" xml:space="preserve">
+<text x="20" y="69" font-weight="bold"><tspan fill="#3fb950">$   </tspan><tspan fill="#e6edf3">python -m orchestration.report scenarios backfill</tspan></text>
+<text x="20" y="90" fill="#c9d1d9">backfill 1 (id 1)</text>
+<text x="20" y="111" fill="#c9d1d9">  daily__2026-01-01 backfill success 2026-01-01 00:00:00.000000</text>
+<text x="20" y="132" fill="#c9d1d9">  daily__2026-01-02 backfill success 2026-01-02 00:00:00.000000</text>
+<text x="20" y="153" fill="#c9d1d9">  daily__2026-01-03 backfill success 2026-01-03 00:00:00.000000</text>
+<text x="20" y="174" fill="#c9d1d9">  runs at once (max_active_runs): 1</text>
+<text x="20" y="195" fill="#c9d1d9">backfill 2 (id 2)</text>
+<text x="20" y="216" fill="#c9d1d9">  daily__2026-01-01 backfill success 2026-01-01 00:00:00.000000</text>
+<text x="20" y="237" fill="#c9d1d9">  daily__2026-01-02 backfill success 2026-01-02 00:00:00.000000</text>
+<text x="20" y="258" fill="#c9d1d9">  daily__2026-01-03 backfill success 2026-01-03 00:00:00.000000</text>
+<text x="20" y="279" fill="#c9d1d9">  runs at once (max_active_runs): 1</text>
+<text x="20" y="300" fill="#c9d1d9"></text>
+<text x="20" y="321" fill="#c9d1d9">before -&gt; after backfill 1</text>
+<text x="20" y="342" fill="#c9d1d9">  pings_clean            2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="363" fill="#c9d1d9">  pings_clean            2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="384" fill="#c9d1d9">  pings_clean            2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="405" fill="#c9d1d9">  fact_pings             2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="426" fill="#c9d1d9">  fact_pings             2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="447" fill="#c9d1d9">  fact_pings             2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="468" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-01  rows   44303 -&gt; 44303    rows and checksum: same</text>
+<text x="20" y="489" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-02  rows   44787 -&gt; 44787    rows and checksum: same</text>
+<text x="20" y="510" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-03  rows   45472 -&gt; 45472    rows and checksum: same</text>
+<text x="20" y="531" fill="#c9d1d9">  fact_trips             2026-01-01  rows    1002 -&gt; 1002     rows and checksum: same</text>
+<text x="20" y="552" fill="#c9d1d9">  fact_trips             2026-01-02  rows    1001 -&gt; 1001     rows and checksum: same</text>
+<text x="20" y="573" fill="#c9d1d9">  fact_trips             2026-01-03  rows    1029 -&gt; 1029     rows and checksum: same</text>
+<text x="20" y="594" fill="#c9d1d9">  stg_pings_rejected     2026-01-01  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="615" fill="#c9d1d9">  stg_pings_rejected     2026-01-02  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="636" fill="#c9d1d9">  stg_pings_rejected     2026-01-03  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="657" fill="#c9d1d9">  dim_cell_daily         2026-01-01  rows     181 -&gt; 181      rows and checksum: same</text>
+<text x="20" y="678" fill="#c9d1d9">  dim_cell_daily         2026-01-02  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="699" fill="#c9d1d9">  dim_cell_daily         2026-01-03  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="720" fill="#c9d1d9">  dim_vehicle            (all)       rows     257 -&gt; 257      rows and checksum: same</text>
+<text x="20" y="741" fill="#c9d1d9"></text>
+<text x="20" y="762" fill="#c9d1d9">after backfill 1 -&gt; after backfill 2</text>
+<text x="20" y="783" fill="#c9d1d9">  pings_clean            2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="804" fill="#c9d1d9">  pings_clean            2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="825" fill="#c9d1d9">  pings_clean            2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="846" fill="#c9d1d9">  fact_pings             2026-01-01  rows  225935 -&gt; 225935   rows and checksum: same</text>
+<text x="20" y="867" fill="#c9d1d9">  fact_pings             2026-01-02  rows  228596 -&gt; 228596   rows and checksum: same</text>
+<text x="20" y="888" fill="#c9d1d9">  fact_pings             2026-01-03  rows  230677 -&gt; 230677   rows and checksum: same</text>
+<text x="20" y="909" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-01  rows   44303 -&gt; 44303    rows and checksum: same</text>
+<text x="20" y="930" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-02  rows   44787 -&gt; 44787    rows and checksum: same</text>
+<text x="20" y="951" fill="#c9d1d9">  agg_cell_minute_stats  2026-01-03  rows   45472 -&gt; 45472    rows and checksum: same</text>
+<text x="20" y="972" fill="#c9d1d9">  fact_trips             2026-01-01  rows    1002 -&gt; 1002     rows and checksum: same</text>
+<text x="20" y="993" fill="#c9d1d9">  fact_trips             2026-01-02  rows    1001 -&gt; 1001     rows and checksum: same</text>
+<text x="20" y="1014" fill="#c9d1d9">  fact_trips             2026-01-03  rows    1029 -&gt; 1029     rows and checksum: same</text>
+<text x="20" y="1035" fill="#c9d1d9">  stg_pings_rejected     2026-01-01  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="1056" fill="#c9d1d9">  stg_pings_rejected     2026-01-02  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="1077" fill="#c9d1d9">  stg_pings_rejected     2026-01-03  rows      70 -&gt; 70       rows and checksum: same</text>
+<text x="20" y="1098" fill="#c9d1d9">  dim_cell_daily         2026-01-01  rows     181 -&gt; 181      rows and checksum: same</text>
+<text x="20" y="1119" fill="#c9d1d9">  dim_cell_daily         2026-01-02  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="1140" fill="#c9d1d9">  dim_cell_daily         2026-01-03  rows     182 -&gt; 182      rows and checksum: same</text>
+<text x="20" y="1161" fill="#c9d1d9">  dim_vehicle            (all)       rows     257 -&gt; 257      rows and checksum: same</text>
+<text x="20" y="1182" fill="#c9d1d9"></text>
+<text x="20" y="1203" fill="#c9d1d9">IDENTICAL: row counts and checksums before, after backfill 1 and after backfill 2</text>
+</g></svg>

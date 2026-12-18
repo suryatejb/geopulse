@@ -1,0 +1,12 @@
+# A day with no data
+# rendered from real terminal output, recorded 2026-12-18 05:21 UTC
+$   python -m orchestration.report scenarios no-data
+run daily__2026-01-07  (manual, day 2026-01-07): success
+  detect                         try 1  success             7.6 s
+  plan                           try 1  skipped             0.1 s
+  snapshot_of                    try 0  skipped             0.0 s
+  days_of                        try 0  skipped             0.0 s
+  process_day.stage              try 0  skipped             0.0 s
+  process_day.build_models       try 0  skipped             0.0 s
+  process_day.publish_lake       try 0  skipped             0.0 s
+  process_day.publish_analytics  try 0  skipped             0.0 s

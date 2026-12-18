@@ -128,6 +128,10 @@ the billed amounts are in the [results](docs/aws-results.md#billed-cost)).
   202 million pings in Iceberg, layout tuning cut Spark's whole-table query from 69.8 s
   to 4.4 s, Write-Audit-Publish blocked a day with a planted bug, and Athena scanned
   the least on the untuned, arrival-ordered table for three of five queries.
+- [Orchestration](docs/upgrade-results.md#upgrade-3-orchestration): an Airflow 3.1 DAG
+  runs the lake and dbt jobs as a daily pipeline. Late data reprocesses its own day
+  with no duplicates, a bad day is blocked with the published tables unchanged, and a
+  backfill run twice gives identical checksums.
 
 ## Run it locally
 

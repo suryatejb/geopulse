@@ -1,0 +1,17 @@
+# A transient failure, retried
+# rendered from real terminal output, recorded 2026-12-18 05:18 UTC
+$   python -m orchestration.report scenarios transient
+run daily__2026-01-04  (manual, day 2026-01-04): success
+  conf: {"fail_first_try": true}
+  detect                                     try 1  success             7.8 s
+  plan                                       try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  process_day.stage[2026-01-04]              try 1  failed              0.1 s
+  process_day.stage[2026-01-04]              try 2  success            13.4 s
+  process_day.build_models[2026-01-04]       try 1  success             6.3 s
+  process_day.publish_lake[2026-01-04]       try 1  success             9.5 s
+  process_day.publish_analytics[2026-01-04]  try 1  success             0.6 s
+
+notices (alerts.log):
+  2026-12-18T05:17:48+00:00  task_retrying   process_day.stage[0] try 1  RuntimeError: test switch fail_first_try: failing try 1

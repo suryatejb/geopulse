@@ -1,0 +1,73 @@
+# A bad day blocked by a dbt test, then fixed
+# rendered from real terminal output, recorded 2026-12-18 05:20 UTC
+$   python -m orchestration.report scenarios bad-day
+the run:
+run daily__2026-01-05  (manual, day 2026-01-05): failed
+  detect                                     try 1  success             7.7 s
+  plan                                       try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  process_day.stage[2026-01-05]              try 1  success            12.8 s
+  process_day.build_models[2026-01-05]       try 1  failed              5.6 s
+  process_day.publish_lake[2026-01-05]       try 0  upstream_failed     0.0 s
+  process_day.publish_analytics[2026-01-05]  try 0  upstream_failed     0.0 s
+  deadline 2026-12-18 06:19:10.028940: callback not needed
+
+notices (alerts.log):
+  2026-12-18T05:19:38+00:00  task_failed     process_day.build_models[0] try 1  AirflowFailException: blocked by a check: orchestration.analytics_day build: not_null_fact_pings_vehicle_key: fail (60 rows), relationships_fact_pings_vehicle_id__vehicle_id__ref_dim_vehicle_: fail (60 rows)
+
+before the bad day -> after the blocked run
+  pings_clean            2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  pings_clean            2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  pings_clean            2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  pings_clean            2026-01-04  rows  229932 -> 229932   rows and checksum: same
+  fact_pings             2026-01-01  rows  225935 -> 225935   rows and checksum: same
+  fact_pings             2026-01-02  rows  228596 -> 228596   rows and checksum: same
+  fact_pings             2026-01-03  rows  230677 -> 230677   rows and checksum: same
+  fact_pings             2026-01-04  rows  229932 -> 229932   rows and checksum: same
+  agg_cell_minute_stats  2026-01-01  rows   44303 -> 44303    rows and checksum: same
+  agg_cell_minute_stats  2026-01-02  rows   44787 -> 44787    rows and checksum: same
+  agg_cell_minute_stats  2026-01-03  rows   45472 -> 45472    rows and checksum: same
+  agg_cell_minute_stats  2026-01-04  rows   45593 -> 45593    rows and checksum: same
+  fact_trips             2026-01-01  rows    1002 -> 1002     rows and checksum: same
+  fact_trips             2026-01-02  rows    1001 -> 1001     rows and checksum: same
+  fact_trips             2026-01-03  rows    1029 -> 1029     rows and checksum: same
+  fact_trips             2026-01-04  rows     999 -> 999      rows and checksum: same
+  stg_pings_rejected     2026-01-01  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-02  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-03  rows      70 -> 70       rows and checksum: same
+  stg_pings_rejected     2026-01-04  rows      70 -> 70       rows and checksum: same
+  dim_cell_daily         2026-01-01  rows     181 -> 181      rows and checksum: same
+  dim_cell_daily         2026-01-02  rows     182 -> 182      rows and checksum: same
+  dim_cell_daily         2026-01-03  rows     182 -> 182      rows and checksum: same
+  dim_cell_daily         2026-01-04  rows     181 -> 181      rows and checksum: same
+  dim_vehicle            (all)       rows     254 -> 254      rows and checksum: same
+  pings_clean main snapshot: same
+
+after registering vehicle-99999 and clearing the run (earlier tries first):
+run daily__2026-01-05  (manual, day 2026-01-05): success
+  detect                                     try 1  success             7.7 s
+  plan                                       try 1  success             0.1 s
+  days_of                                    try 1  success             0.1 s
+  snapshot_of                                try 1  success             0.1 s
+  process_day.stage[2026-01-05]              try 1  success            12.8 s
+  process_day.build_models[2026-01-05]       try 1  failed              5.6 s
+  process_day.publish_lake[2026-01-05]       try 0  upstream_failed     0.0 s
+  process_day.publish_analytics[2026-01-05]  try 0  upstream_failed     0.0 s
+  detect                                     try 2  success             7.7 s
+  plan                                       try 2  success             0.1 s
+  days_of                                    try 2  success             0.1 s
+  snapshot_of                                try 2  success             0.1 s
+  process_day.stage[2026-01-05]              try 2  success            13.7 s
+  process_day.build_models[2026-01-05]       try 2  success             5.9 s
+  process_day.publish_lake[2026-01-05]       try 1  success             9.6 s
+  process_day.publish_analytics[2026-01-05]  try 1  success             0.5 s
+
+published after the rerun:
+  day             lake pings_clean          fact_pings          fact_trips  stg_pings_rejected
+  2026-01-01                225935              225935                1002                  70
+  2026-01-02                228596              228596                1001                  70
+  2026-01-03                230677              230677                1029                  70
+  2026-01-04                229932              229932                 999                  70
+  2026-01-05                220629              220629                 994                  70
+  duplicates: lake pings 0, fact_pings keys 0, fact_trips ids 0

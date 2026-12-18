@@ -18,6 +18,9 @@
 #               then publish; the same numbers as the Spark batch job; every column
 #               documented; the data-contract tests and compatibility check; and the
 #               publish gate blocking bad inputs. Every package is pinned.
+#   orchestration  the daily pipeline's Airflow DAG: unit tests, the DAG import test (no
+#               import errors, no run when switched on), and two daily runs end to end
+#               with dag.test(): Spark, Iceberg and dbt, a late upload reprocessed.
 #   large-images  weekly and on demand only: build and scan the Spark and Airflow
 #               images (report-only).
 #
@@ -423,6 +426,79 @@ jobs:
           done
       - name: Publish gate blocks bad inputs
         run: python analytics/check_publish_gate.py
+
+  orchestration:
+    name: Orchestration (Airflow DAG, end-to-end runs)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      AIRFLOW_VERSION: "3.1.3" # the Stage 6 image's version (infra/airflow/Dockerfile)
+      AIRFLOW_CONSTRAINTS: https://raw.githubusercontent.com/apache/airflow/constraints-3.1.3/constraints-3.12.txt
+      ICEBERG_JAR: iceberg-spark-runtime-4.0_2.13-1.12.0.jar # the version Dockerfile.streaming pins
+      ICEBERG_SHA256: "3f50e93e8ed322ae0da0e380f1b6c27116404329c62e55f0586697b1b8378306"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # Airflow's constraints file is per Python version
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21" # for Spark
+      - name: Install Airflow and the jobs' packages (two environments, every version pinned)
+        # As infra/airflow/local/setup.sh: Airflow with its own constraints, the jobs
+        # (PySpark, dbt, DuckDB) with analytics/constraints.txt; the DAG calls the jobs'
+        # Python, so the two sets of pins never meet.
+        run: |
+          python -m venv "$RUNNER_TEMP/airflow-venv"
+          "$RUNNER_TEMP/airflow-venv/bin/pip" install --quiet "pip==26.3.1"
+          "$RUNNER_TEMP/airflow-venv/bin/pip" install --quiet "apache-airflow==${AIRFLOW_VERSION}" \
+            "pytest==8.4.2" "iniconfig==2.3.1" --constraint "$AIRFLOW_CONSTRAINTS"
+          python -m venv "$RUNNER_TEMP/jobs-venv"
+          "$RUNNER_TEMP/jobs-venv/bin/pip" install --quiet "pip==26.3.1"
+          "$RUNNER_TEMP/jobs-venv/bin/pip" install --quiet -r requirements.txt -r streaming/requirements.txt \
+            -r analytics/requirements.txt -c analytics/constraints.txt
+      - name: Download the Iceberg runtime (checked against its SHA-256)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ICEBERG_JAR" \
+            "https://repo1.maven.org/maven2/org/apache/iceberg/iceberg-spark-runtime-4.0_2.13/1.12.0/$ICEBERG_JAR"
+          echo "$ICEBERG_SHA256  $RUNNER_TEMP/$ICEBERG_JAR" | sha256sum -c -
+      - name: Unit tests (jobs environment)
+        run: |
+          "$RUNNER_TEMP/jobs-venv/bin/python" -m pytest orchestration/tests/test_analytics_day.py \
+            orchestration/tests/test_pieces.py -rs --junitxml=orchestration-unit.xml
+      - name: DAG import test and two daily runs end to end (Airflow environment)
+        timeout-minutes: 15
+        env:
+          AIRFLOW_HOME: ${{ runner.temp }}/airflow
+          AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+          AIRFLOW__CORE__DAGS_FOLDER: ${{ github.workspace }}/orchestration/dags
+          PYTHONPATH: ${{ github.workspace }}
+          GEOPULSE_E2E: "1"
+          GEOPULSE_JOBS_PYTHON: ${{ runner.temp }}/jobs-venv/bin/python
+          GEOPULSE_ICEBERG_JAR: ${{ runner.temp }}/iceberg-spark-runtime-4.0_2.13-1.12.0.jar
+        run: |
+          "$RUNNER_TEMP/airflow-venv/bin/airflow" db migrate > /dev/null
+          "$RUNNER_TEMP/airflow-venv/bin/airflow" dags reserialize # dag.test() runs the stored DAG
+          "$RUNNER_TEMP/airflow-venv/bin/python" -m pytest orchestration/tests/test_dag.py \
+            orchestration/tests/test_e2e.py -rs --junitxml=orchestration-dag.xml
+      - name: Fail if any test was skipped
+        if: always()
+        run: |
+          python - <<'EOF'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cases = [case for name in ("orchestration-unit.xml", "orchestration-dag.xml")
+                   for case in ET.parse(name).getroot().iter("testcase")]
+          skipped = [case.get("name") for case in cases if case.find("skipped") is not None]
+          print(f"{len(cases)} tests, {len(skipped)} skipped")
+          for name in skipped:
+              print(f"::error title=Skipped test::{name}")
+          sys.exit(1 if skipped else 0)
+          EOF
 
   large-images:
     name: Scan ${{ matrix.name }} image (weekly, report-only)

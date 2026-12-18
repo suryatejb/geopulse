@@ -39,6 +39,16 @@ which decisions were mine. Times are UTC.
   - [17. A machine that runs the session by itself](#17-a-machine-that-runs-the-session-by-itself)
   - [18. Athena scanned the least on the untuned table](#18-athena-scanned-the-least-on-the-untuned-table)
   - [19. Smaller observations from upgrade 1](#19-smaller-observations-from-upgrade-1)
+- Upgrade 3 (orchestration)
+  - [20. Switching the daily DAG on must not start a run](#20-switching-the-daily-dag-on-must-not-start-a-run)
+  - [21. A manual run processed the wrong day](#21-a-manual-run-processed-the-wrong-day)
+  - [22. Fast-forward failed when one run processed two days](#22-fast-forward-failed-when-one-run-processed-two-days)
+  - [23. A backfill stopped with a task deadlock](#23-a-backfill-stopped-with-a-task-deadlock)
+  - [24. Late data found by row counts, not a watermark](#24-late-data-found-by-row-counts-not-a-watermark)
+  - [25. The same rows gave different checksums](#25-the-same-rows-gave-different-checksums)
+  - [26. A data-interval check instead of source freshness](#26-a-data-interval-check-instead-of-source-freshness)
+  - [27. Deadline Alerts instead of SLAs, and their limits](#27-deadline-alerts-instead-of-slas-and-their-limits)
+  - [28. Smaller observations from upgrade 3](#28-smaller-observations-from-upgrade-3)
 
 ---
 
@@ -648,3 +658,262 @@ per-file statistics before teardown and run each Athena query 3 times.
   dbt and the database.
 - **200 million rows fit on one 64 GiB machine.** Generating and writing the baseline
   took 645 seconds, and the whole run 60 minutes, without a cluster.
+
+---
+
+## 20. Switching the daily DAG on must not start a run
+
+**Status:** Decision (mine), December 18, 2026, before the DAG was first switched on.
+It builds on [AWS lesson 45](aws-lessons-learned.md#45-switching-on-a-scheduled-dag-starts-a-run-at-once).
+
+**Problem:** the Stage 6 fix for lesson 45 was to give the DAG no schedule on EKS. A
+daily pipeline needs a schedule, so that fix doesn't apply. With Airflow's usual daily
+timetable and a `start_date`, switching the DAG on runs the latest past day at once,
+even with `catchup=False`.
+
+**What I chose:** `CronTriggerTimetable("0 0 * * *", timezone="UTC",
+interval=timedelta(days=1), run_immediately=False)` and no `start_date`. Each run
+still has a one-day data interval `[D, D+1)`, but switching the DAG on starts nothing:
+the first run is the next midnight. Past days are run on purpose with
+`airflow backfill create`.
+
+**How I checked it:** switching the DAG on created no run, and Airflow showed the next
+midnight as the next run. [test_dag.py](../orchestration/tests/test_dag.py) asks the
+timetable the question the scheduler asks when a DAG is switched on for the first
+time, and fails if the answer is a past day.
+
+**Takeaway:** "no catch-up" and "nothing runs when switched on" are different settings.
+Test the second one directly.
+
+---
+
+## 21. A manual run processed the wrong day
+
+**Status:** Encountered (December 18, 2026, the first manual run in WSL). Found by the
+run's own output: `detect` prints the day it checks.
+
+**Problem:** `airflow dags trigger --logical-date 2026-01-01` did not process
+January 1. In Airflow 3.1 a manual run's data interval comes from its `run_after`
+time, which is the moment of the trigger, not from the logical date. So the run
+checked the last full day before the trigger and found nothing to do. The command
+line can't set `run_after`.
+
+**Fix:** [trigger_day.py](../infra/airflow/local/trigger_day.py) calls Airflow's own
+trigger function with `logical_date = D` and `run_after = D + 1 day`, which is what the
+scheduler and a backfill use for day D. My first version set the logical date to
+`D + 1 day`, the end of the interval. That would have clashed with the next day's run
+(a DAG's logical dates must be unique) and didn't match the dates a backfill uses, so
+I changed it to `D`.
+
+**Takeaway:** in a DAG keyed by data interval, check which interval a run really got,
+not only that it succeeded.
+
+---
+
+## 22. Fast-forward failed when one run processed two days
+
+**Status:** Encountered (December 18, 2026, scenario run 1, the day with late data).
+Found by the scenario runner.
+
+**Problem:** the January 3 run had two days to process: January 2 (late rows) and
+January 3. Publishing the second day failed:
+
+```text
+pyspark.errors.exceptions.captured.IllegalArgumentException: Cannot fast-forward: main is not an ancestor of audit_20260103
+```
+
+**Why it happened:** each day is a mapped copy of the task group
+stage → build_models → publish_lake → publish_analytics. I had assumed each copy would
+run start to finish, like a loop. Airflow 3.1.3 runs a mapped group breadth-first
+instead: the stage of every day, then the build of every day, and so on. Both
+branches were created from the same `main`. Once January 2 was published, `main` had
+moved, and Iceberg refuses to fast-forward `main` to a branch that doesn't contain
+it. `dag.test()` runs the group the same way.
+
+**Fix:** `publish_lake` first checks whether the current `main` is in the branch's
+history. If not, it writes and audits the day again on a new branch from the current
+`main`, and fast-forwards only if that audit passes. So the audit always checks exactly
+what gets published. The pool `geopulse_lake` has one slot, so two days never write at
+the same time.
+
+**Takeaway:** a mapped task group is not a loop. Don't rely on its copies running one
+after another.
+
+---
+
+## 23. A backfill stopped with a task deadlock
+
+**Status:** Encountered (December 18, 2026, scenario run 2, the backfill). Found by
+the scenario runner; the cause was found in Airflow's source.
+
+**Problem:** the first design had one more task after the mapped group, which saved a
+watermark (the newest lake snapshot processed). In the backfill, the January 3 run
+stopped with:
+
+```text
+Task deadlock (no runnable tasks); marking run <DagRun geopulse_daily_pipeline @ 2026-01-03 00:00:00+00:00: daily__2026-01-03, state:running, queued_at: 2026-12-18 04:00:48.002632+00:00. run_type: backfill> failed
+```
+
+**Why it happened:** a backfill clears and reruns the existing run for each day. The
+January 3 run first processed two days (entry 22); in the backfill it had only one.
+Airflow marks the mapped copy that is no longer needed as `removed`. In 3.1.3 the
+trigger rules skip `removed` upstream tasks only when the waiting task is itself
+mapped. An ordinary task downstream of the group therefore waited for a task that
+would never finish. Changing its trigger rule to `none_failed_min_one_success` gave
+the same deadlock.
+
+**Fix:** nothing runs after the mapped group, and there is no watermark. Each day
+records what it published in the same step that publishes it, which led to the
+row-count design in entry 24. A comment at the end of
+[the DAG](../orchestration/dags/geopulse_daily_pipeline.py) explains why nothing may
+be added after the group.
+
+**Takeaway:** test the rerun of a run, not only the first run. In the scenarios, the
+first runs passed and only the backfill found this.
+
+---
+
+## 24. Late data found by row counts, not a watermark
+
+**Status:** Decision (mine), December 18, 2026, after entry 23.
+
+**What I chose:** a table `published_days` keeps, for each published day, the number
+of raw rows it was built from and the raw snapshot. Each run's `detect` step:
+
+- counts the run's own day in `raw_pings` at the current snapshot;
+- counts each earlier day of the last 7 (`max_late_days`) at the same snapshot, and
+  reprocesses any day that now has more raw rows than when it was published;
+- only reports late rows for days older than that, from the table's partition
+  metadata, without reprocessing them.
+
+Every later step reads the snapshot that `detect` pinned, so the whole run sees the
+same data. Each day reads only its own partition, so a run never reloads the whole
+table.
+
+**Why:** a watermark needs a step that runs after every day is done, which entry 23
+ruled out. A per-day record is written in the same step as the day's publish, so a
+rerun simply writes it again.
+
+**Limits:**
+
+- **It detects new rows only.** If a row were corrected in place and the day kept the
+  same row count, the change would not be found. This is safe today because
+  `raw_pings` is append-only: the archiver only adds rows, and a resent ping arrives as
+  an extra row, which is detected.
+- **A day that failed is not retried by later runs,** because it was never published.
+  Its run stays failed until I clear it (scenario 3 in
+  [the results](upgrade-results.md#upgrade-3-orchestration)).
+- Late rows older than 7 days are reported, not reprocessed; a backfill handles them.
+
+**Takeaway:** keep the state a pipeline needs next to the work that produces it.
+
+---
+
+## 25. The same rows gave different checksums
+
+**Status:** Encountered (December 18, 2026, scenario run 2, the backfill). Found by
+the backfill comparison.
+
+**Problem:** after the backfill, every table had the same row counts as before, but
+the checksums of `agg_cell_minute_stats` and `fact_trips` differed.
+
+**Why it happened:** both tables hold sums and averages of floating-point numbers.
+DuckDB adds them in parallel, and the order of the additions can change between runs.
+The result of a floating-point sum depends on that order in its last digits, so the
+same rows gave slightly different averages and distances from one run to the next.
+
+**Fix:** the checksum rounds floating-point columns to 6 decimal places before hashing
+them ([analytics_day.py](../orchestration/analytics_day.py), with a unit test). Six
+places keep about 0.1 m of a coordinate and a millionth of a km/h of a speed, far
+above the noise from addition order and far below any real change. Counts, IDs and
+timestamps are compared exactly.
+
+**Takeaway:** compare floating-point results with a stated precision, never bit for
+bit.
+
+---
+
+## 26. A data-interval check instead of source freshness
+
+**Status:** Decision (mine), December 18, 2026.
+
+**Problem:** upgrade 2's gate includes dbt source freshness, which compares the newest
+ping with the current time. That is right for a one-off build of recent data, but not
+for a pipeline that processes a given day: a backfill of January from December would
+always look stale, and a rerun a week later would be blocked.
+
+**What I chose:** each build checks its rows against its own day instead
+([analytics_day.py](../orchestration/analytics_day.py)): no rows, or rows outside
+`[D, D+1)`, block the build; a newest ping more than 12 hours before the end of the day
+is a warning. The dbt models and tests are unchanged, and the upgrade 2 CI job still
+runs the freshness check on its own build.
+
+**Takeaway:** in a scheduled pipeline, "fresh" means "complete for its interval", not
+"recent".
+
+---
+
+## 27. Deadline Alerts instead of SLAs, and their limits
+
+**Status:** Decision (mine) and Encountered (December 18, 2026, while building the
+end-to-end test).
+
+**Background:** Airflow 3 removed task-level SLAs. Their replacement in 3.1 is the
+Deadline Alert: a notice when a run hasn't finished a set time after it was queued.
+The DAG sets 60 minutes, and the deadline scenario shows a missed deadline being
+reported while the run is still going.
+
+**Limits I found in 3.1.3:**
+
+- **One deadline per DAG run.** A deadline can't be set on one task.
+- **The notice must be an async function** (`AsyncCallback`, run by the triggerer).
+  The code raises `NotImplementedError` for a `SyncCallback`.
+- **A deadline is removed only when the run succeeds.** A run that fails early still
+  gets a "deadline missed" notice later. The notice says the run's state, so it can be
+  read correctly.
+- **`dag.test()` fails with a queued-at deadline.** It looks the deadline up before the
+  run exists:
+
+  ```text
+  No matching record found in the database for query:
+  ```
+
+  The end-to-end test removes the deadline from its in-memory copy of the DAG, with a
+  comment explaining why. The DAG test checks the deadline is set, and the deadline
+  scenario proves it on a real run.
+
+**Takeaway:** a new feature's limits are in its code and tests, not yet in blog posts.
+Prove it with a run that really misses the deadline.
+
+---
+
+## 28. Smaller observations from upgrade 3
+
+- **Airflow's own `duration` column disagreed with its timestamps.** In 3.1.3 it was
+  about double the end time minus the start time, and once negative. The results use
+  the timestamps.
+- **`dag.test()` takes the data interval from the logical date,** ending at it, unlike
+  the scheduler. It also needs the DAG to be stored in Airflow's database first
+  (`airflow dags reserialize`). The end-to-end test passes the next midnight.
+- **The generator's changed vehicle sometimes stopped driving before its change.**
+  With several days, dbt's vehicle-history test failed for a day where the change came
+  after the vehicle's last ping. The change now goes halfway between that vehicle's
+  first and last ping of the day. The default single-day output is unchanged, byte for
+  byte.
+- **Trip IDs restart every day.** Each day's dbt build numbers trips from 1, so the
+  publish adds the day (`vehicle/2026-01-02/trip-001`) to keep them unique.
+- **A failed test was printed with no name.** Upgrade 2's `failed_checks` gave an
+  empty name for custom (singular) tests. Fixed; the gate itself was not affected.
+  Later, the blocked error in Airflow said only "see the result above"; it now names
+  the failed checks.
+- **DuckDB names the database after its file.** A file called `build.duckdb` clashed
+  with the `build` schema, so it is `models.duckdb`.
+- **PySpark reads a datetime without a time zone as local time.** The jobs pass
+  timezone-aware UTC datetimes.
+- **A scheduled run for a real day appeared.** After I restarted Airflow during the
+  scenarios, the scheduler created the run for the latest finished real day
+  (`scheduled__2026-12-17`). That day had no data, so it skipped, as designed. It is
+  the normal daily run, not a switch-on run, but I didn't establish why it was created
+  at that moment.
+- **The laptop was enough.** Airflow, Spark and DuckDB ran in WSL with a 6 GB memory
+  cap. The peak is in [the results](upgrade-results.md#upgrade-3-orchestration).
