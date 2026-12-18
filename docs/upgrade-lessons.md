@@ -10,6 +10,7 @@ Each entry has a status:
 - **Caught before it happened:** a check found it before a failing step ran.
 - **Anticipated, not yet encountered:** predicted and handled in advance. It has not
   been seen.
+- **Decision:** a design choice rather than a problem, with the reason for it.
 
 Each entry also says what found the problem (a local run, a CI job, a scanner) and
 which decisions were mine. Times are UTC.
@@ -30,6 +31,14 @@ which decisions were mine. Times are UTC.
   - [10. A package that Windows never installs](#10-a-package-that-windows-never-installs)
   - [11. A quality check that cannot fail proves nothing](#11-a-quality-check-that-cannot-fail-proves-nothing)
   - [12. Smaller observations from upgrade 2](#12-smaller-observations-from-upgrade-2)
+- Upgrade 1 (lakehouse at real scale)
+  - [13. The apply waited 50 minutes for capacity that did not exist](#13-the-apply-waited-50-minutes-for-capacity-that-did-not-exist)
+  - [14. A Spot machine refused the shutdown setting](#14-a-spot-machine-refused-the-shutdown-setting)
+  - [15. Every Systems Manager command was refused](#15-every-systems-manager-command-was-refused)
+  - [16. An EC2 Fleet that could never be created](#16-an-ec2-fleet-that-could-never-be-created)
+  - [17. A machine that runs the session by itself](#17-a-machine-that-runs-the-session-by-itself)
+  - [18. Athena scanned the least on the untuned table](#18-athena-scanned-the-least-on-the-untuned-table)
+  - [19. Smaller observations from upgrade 1](#19-smaller-observations-from-upgrade-1)
 
 ---
 
@@ -222,7 +231,8 @@ finding for a limited time is better than an untested change.
 ## 8. The batch job counts a retried ping twice
 
 **Status:** Encountered (December 17, 2026, on the laptop). Found by
-`analytics/compare_with_batch.py`.
+`analytics/compare_with_batch.py`. **Fixed in upgrade 1** (see the update at the end of
+this entry).
 
 **Problem:** the comparison runs the real Spark batch job
 (`streaming/batch_analytics.py`) on the upgrade 2 sample twice. On deduplicated input,
@@ -268,6 +278,18 @@ copy to reach Kafka, for all three reports, with a test. That rule matches the w
 exactly: messages are keyed by vehicle, so both copies land in the same partition, and
 the first by offset is the copy the writer stores. Once fixed, `compare_with_batch.py`
 can require the raw-input run to match dbt exactly.
+
+**Update (upgrade 1): fixed.** Every batch report now keeps one copy of each ping, the
+first to reach Kafka (`_first_copy_of_each_ping` in
+[batch_analytics.py](../streaming/batch_analytics.py)). The key is (`source_topic`,
+`vehicle_id`, `sequence_number`) rather than the two columns planned above. A backfill
+run writes synthetic rows under its own topic name, `backfill-<run id>`, and those can
+reuse a real vehicle's ID and sequence number without being the same ping, so without
+the topic a report would merge them and lose a row. Two tests in
+[tests/test_lake_archive.py](../tests/test_lake_archive.py) cover retries, a retry that
+would otherwise look late, a backfill row with a real ping's vehicle and sequence
+number, and which copy is kept. `compare_with_batch.py` now requires the raw-input run
+to match dbt exactly, and it does: 225,518 pings on both sides.
 
 **Takeaway:** "0 duplicates stored" is a property of the database, not of everything
 downstream of Kafka. Every reader of the raw topic needs its own deduplication.
@@ -370,3 +392,259 @@ would pass.
 - **A figure written from memory was wrong.** The first draft of the contract proposal
   said the API handled 2,000 pings/s on EKS. The README says about 1,000 with 4 pods.
   It was corrected before any commit.
+
+---
+
+## 13. The apply waited 50 minutes for capacity that did not exist
+
+**Status:** Encountered (December 17, 2026, lakehouse session 1). Found by the apply's
+own error.
+
+**Problem:** `terraform apply` sat on the machine for 49 minutes, then failed (account
+and request IDs removed):
+
+```text
+aws_instance.machine: Still creating... [49m20s elapsed]
+Error: creating EC2 Instance: operation error EC2: RunInstances, exceeded maximum number
+of attempts, 25, https response error StatusCode: 500, ... api error
+InsufficientInstanceCapacity: We currently do not have sufficient m6i.4xlarge capacity in
+the Availability Zone you requested (us-east-1a). ... You can currently get m6i.4xlarge
+capacity by not specifying an Availability Zone in your request or choosing us-east-1b,
+us-east-1c, us-east-1d, us-east-1f.
+```
+
+**Why it happened:** AWS had no m6i.4xlarge machines free in us-east-1a. The Terraform
+AWS provider treats InsufficientInstanceCapacity as worth retrying, up to the provider's
+`max_retries` (25 by default), waiting longer between attempts each time. Nothing was
+wrong with the configuration; it was waiting for capacity that never came.
+
+**Fix:** the one fix allowed in that session moved the machine to us-east-1f, where it
+started at once. For later sessions:
+
+- the lakehouse stack sets the provider's `max_retries = 3`
+  ([versions.tf](../infra/terraform/aws/lakehouse/versions.tf)), so a zone with no
+  capacity fails in minutes;
+- `session.ps1 -Action Preflight` asks AWS for Spot placement scores (how likely a
+  request is to succeed, from 1 to 10, per zone) and current prices for five instance
+  types, and ranks up to three type and zone candidates;
+- `-Action Launch` applies the plan for candidate 1. Only if that fails for lack of
+  capacity, and no machine exists, does it plan the next candidate. It checks that plan
+  creates nothing but the machine, then applies it. It stops after the third candidate
+  and on any other error. I approved the list of three before the first apply.
+
+In session 3, candidate 1 started first time, 34 seconds after the apply began.
+
+**Takeaway:** a cloud API's "retry" can turn "not available here" into a long silent
+wait. Cap the retries, and choose capacity before the apply rather than during it.
+
+---
+
+## 14. A Spot machine refused the shutdown setting
+
+**Status:** Encountered (December 17, 2026, lakehouse session 1). Found by the apply.
+
+**Problem:** the machine started in us-east-1f, but the apply then failed and marked it
+for replacement (the instance ID is replaced by a placeholder):
+
+```text
+Error: modifying EC2 Instance (<instance-id>) InstanceInitiatedShutdownBehavior
+attribute: operation error EC2: ModifyInstanceAttribute, https response error StatusCode:
+400, ... api error UnsupportedOperation: Modifying 'instanceInitiatedShutdownBehavior' is
+not supported for spot instances.
+```
+
+**Why it happened:** I had set `instance_initiated_shutdown_behavior = "terminate"`, so
+that a shutdown from inside the machine (its own time limit) deletes it rather than
+leaving it stopped. As the error shows, the provider set it with a separate API call
+(`ModifyInstanceAttribute`) after the launch, and AWS refuses that call for Spot
+machines. A one-time Spot machine already
+terminates when it shuts down, so the setting was never needed for Spot.
+
+**Fix:** set it only for on-demand machines
+(`var.use_spot ? null : "terminate"` in
+[instance.tf](../infra/terraform/aws/lakehouse/instance.tf)). With my approval I then
+removed the replacement mark (`terraform untaint`), and a new plan showed no change to
+the machine, so the session went on with the same machine.
+
+**Takeaway:** offline checks (`validate`, the plan) can't catch a rule that only the
+live API enforces. Check that every setting is supported for the purchase option
+you're using (here Spot).
+
+---
+
+## 15. Every Systems Manager command was refused
+
+**Status:** Encountered (December 17, 2026, session 1, and December 18, session 3).
+Found by the session script's test command. **Cause: not known.**
+
+**Problem:** in session 1, the plan was to send the build and run commands to the
+machine through Systems Manager Run Command (no SSH, no open port). The machine's
+agent showed as Online, but every command ended like this, also in session 3's test:
+
+```text
+SSM agent: Online
+Run Command (status, details, response code, output): Failed	AccessDenied	-1
+```
+
+**What I checked, offline:**
+
+- The IAM policy simulator says my user is allowed `ssm:SendCommand` and
+  `ssm:GetCommandInvocation` on that machine and document, with and without the
+  `aws:ViaAWSService` condition.
+- The account is not in an AWS Organization, so no service control policy applies. My
+  user has no permissions boundary, no groups and no inline policies.
+- My command-line credentials come only from `aws login`. AWS's documentation doesn't
+  say anything about those credentials and Run Command.
+- In session 3 the machine copied its own Systems Manager agent log to S3. Between
+  00:21 and 00:32 UTC, while the test ran, the log shows only routine health checks and
+  credential refreshes. No command arrived. So the refusal happened in the service,
+  before delivery, not on the machine.
+
+**Likely cause:** none that I can prove. My best guess is something about `aws login`
+credentials and Run Command, but the simulator allows it and I haven't tested other
+credentials.
+
+**Decision (mine):** stop depending on it. The machine now runs the session by itself
+([entry 17](#17-a-machine-that-runs-the-session-by-itself)), and Systems Manager stays
+only as a debugging option. Next time I'd repeat the test from AWS CloudShell, which
+uses the console's credentials, to see whether the `aws login` credentials are the
+difference.
+
+**Takeaway:** "Allowed" in the policy simulator only means the IAM policies allow it.
+When a call is still refused, a log from the receiving end, here the agent's, shows
+where the refusal happened.
+
+---
+
+## 16. An EC2 Fleet that could never be created
+
+**Status:** Encountered (December 17–18, 2026, lakehouse session 2). Found by the
+apply; cause confirmed in the Terraform AWS provider's source code.
+
+**Problem:** to stop capacity from blocking a session (entry 13), session 2 requested
+the machine through an "instant" EC2 Fleet: one request listing 10 instance types in
+5 zones, where AWS picks whatever is available. The request was rejected:
+
+```text
+Error: creating EC2 Fleet: operation error EC2: CreateFleet, https response error
+StatusCode: 400, ... api error InvalidParameterCombination: The minimum target capacity
+is only available with single instance fleets or single AZ fleets.
+```
+
+I hadn't set a minimum. The one in-session fix allowed (`single_instance_type = true`,
+which makes it a "single instance fleet") gave a different error:
+
+```text
+Error: creating EC2 Fleet: ... api error InvalidParameterValue: The minimum target
+capacity should be larger than or equal to 1.
+```
+
+**Why it happened:** the provider always sends a minimum target capacity in the Spot
+and on-demand options, 0 when it isn't set. AWS accepts a minimum only for single-type
+or single-zone fleets, and then only 1 or more. So with several types and zones, the
+provider's default made every request invalid. With one type, the 0 it sent was below
+the minimum allowed. No machine ever started; I tore everything down.
+
+**Decision (mine):** drop the fleet. Go back to a plain Spot instance, which had already
+started in session 1, and handle capacity in `session.ps1` instead: try up to three
+ranked candidates in order (entry 13).
+
+**Takeaway:** an apply that fails in seconds costs little, but each one uses up a
+session's single fix. When a resource is new to me, I'd read how the provider builds the
+API request before the session, not after the first error.
+
+---
+
+## 17. A machine that runs the session by itself
+
+**Status:** Decision (mine), December 17, 2026, after session 1.
+
+**The problem it solves:** session 1 depended on sending commands to the machine, and
+every command was refused (entry 15). Any design that needs a working connection to the
+machine has the same weakness.
+
+**What I chose:** the machine does the whole session on its own:
+
+- At start-up ([user_data.sh.tftpl](../infra/terraform/aws/lakehouse/user_data.sh.tftpl))
+  it schedules its own shutdown after the time limit, downloads the code archive from
+  S3, checks its SHA-256 against the value fixed in the Terraform plan, and starts the
+  session as a background service. If any start-up step fails, it uploads its start-up
+  log and shuts down.
+- The session ([remote.sh](../infra/lakehouse/remote.sh)) builds the image, runs
+  everything, and writes a status file (state, start times, minutes elapsed, exit
+  code, machine type and zone) and the logs to S3 every 2 minutes. When the run ends,
+  whether it worked or not, it uploads the final status and logs, then shuts down,
+  which terminates a one-time Spot machine.
+- From the laptop, `session.ps1 -Action Watch` reads the status file and `-Action Fetch`
+  copies the logs. Nothing needs to connect to the machine.
+
+**Why:** the run needs only outgoing connections (S3 for the code and the reports,
+plus package and image downloads), made with the machine's own role. The checksum means the machine runs exactly the code I reviewed. A
+machine that stops itself can't run on by mistake while I wait.
+
+**How I tested it before paying:** the start-up and session scripts ran in Git Bash
+with fake `aws`, `docker` and `shutdown` commands. Five cases: a good run, a failed
+run, a failed build, a tampered code archive and a slow heartbeat. They found three
+bugs: a fake `systemd-run` that waited when the real one doesn't (a test bug),
+the start-up log uploaded twice, and the heartbeat's `sleep` surviving after the
+heartbeat was stopped.
+
+**Result:** in session 3 the machine ran for 60 minutes, ended with exit code 0 and
+stopped itself. I followed it through 7 status checks and never connected to it.
+
+**Takeaway:** a batch job doesn't need a remote shell. Give it the code, a place to
+report, and its own deadline.
+
+---
+
+## 18. Athena scanned the least on the untuned table
+
+**Status:** Encountered (December 18, 2026, lakehouse session 3). Found by the run's
+own measurements. **Cause: likely, not reproduced.**
+
+**Problem:** I expected tuning to help both engines. On Spark, four of the five
+queries got clearly faster (the whole-table query went from 69.8 s to 4.4 s) and the
+fifth stayed about the same. On Athena, three of the five queries scanned the least on
+the untuned baseline: for example 1.9 MB for one vehicle's two hours, against 106.6 MB
+after compaction and 9.0 MB after full tuning.
+
+**Likely cause (not reproduced):** the baseline isn't random. It is written in Kafka
+arrival order, which is nearly time order, so each of its 10,000 small files holds a
+few minutes of one Kafka partition, in a single row group. Athena can skip most row
+groups for a time window and reads only the columns it needs. Compaction made each row
+group cover far more time, so less could be skipped. The full analysis, with both
+engines' numbers, is in
+[the upgrade results](upgrade-results.md#why-athena-scanned-the-least-on-the-untuned-table).
+
+**What I tried:** the tables were deleted at teardown, and the saved log has no
+per-file or row-group statistics. I tried a small rebuild on my laptop (one day, the
+same code, the same rows per file). The first try ran out of Spark's 2 GB of memory
+(Java heap space). The second wrote the baseline (8,207,807 rows in 406 files) but
+couldn't read the files back from the local S3 emulator (HTTP 403). I had agreed in
+advance to stop there and label the cause as likely.
+
+**Takeaway:** "untuned" is not the same as "badly laid out". The order data arrives in
+can already suit some queries. And compare each engine only with itself: Spark's
+planned bytes and Athena's scanned bytes measure different things. Next time I'd save
+per-file statistics before teardown and run each Athena query 3 times.
+
+---
+
+## 19. Smaller observations from upgrade 1
+
+- **An instant EC2 Fleet doesn't fail when it gets no machine. Caught before it
+  happened**, while reading the provider's source before session 2: the apply succeeds
+  even with 0 instances, and destroying the fleet doesn't wait for its machines to
+  terminate. So `session.ps1 -Action Verify` checked that a machine really existed, and
+  `-Action RemoveData` refuses to delete the data while a machine still exists. The
+  fleet was dropped after session 2 (entry 16), but both checks stayed.
+- **Spot placement scores are coarse for one type.** Asked about one instance type at a
+  time, the scores were 1 or 3. Asked about all 10 types together, the best zone scored
+  9. AWS also limits how many different requests an account can make in 24 hours, so
+  Preflight asks about 5 types.
+- **The deduplication rule changed the batch job's counts on purpose.** The Spark batch
+  reports now keep one copy of each ping (entry 8), so on raw input they count fewer
+  pings than before: on the upgrade 2 sample, 225,518 instead of 225,949. That matches
+  dbt and the database.
+- **200 million rows fit on one 64 GiB machine.** Generating and writing the baseline
+  took 645 seconds, and the whole run 60 minutes, without a cluster.

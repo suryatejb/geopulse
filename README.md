@@ -122,8 +122,12 @@ the billed amounts are in the [results](docs/aws-results.md#billed-cost)).
 - [Analytics](analytics/README.md): a dbt star schema over the archived pings (trips,
   vehicle history, cells) behind a test gate that blocks bad or stale data, with a
   JSON Schema contract for the pings topic. Comparing it with the batch job showed the
-  batch counts a retried ping twice
+  batch counted a retried ping twice, fixed in upgrade 1
   ([upgrade lessons, entry 8](docs/upgrade-lessons.md#8-the-batch-job-counts-a-retried-ping-twice)).
+- [Lakehouse at scale](docs/upgrade-results.md#upgrade-1-lakehouse-at-real-scale): on
+  202 million pings in Iceberg, layout tuning cut Spark's whole-table query from 69.8 s
+  to 4.4 s, Write-Audit-Publish blocked a day with a planted bug, and Athena scanned
+  the least on the untuned, arrival-ordered table for three of five queries.
 
 ## Run it locally
 

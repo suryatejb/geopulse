@@ -1,0 +1,28 @@
+# Iceberg feature proofs
+# rendered from real terminal output, recorded 2026-12-18 01:18 UTC
+PS> python -m streaming.lakehouse.report all.log features
+schema_evolution: passed
+  [ok] old rows readable under the new column name, same values
+  [ok] the added column is empty for old rows
+  [ok] no data file was rewritten
+time_travel: passed
+  [ok] the table changed
+  [ok] the earlier snapshot still answers as before (by ID and by time)
+branches_and_tags: passed
+  [ok] a write to the branch is visible on the branch
+  [ok] main is unchanged by the branch write
+  [ok] the tag exists
+merge_upsert: passed
+  [ok] 50 late pings inserted, nothing else added
+  [ok] every matched row (both copies of a retried ping) and every insert has the new value
+partition_evolution: passed
+  [ok] old files kept as they were (none rewritten)
+  [ok] new files written with the new spec
+  [ok] queries see both old and new data
+row_level_delete: passed
+  [ok] the vehicle had rows
+  [ok] the delete removes them from the current table
+  [ok] an earlier snapshot still holds them (time travel)
+  [ok] a tag keeps them in storage even after expiry
+  [ok] after dropping tags and expiring, no file holds them
+  [ok] the expired snapshot can no longer be read

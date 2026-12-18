@@ -1,0 +1,19 @@
+# Leftover checks after teardown
+# rendered from real terminal output, recorded 2026-12-18 01:49 UTC
+PS> .\infra\lakehouse\session.ps1 -Action Leftovers
+
+Check                                                                      Left
+-----                                                                      ----
+EC2 instances                                                                 0
+EBS volumes                                                                   0
+open Spot requests (any)                                                      0
+launch templates                                                              0
+VPCs                                                                          0
+IAM role                                                                      0
+Glue database (and its tables)                                                0
+Athena workgroup                                                              0
+S3 objects under lake/session-scale-* (tables, Athena results, code, logs)    0
+
+
+
+[01:49:30 UTC] nothing left
