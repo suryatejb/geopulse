@@ -1777,8 +1777,9 @@ monitoring and five tests (81 minutes) about $1.05; the Stage 5 streaming sessio
 (88 minutes) about $1.20; the Stage 6 data-lake session with 4 nodes (133 minutes)
 about $2.30; the Stage 7 load-test session (91 minutes, plus a Spot node for about
 55) about $1.65. Cost Explorer's figures for December 14 and 15 (Stages 1 to 3) came to
-$1.53 of usage against about $1.90 estimated, all of it covered by credits (see
-[aws-results.md](aws-results.md#billed-cost)).
+$1.53 of usage against about $1.90 estimated, and all five days from December 14 to 18
+(the seven stages plus the upgrade 1 sessions) to $7.27 against about $8.45, all of it
+covered by credits (see [aws-results.md](aws-results.md#billed-cost)).
 
 **Tell me about a mistake.**
 A failed cluster stayed up for almost three hours. The destroy plan was ready

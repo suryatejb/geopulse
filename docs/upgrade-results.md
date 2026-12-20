@@ -377,11 +377,12 @@ the leftover checks:
 S3, Glue and Athena should add only cents: the data was kept for under two hours, and
 Athena scanned 5.3 GB in total across all its queries.
 
-**Billed amounts:** not available yet, so the figures above remain estimates. When I
-queried Cost Explorer on December 18 at about 02:30 UTC, December 17 (session 1 and
-the start of session 2) had ended only 2.5 hours earlier and was not complete, and
-December 18 (the end of session 2, and session 3) had no data yet. They will be
-added to [the AWS billed-cost table](aws-results.md#billed-cost) once complete.
+**Billed amounts** (Cost Explorer, usage before credits, queried on December 20):
+December 17 (the last 40 minutes of AWS Stage 7, then session 1 and the start of
+session 2) came to $0.68, and December 18 (the end of session 2, and session 3) to
+$0.43. On December 18, EC2 was $0.25, as estimated; S3 ($0.11) and Athena ($0.02)
+added more than the "cents" above. Credits covered all of it. Per service, in
+[the AWS billed-cost table](aws-results.md#billed-cost).
 
 ### Not done, and what I'd change
 

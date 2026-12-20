@@ -27,7 +27,8 @@ output is shown, the image says so in an amber note.
 
 **Image tags:** API image tags such as `36781abee502` and `25d529ca0b89` are Git
 commit IDs from before the repository's history was rewritten; those commit IDs
-no longer exist here, but the images in ECR keep those names.
+no longer exist here, but the images kept those names in ECR until all images were
+deleted on December 20.
 
 Problems hit along the way, and how they were handled, are in
 [aws-lessons-learned.md](aws-lessons-learned.md).
@@ -305,7 +306,7 @@ All Standard (A, C, D, H, I, M, R, T, Z) Spot Instance Requests	32.0
 | Item | Value |
 |---|---|
 | Sessions | 2 (1 failed, 1 successful) |
-| Estimated cost of both sessions | about $0.75 (list prices; actual bill not yet checked) |
+| Estimated cost of both sessions | about $0.75 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Successful build time | 15m13s |
 | Successful teardown time | 11m38s |
 | Resources left running after teardown | none, apart from the bootstrap stack |
@@ -517,7 +518,7 @@ Redis, which is planned for Stage 5. Until then the statistics request returns
 |---|---|
 | Sessions | 1 (successful) |
 | Cluster time | 42 minutes |
-| Estimated cost | about $0.40 (list prices; actual bill not yet checked) |
+| Estimated cost | about $0.40 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy + ALB ready) | about 19 minutes |
 | Teardown time (remove + destroy) | about 13 minutes |
 
@@ -806,7 +807,7 @@ the script now shows the fields one per line.
 |---|---|
 | Sessions | 1 (successful) |
 | Cluster time | 58 minutes |
-| Estimated cost | about $0.75 (list prices; actual bill not yet checked) |
+| Estimated cost | about $0.75 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy + ALB ready) | about 24 minutes |
 | Teardown time (remove + destroy) | about 13 minutes |
 | Tests | 4 of 4 passed: 2,700 pings sent through the ALB in the passing runs of tests a to c, 0 lost, 0 duplicates stored |
@@ -1157,7 +1158,7 @@ the next stage that rebuilds the image (lessons learned, entry 32).
 |---|---|
 | Sessions | 1 (successful) |
 | Cluster time | 81 minutes |
-| Estimated cost | about $1.05 (list prices; actual bill not yet checked) |
+| Estimated cost | about $1.05 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy) | about 21 minutes |
 | Teardown time (remove + destroy) | about 15 minutes |
 | Tests | 5 of 5 passed (end to end, webhooks, autoscaling twice, alerts): 55,440 pings sent through the ALB, 55,439 accepted, 0 lost, 0 duplicates stored |
@@ -1389,7 +1390,7 @@ vehicle far from the others: one recorded 20 seconds earlier and one recorded
 |---|---|
 | Sessions | 1 (successful) |
 | Cluster time | 88 minutes |
-| Estimated cost | about $1.20 (list prices; actual bill not yet checked) |
+| Estimated cost | about $1.20 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy) | about 34 minutes, including the two stopped deploy runs (apply 20m27s; the successful deploy 2m18s) |
 | Teardown time (remove + destroy) | about 17 minutes |
 | Tests | 5 of 5 passed (Pod Identity, live statistics and 502s, driver restart, late data). Spark matched Citus in 14 of 14 minutes, across 2,437 cells (test a and both restart runs that deleted the driver); Citus stored 61,252 pings; 63,836 requests through the ALB with 0 HTTP 5xx |
@@ -1640,7 +1641,7 @@ lines are shown.*
 |---|---|
 | Sessions | 1 (successful) |
 | Cluster time | 133 minutes |
-| Estimated cost | about $2.30 (list prices; actual bill not yet checked) |
+| Estimated cost | about $2.30 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy) | about 34 minutes for the apply and the first deploy (21m04s and 8m48s); a fix and two more deploy runs came later |
 | Teardown time (remove + destroy) | about 16 minutes |
 | Tests | 6 of 6 passed (permissions, archive, backfill, live vs batch, snapshot expiry, Airflow). The lake matched Citus ping for ping (18,000 of 18,000) and cell for cell (867 of 867); the live statistics differed only where late pings were sent on purpose |
@@ -1899,7 +1900,7 @@ summary line is shown.*
 |---|---|
 | Sessions | 1 (successful, with one approved in-session fix) |
 | Cluster time | 91 minutes |
-| Estimated cost | about $1.65 (list prices; actual bill not yet checked) |
+| Estimated cost | about $1.65 (list prices; billed per day in [Billed cost](#billed-cost)) |
 | Build time (apply + deploy) | about 24 minutes |
 | Teardown time (load generator down, remove, destroy) | about 17 minutes |
 | Load results | 750 pings/s with 2 API pods; about 980 pings/s sustained with 4 API pods, the writers then the limit; about 10 % of the 10,000-vehicle target |
@@ -1912,25 +1913,26 @@ Problems found in this stage and their fixes are in
 
 The costs in each stage are estimates from list prices. Cost Explorer gives the
 billed usage per day, about a day later. It was queried on December 16 at about
-18:50 UTC for December 14 and 15, and on December 18 at about 02:30 UTC for
-December 16, the days that were complete. AWS still marked all three days as
-estimated. Usage is shown before credits; the credits row is what the account's
+18:50 UTC for December 14 and 15, on December 18 at about 02:30 UTC for December 16,
+and on December 20 for December 17 and 18, each time for days that were complete. AWS
+still marked all five days as estimated. Usage is shown before credits; the credits row is what the account's
 credits covered.
 
-| Service | December 14 | December 15 | December 16 |
-|---|---|---|---|
-| EC2 instances (EC2-Compute) | none | $0.5351 | $3.1358 |
-| EC2-Other (NAT gateway, EBS volumes, public IPv4) | $0.1350 | $0.2935 | $0.6730 |
-| EKS (control plane) | $0.2155 | $0.2749 | $0.4862 |
-| Load balancers (ELB) | none | $0.0450 | $0.1138 |
-| VPC | $0.0121 | $0.0196 | $0.0591 |
-| S3 | $0.0001 | $0.0005 | $0.1355 |
-| Cost Explorer (the billing queries themselves) | none | none | $0.0200 |
-| ECR | none | $0.0001 | $0.0036 |
-| Payment Cryptography | none | $0.0002 | $0.0004 |
-| **Usage before credits** | **$0.3627** | **$1.1691** | **$4.6274** |
-| Credits | −$0.3627 | −$1.1691 | −$4.6274 |
-| **Billed** | **$0.00** | **$0.00** | **$0.00** |
+| Service | December 14 | December 15 | December 16 | December 17 | December 18 |
+|---|---|---|---|---|---|
+| EC2 instances (EC2-Compute) | none | $0.5351 | $3.1358 | $0.5381 | $0.2517 |
+| EC2-Other (NAT gateway, EBS volumes, public IPv4) | $0.1350 | $0.2935 | $0.6730 | $0.0541 | $0.0111 |
+| EKS (control plane) | $0.2155 | $0.2749 | $0.4862 | $0.0619 | none |
+| Load balancers (ELB) | none | $0.0450 | $0.1138 | none | none |
+| VPC | $0.0121 | $0.0196 | $0.0591 | $0.0087 | $0.0052 |
+| S3 | $0.0001 | $0.0005 | $0.1355 | $0.0050 | $0.1074 |
+| Athena | none | none | none | none | $0.0243 |
+| Cost Explorer (the billing queries themselves) | none | none | $0.0200 | none | $0.0200 |
+| ECR | none | $0.0001 | $0.0036 | $0.0091 | $0.0091 |
+| Payment Cryptography | none | $0.0002 | $0.0004 | $0.0002 | none |
+| **Usage before credits** | **$0.3627** | **$1.1691** | **$4.6274** | **$0.6771** | **$0.4289** |
+| Credits | −$0.3627 | −$1.1691 | −$4.6274 | −$0.6771 | −$0.4289 |
+| **Billed** | **$0.00** | **$0.00** | **$0.00** | **$0.00** | **$0.00** |
 
 - **December 14** was the first, failed Stage 1 apply (from 21:34; no node ever
   ran, so there are no EC2 instance charges).
@@ -1944,8 +1946,17 @@ credits covered.
   and Stage 7 at about $1.65 for its 91 minutes, so roughly $5.50 for the day.
   Cost Explorer shows $4.63, so the estimates were again on the high side. The
   $0.02 for Cost Explorer is the two queries made that day for December 14 and 15.
-- **December 17** (the last 40 minutes of Stage 7, then
-  [upgrade 1](upgrade-results.md#sessions)'s first session and the start of its
-  second) was not complete in billing when queried, 2.5 hours after the day ended:
-  usage so far was $0.67, all covered by credits. It will be added here once it is
-  complete, as will December 18 (upgrade 1's third session), which had no data yet.
+- **December 17** was the last 40 minutes of Stage 7 (to 00:40), then
+  [upgrade 1](upgrade-results.md#sessions)'s first session and the start of its second.
+  Cost Explorer shows $0.68, the same as the partial $0.67 seen on December 18, so that
+  figure was already nearly complete.
+- **December 18** was the end of upgrade 1's second session (no machine ran) and its
+  third session. EC2 was $0.25, as estimated, but S3 ($0.11) and Athena ($0.02) added
+  more than the "cents" the estimate assumed, so the day came to $0.43. The $0.02 for
+  Cost Explorer is the two queries made that day for December 16 to 18.
+- **All five days** (December 14 to 18: the seven stages and the three upgrade 1
+  sessions) came to $7.27 of usage, against about $8.45 estimated (about $8.10 for the
+  stages and about $0.35 for upgrade 1), all of it covered by credits.
+- **After December 18** nothing runs. On December 20 the container images were
+  deleted: the kept ECR repositories are empty, and nothing in the account is billed by
+  the hour or by storage beyond fractions of a cent.
